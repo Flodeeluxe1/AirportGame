@@ -1060,6 +1060,17 @@ public class PedestrianPathfinder : MonoBehaviour
             gridManager.WorldToGrid(worldPosition), out area);
     }
 
+    public bool IsSecurityAreaAccessibleAtWorldPosition(
+        Vector3 worldPosition,
+        PedestrianAccessProfile accessProfile)
+    {
+        if (!HasValidReferences() || securityAreaClassifier == null)
+            return true;
+
+        Vector2Int cell = gridManager.WorldToGrid(worldPosition);
+        return IsSecurityAreaAccessible(cell, accessProfile);
+    }
+
     private bool IsSecurityAreaAccessible(
         Vector2Int cell,
         PedestrianAccessProfile accessProfile)
@@ -1074,6 +1085,10 @@ public class PedestrianPathfinder : MonoBehaviour
         switch (area)
         {
             case SecurityArea.Unsecure:
+                return accessProfile == null ||
+                       !accessProfile.IsSecurityScreened ||
+                       accessProfile.CanAccessUnsecureArea;
+
             case SecurityArea.Unclassified:
                 return true;
 
