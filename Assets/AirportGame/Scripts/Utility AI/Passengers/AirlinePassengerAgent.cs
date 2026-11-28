@@ -35,6 +35,7 @@ public class AirlinePassengerAgent : MonoBehaviour
     [SerializeField] private JourneyState state;
 
     private PedestrianMovementController movement;
+    private PedestrianAccessProfile accessProfile;
     private UtilityNeeds needs;
     private PassengerIdentity identity;
     private InteractionController interactions;
@@ -316,6 +317,8 @@ public class AirlinePassengerAgent : MonoBehaviour
     {
         if (movement == null)
             movement = GetComponent<PedestrianMovementController>();
+        if (accessProfile == null)
+            accessProfile = GetComponent<PedestrianAccessProfile>();
         if (needs == null)
             needs = GetComponent<UtilityNeeds>();
         if (identity == null)
@@ -399,9 +402,26 @@ public class AirlinePassengerAgent : MonoBehaviour
             passengerJourney = gameObject.AddComponent<PassengerJourneyController>();
 
         if (isArrivingPassenger)
+        {
             passengerJourney.InitializeArrival(false);
+            if (accessProfile == null)
+                accessProfile = GetComponent<PedestrianAccessProfile>();
+            if (accessProfile == null)
+                accessProfile = gameObject.AddComponent<PedestrianAccessProfile>();
+
+            // Arriving passengers were screened at their origin airport and
+            // are allowed through the critical apron to reach the terminal exit.
+            accessProfile.SetSecurityScreened(true);
+            accessProfile.SetCriticalAreaAccess(true);
+        }
         else
+        {
             passengerJourney.InitializeDeparture(false);
+            if (accessProfile == null)
+                accessProfile = GetComponent<PedestrianAccessProfile>();
+            if (accessProfile != null)
+                accessProfile.ResetSecurityClearance();
+        }
 
         needs.ResetForNewVisit();
 
@@ -428,6 +448,11 @@ public class AirlinePassengerAgent : MonoBehaviour
             passengerJourney.Direction != PassengerJourneyController.JourneyDirection.Departure ||
             passengerJourney.CurrentStage != PassengerJourneyController.JourneyStage.AwaitingBoarding)
             return;
+
+        if (accessProfile == null)
+            accessProfile = GetComponent<PedestrianAccessProfile>();
+        if (accessProfile != null)
+            accessProfile.SetCriticalAreaAccess(true);
 
         state = JourneyState.ProcessingDepartureJourney;
         nextDepartureStationRetryTime = GameTimeManager.SimulationTime;
