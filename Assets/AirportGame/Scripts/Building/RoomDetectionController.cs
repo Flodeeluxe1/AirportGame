@@ -361,16 +361,15 @@ public class RoomDetectionController : MonoBehaviour
             {
                 Vector2Int direction = CardinalDirections[i];
                 Vector2Int neighbor = cell + direction;
-                bool isBoundary = IsValidBoundary(GetSharedEdge(cell, direction));
-
-                // Adjacent cells in this component are interior only when
-                // their shared edge is not a wall or door.
-                if (enclosureRoomCells.Contains(neighbor) && !isBoundary)
+                // Edges between cells in this same connected component
+                // are interior; their occupancy cannot affect enclosure.
+                // Check membership first to avoid unnecessary edge lookups.
+                if (enclosureRoomCells.Contains(neighbor))
                     continue;
 
                 // Every edge exposed to another component or outside the
                 // room must be occupied by a wall or door.
-                if (!isBoundary)
+                if (!IsValidBoundary(GetSharedEdge(cell, direction)))
                     return false;
             }
         }
