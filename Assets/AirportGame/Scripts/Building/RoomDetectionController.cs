@@ -70,6 +70,12 @@ public class RoomDetectionController : MonoBehaviour
     private readonly HashSet<Vector2Int> remainingFloor =
         new HashSet<Vector2Int>();
 
+    // Reused flood-fill storage. Queue entries are flat grid cell indices.
+    private int[] floodQueue;
+    private int floodQueueCapacity;
+    private readonly List<Vector2Int> componentBuffer =
+        new List<Vector2Int>();
+
     private static readonly Vector2Int[] CardinalDirections =
     {
         Vector2Int.up,
@@ -207,6 +213,7 @@ public class RoomDetectionController : MonoBehaviour
         }
 
         long stageStart = System.Diagnostics.Stopwatch.GetTimestamp();
+        EnsureFloodQueueCapacity();
         remainingFloor.Clear();
 
         foreach (Vector2Int cell in gridSurface.FoundationCells)
@@ -227,22 +234,21 @@ public class RoomDetectionController : MonoBehaviour
                 break;
             }
 
-            List<Vector2Int> component =
-                CollectRoomComponent(start, remainingFloor);
+            CollectRoomComponent(start);
             componentFloodMs += System.Diagnostics.Stopwatch.GetTimestamp() - stageStart;
             componentCount++;
 
-            if (component.Count == 0)
+            if (componentBuffer.Count == 0)
                 break;
 
             stageStart = System.Diagnostics.Stopwatch.GetTimestamp();
-            bool enclosed = IsEnclosed(component);
+            bool enclosed = IsEnclosed(componentBuffer);
             enclosureMs += System.Diagnostics.Stopwatch.GetTimestamp() - stageStart;
 
             if (enclosed)
             {
                 DetectedRoom room = new DetectedRoom();
-                room.cells.AddRange(component);
+                room.cells.AddRange(componentBuffer);
                 detectedRooms.Add(room);
             }
         }
@@ -293,54 +299,77 @@ public class RoomDetectionController : MonoBehaviour
         }
     }
 
-    private List<Vector2Int> CollectRoomComponent(
-        Vector2Int start,
-        HashSet<Vector2Int> remainingFloor)
+    private void EnsureFloodQueueCapacity()
     {
-        List<Vector2Int> component =
-            new List<Vector2Int>();
+        int requiredCapacity = gridManager.Width * gridManager.Height;
+        if (floodQueue != null && floodQueueCapacity >= requiredCapacity)
+            return;
 
-        Queue<Vector2Int> queue =
-            new Queue<Vector2Int>();
+        floodQueueCapacity = requiredCapacity;
+        floodQueue = new int[floodQueueCapacity];
+    }
+
+    private void CollectRoomComponent(Vector2Int start)
+    {
+        componentBuffer.Clear();
 
         if (!remainingFloor.Remove(start))
-            return component;
+            return;
 
-        queue.Enqueue(start);
+        int width = gridManager.Width;
+        int head = 0;
+        int tail = 0;
+        floodQueue[tail++] = start.x + start.y * width;
 
-        Vector2Int[] directions =
+        while (head < tail)
         {
-            Vector2Int.up,
-            Vector2Int.down,
-            Vector2Int.left,
-            Vector2Int.right
-        };
+            int currentIndex = floodQueue[head++];
+            int currentX = currentIndex % width;
+            int currentY = currentIndex / width;
+            Vector2Int current = new Vector2Int(currentX, currentY);
+            componentBuffer.Add(current);
 
-        while (queue.Count > 0)
-        {
-            Vector2Int current = queue.Dequeue();
-            component.Add(current);
+            Vector2Int neighbor;
+            GridEdge sharedEdge;
 
-            foreach (Vector2Int direction in directions)
+            // Up
+            neighbor = new Vector2Int(currentX, currentY + 1);
+            if (remainingFloor.Contains(neighbor))
             {
-                Vector2Int neighbor = current + direction;
+                sharedEdge = new GridEdge(
+                    current + Vector2Int.up, EdgeDirection.Horizontal);
+                if (!IsValidBoundary(sharedEdge) && remainingFloor.Remove(neighbor))
+                    floodQueue[tail++] = currentIndex + width;
+            }
 
-                if (!remainingFloor.Contains(neighbor))
-                    continue;
+            // Down
+            neighbor = new Vector2Int(currentX, currentY - 1);
+            if (remainingFloor.Contains(neighbor))
+            {
+                sharedEdge = new GridEdge(current, EdgeDirection.Horizontal);
+                if (!IsValidBoundary(sharedEdge) && remainingFloor.Remove(neighbor))
+                    floodQueue[tail++] = currentIndex - width;
+            }
 
-                GridEdge sharedEdge =
-                    GetSharedEdge(current, direction);
+            // Left
+            neighbor = new Vector2Int(currentX - 1, currentY);
+            if (remainingFloor.Contains(neighbor))
+            {
+                sharedEdge = new GridEdge(current, EdgeDirection.Vertical);
+                if (!IsValidBoundary(sharedEdge) && remainingFloor.Remove(neighbor))
+                    floodQueue[tail++] = currentIndex - 1;
+            }
 
-                // A wall or door separates rooms.
-                if (IsValidBoundary(sharedEdge))
-                    continue;
-
-                remainingFloor.Remove(neighbor);
-                queue.Enqueue(neighbor);
+            // Right
+            neighbor = new Vector2Int(currentX + 1, currentY);
+            if (remainingFloor.Contains(neighbor))
+            {
+                sharedEdge = new GridEdge(
+                    current + Vector2Int.right, EdgeDirection.Vertical);
+                if (!IsValidBoundary(sharedEdge) && remainingFloor.Remove(neighbor))
+                    floodQueue[tail++] = currentIndex + 1;
             }
         }
-
-        return component;
     }
 
     private bool IsEnclosed(List<Vector2Int> component)
