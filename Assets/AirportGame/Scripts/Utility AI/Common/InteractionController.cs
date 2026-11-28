@@ -967,6 +967,25 @@ public class InteractionController : MonoBehaviour
         }
 
 
+        PlacedBuilding completedBuilding =
+            completedProvider != null
+                ? completedProvider.GetComponentInParent<PlacedBuilding>()
+                : null;
+
+        if (completedBuilding != null &&
+            completedBuilding.Definition != null &&
+            completedBuilding.Definition.passengerJourneyStationRole ==
+                PassengerJourneyStationRole.BodySecurity)
+        {
+            if (accessProfile == null)
+                accessProfile = GetComponent<PedestrianAccessProfile>();
+            if (accessProfile == null)
+                accessProfile = gameObject.AddComponent<PedestrianAccessProfile>();
+
+            accessProfile.SetSecurityScreened(true);
+            accessProfile.SetCriticalAreaAccess(false);
+        }
+
         currentStatus = "Completed " + completedInteraction.DisplayName;
 
         // Some interactions (for example, body security) are pass-through
