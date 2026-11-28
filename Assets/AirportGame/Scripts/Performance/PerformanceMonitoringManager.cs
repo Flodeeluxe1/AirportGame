@@ -367,10 +367,10 @@ public class PerformanceMonitoringManager : MonoBehaviour
                   $"Runway seeds {securityAverageRunwaySeedScanMs:0.000} | Runway BFS {securityAverageRunwayTraversalMs:0.000} ms\n" +
                   $"Classify {securityAverageClassificationMs:0.000} ms | Cells visited {securityCellsVisited}"
                 : "No security rebuilds this sample") +
-            "\\nROOM DETECTION (last " + sampleInterval.ToString("0.0") + "s): " + roomRefreshCount + " refresh(es)\\n" +
+            "\nROOM DETECTION (last " + sampleInterval.ToString("0.0") + "s): " + roomRefreshCount + " refresh(es)\n" +
             (roomRefreshCount > 0
-                ? $"Refresh {roomAverageTotalMs:0.000} ms | Grid scan {roomAverageFloorScanMs:0.000} ms\\n" +
-                  $"Flood fill {roomAverageFloodMs:0.000} ms | Enclosure {roomAverageEnclosureMs:0.000} ms\\n" +
+                ? $"Refresh {roomAverageTotalMs:0.000} ms | Grid scan {roomAverageFloorScanMs:0.000} ms\n" +
+                  $"Flood fill {roomAverageFloodMs:0.000} ms | Enclosure {roomAverageEnclosureMs:0.000} ms\n" +
                   $"Finalize {roomAverageFinalizationMs:0.000} ms | Cells {roomScannedCells} | Components {roomComponents} | Rooms {detectedRoomCount}"
                 : "No room refreshes this sample");
     }
