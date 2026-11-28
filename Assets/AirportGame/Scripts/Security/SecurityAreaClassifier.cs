@@ -261,22 +261,9 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
             edgeDataDirty = false;
         }
 
-        // First identify cells connected to the outside of the map.
-        // Physical walls/fences and scanner dividers both block this flood:
-        // a complete scanner line separates the public side from the
-        // runway-side region even when both sides are inside the map bounds.
-        floodVisitedCells = 0;
-        long publicFloodStartTicks = Stopwatch.GetTimestamp();
-        System.Array.Clear(enclosedRoomReachable, 0, enclosedRoomReachable.Length);
-        FloodFromGridPerimeter(enclosedRoomReachable);
-        double publicFloodMs = TicksToMilliseconds(
-            Stopwatch.GetTimestamp() - publicFloodStartTicks);
-        int publicCellsVisited = floodVisitedCells;
-
-        // The runway is the authoritative seed for the airport-side region.
-        // Flood it regardless of outside connectivity; outside reachability
-        // takes precedence later, so a runway connected to public space
-        // remains Unsecure while still identifying the correct scanner side.
+        // First identify the runway-connected side. Its perimeter cells must
+        // not automatically become public seeds: the grid boundary acts as a
+        // virtual fence, allowing a fence that spans the map to divide the grid.
         System.Array.Clear(criticalReachable, 0, criticalReachable.Length);
         floodVisitedCells = 0;
         long runwayFloodStartTicks = Stopwatch.GetTimestamp();
@@ -287,6 +274,18 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
         double runwayFloodMs = TicksToMilliseconds(
             Stopwatch.GetTimestamp() - runwayFloodStartTicks);
         int runwayCellsVisited = floodVisitedCells;
+
+        // Seed public reachability only from perimeter cells outside the
+        // runway-connected region. If none exist, retain the previous
+        // all-perimeter behavior as a fail-safe for layouts without a
+        // separable public side.
+        floodVisitedCells = 0;
+        long publicFloodStartTicks = Stopwatch.GetTimestamp();
+        System.Array.Clear(enclosedRoomReachable, 0, enclosedRoomReachable.Length);
+        FloodFromGridPerimeter(enclosedRoomReachable, criticalReachable);
+        double publicFloodMs = TicksToMilliseconds(
+            Stopwatch.GetTimestamp() - publicFloodStartTicks);
+        int publicCellsVisited = floodVisitedCells;
 
         long classificationStartTicks = Stopwatch.GetTimestamp();
         for (int z = 0; z < gridHeight; z++)
@@ -623,22 +622,58 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
         return verticalBlockingEdges[z * (gridWidth + 1) + edgeX];
     }
 
-    private void FloodFromGridPerimeter(bool[] reached)
+    private void FloodFromGridPerimeter(bool[] reached, bool[] runwayReached)
     {
         int tail = 0;
 
+        // The runway-connected perimeter belongs to the airport side of the
+        // virtual boundary, not the public side.
         for (int x = 0; x < gridWidth; x++)
         {
-            EnqueueIfNew(ToIndex(x, 0), reached, ref tail);
+            int bottomIndex = ToIndex(x, 0);
+            if (!runwayReached[bottomIndex])
+                EnqueueIfNew(bottomIndex, reached, ref tail);
+
             if (gridHeight > 1)
-                EnqueueIfNew(ToIndex(x, gridHeight - 1), reached, ref tail);
+            {
+                int topIndex = ToIndex(x, gridHeight - 1);
+                if (!runwayReached[topIndex])
+                    EnqueueIfNew(topIndex, reached, ref tail);
+            }
         }
 
         for (int z = 1; z < gridHeight - 1; z++)
         {
-            EnqueueIfNew(ToIndex(0, z), reached, ref tail);
+            int leftIndex = ToIndex(0, z);
+            if (!runwayReached[leftIndex])
+                EnqueueIfNew(leftIndex, reached, ref tail);
+
             if (gridWidth > 1)
-                EnqueueIfNew(ToIndex(gridWidth - 1, z), reached, ref tail);
+            {
+                int rightIndex = ToIndex(gridWidth - 1, z);
+                if (!runwayReached[rightIndex])
+                    EnqueueIfNew(rightIndex, reached, ref tail);
+            }
+        }
+
+        // If every perimeter cell is runway-connected, there is no distinct
+        // public perimeter seed. Fall back to the original behavior rather
+        // than silently treating the whole map as secure.
+        if (tail == 0)
+        {
+            for (int x = 0; x < gridWidth; x++)
+            {
+                EnqueueIfNew(ToIndex(x, 0), reached, ref tail);
+                if (gridHeight > 1)
+                    EnqueueIfNew(ToIndex(x, gridHeight - 1), reached, ref tail);
+            }
+
+            for (int z = 1; z < gridHeight - 1; z++)
+            {
+                EnqueueIfNew(ToIndex(0, z), reached, ref tail);
+                if (gridWidth > 1)
+                    EnqueueIfNew(ToIndex(gridWidth - 1, z), reached, ref tail);
+            }
         }
 
         FloodQueueFromExisting(tail, reached);
