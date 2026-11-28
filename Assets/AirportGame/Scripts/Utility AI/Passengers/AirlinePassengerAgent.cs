@@ -413,6 +413,7 @@ public class AirlinePassengerAgent : MonoBehaviour
             // are allowed through the critical apron to reach the terminal exit.
             accessProfile.SetSecurityScreened(true);
             accessProfile.SetCriticalAreaAccess(true);
+            accessProfile.SetUnsecureAreaAccess(true);
         }
         else
         {
