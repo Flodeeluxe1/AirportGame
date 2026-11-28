@@ -480,6 +480,8 @@ public class InteractionController : MonoBehaviour
         {
             InteractionProvider provider = nearbyProviders[providerIndex];
             if (provider == null || !provider.InteractionsEnabled ||
+                !movement.CanAccessSecurityAreaAtWorldPosition(
+                    provider.InteractionPosition) ||
                 (roomPurposeController != null &&
                  !roomPurposeController.IsPositionAccessibleToPedestrian(
                      provider.InteractionPosition, accessProfile)))
@@ -543,6 +545,8 @@ public class InteractionController : MonoBehaviour
         {
             InteractionProvider provider = nearbyProviders[providerIndex];
             if (provider == null || !provider.InteractionsEnabled ||
+                !movement.CanAccessSecurityAreaAtWorldPosition(
+                    provider.InteractionPosition) ||
                 (roomPurposeController != null &&
                  !roomPurposeController.IsPositionAccessibleToPedestrian(
                      provider.InteractionPosition, accessProfile)))
