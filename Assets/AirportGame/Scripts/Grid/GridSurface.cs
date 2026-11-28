@@ -66,15 +66,33 @@ public class GridSurface : MonoBehaviour
         for (int x = 0; x < gridManager.Width; x++)
         {
             for (int z = 0; z < gridManager.Height; z++)
-                surfaces[x, z] = BuildSurface.Grass;
+                SetSurfaceValue(new Vector2Int(x, z), BuildSurface.Grass);
         }
 
+        foundationCells.Clear();
         surfaceOwners.Clear();
         obstacleOwners.Clear();
         taxiwayUnderlyingSurfaces.Clear();
         roadUnderlyingSurfaces.Clear();
         runwayUnderlyingSurfaces.Clear();
         InvalidateGroundVehicleClearanceMap();
+    }
+
+    // Maintained index of cells that currently have a Foundation surface.
+    // Room detection enumerates only eligible cells instead of scanning the grid.
+    private readonly HashSet<Vector2Int> foundationCells =
+        new HashSet<Vector2Int>();
+
+    public IEnumerable<Vector2Int> FoundationCells => foundationCells;
+
+    private void SetSurfaceValue(Vector2Int position, BuildSurface surface)
+    {
+        surfaces[position.x, position.y] = surface;
+
+        if (surface == BuildSurface.Foundation)
+            foundationCells.Add(position);
+        else
+            foundationCells.Remove(position);
     }
 
     public BuildSurface GetSurface(Vector2Int position)
@@ -245,7 +263,7 @@ public class GridSurface : MonoBehaviour
             return;
         }
 
-        surfaces[position.x, position.y] = surface;
+        SetSurfaceValue(position, surface);
         InvalidateGroundVehicleClearanceMap();
 
         if (surface == BuildSurface.Grass)
@@ -423,7 +441,7 @@ public class GridSurface : MonoBehaviour
                 }
 
                 BuildSurface previousSurface = surfaces[cell.x, cell.y];
-                surfaces[cell.x, cell.y] = BuildSurface.Grass;
+                SetSurfaceValue(cell, BuildSurface.Grass);
                 InvalidateGroundVehicleClearanceMap();
 
                 if (previousSurface == BuildSurface.Foundation)
@@ -533,7 +551,7 @@ public class GridSurface : MonoBehaviour
                 if (surfaces[x, z] == BuildSurface.Runway)
                     runwayChanged = true;
 
-                surfaces[x, z] = BuildSurface.Grass;
+                SetSurfaceValue(new Vector2Int(x, z), BuildSurface.Grass);
                 InvalidateGroundVehicleClearanceMap();
             }
         }
@@ -589,7 +607,7 @@ public class GridSurface : MonoBehaviour
         else
         {
             BuildSurface previousSurface = surfaces[position.x, position.y];
-            surfaces[position.x, position.y] = BuildSurface.Grass;
+            SetSurfaceValue(position, BuildSurface.Grass);
             InvalidateGroundVehicleClearanceMap();
 
             if (previousSurface == BuildSurface.Foundation)
@@ -655,7 +673,7 @@ public class GridSurface : MonoBehaviour
                 }
 
                 BuildSurface previousSurface = surfaces[cell.x, cell.y];
-                surfaces[cell.x, cell.y] = BuildSurface.Road;
+                SetSurfaceValue(cell, BuildSurface.Road);
                 InvalidateGroundVehicleClearanceMap();
 
                 if (previousSurface == BuildSurface.Foundation)
@@ -686,13 +704,13 @@ public class GridSurface : MonoBehaviour
                         cell,
                         out BuildSurface underlyingSurface))
                 {
-                    surfaces[cell.x, cell.y] = underlyingSurface;
+                    SetSurfaceValue(cell, underlyingSurface);
                     InvalidateGroundVehicleClearanceMap();
                     roadUnderlyingSurfaces.Remove(cell);
                 }
                 else if (previousSurface == BuildSurface.Road)
                 {
-                    surfaces[cell.x, cell.y] = BuildSurface.Grass;
+                    SetSurfaceValue(cell, BuildSurface.Grass);
                     InvalidateGroundVehicleClearanceMap();
                 }
 
@@ -722,7 +740,7 @@ public class GridSurface : MonoBehaviour
             taxiwayUnderlyingSurfaces[position] = previousSurface;
         }
 
-        surfaces[position.x, position.y] = BuildSurface.Taxiway;
+        SetSurfaceValue(position, BuildSurface.Taxiway);
         InvalidateGroundVehicleClearanceMap();
 
         if (previousSurface == BuildSurface.Foundation)
@@ -744,14 +762,14 @@ public class GridSurface : MonoBehaviour
                 position,
                 out BuildSurface underlyingSurface))
         {
-            surfaces[position.x, position.y] = underlyingSurface;
+            SetSurfaceValue(position, underlyingSurface);
             InvalidateGroundVehicleClearanceMap();
             taxiwayUnderlyingSurfaces.Remove(position);
         }
         else if (previousSurface == BuildSurface.Taxiway)
         {
             // Fallback for taxiway cells without saved underlying data.
-            surfaces[position.x, position.y] = BuildSurface.Grass;
+            SetSurfaceValue(position, BuildSurface.Grass);
             InvalidateGroundVehicleClearanceMap();
         }
 
@@ -787,7 +805,7 @@ public class GridSurface : MonoBehaviour
 
         if (previousSurface != BuildSurface.Runway)
         {
-            surfaces[position.x, position.y] = BuildSurface.Runway;
+            SetSurfaceValue(position, BuildSurface.Runway);
             InvalidateGroundVehicleClearanceMap();
             RunwaySurfaceChanged?.Invoke();
         }
@@ -811,13 +829,13 @@ public class GridSurface : MonoBehaviour
                 position,
                 out BuildSurface underlyingSurface))
         {
-            surfaces[position.x, position.y] = underlyingSurface;
+            SetSurfaceValue(position, underlyingSurface);
             InvalidateGroundVehicleClearanceMap();
             runwayUnderlyingSurfaces.Remove(position);
         }
         else if (previousSurface == BuildSurface.Runway)
         {
-            surfaces[position.x, position.y] = BuildSurface.Grass;
+            SetSurfaceValue(position, BuildSurface.Grass);
             InvalidateGroundVehicleClearanceMap();
         }
 
