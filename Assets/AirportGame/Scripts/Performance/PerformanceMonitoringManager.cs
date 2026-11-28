@@ -71,6 +71,19 @@ public class PerformanceMonitoringManager : MonoBehaviour
     private static double pendingSecurityClassificationMs;
     private static long pendingSecurityCellsVisited;
 
+    // Room detection measurements are sampled alongside security metrics.
+    private static int pendingRoomRefreshCount;
+    private static double pendingRoomTotalMs, pendingRoomFloorScanMs;
+    private static double pendingRoomFloodMs, pendingRoomEnclosureMs, pendingRoomFinalizationMs;
+    private static long pendingRoomScannedCells;
+    private static int pendingRoomComponents, pendingDetectedRooms;
+
+    private int roomRefreshCount;
+    private double roomAverageTotalMs, roomAverageFloorScanMs;
+    private double roomAverageFloodMs, roomAverageEnclosureMs, roomAverageFinalizationMs;
+    private long roomScannedCells;
+    private int roomComponents, detectedRoomCount;
+
     private int securityRebuildCount;
     private double securityAverageRebuildMs, securityWorstRebuildMs;
     private double securityAverageEdgeMs, securityAverageScannerMs;
@@ -170,6 +183,22 @@ public class PerformanceMonitoringManager : MonoBehaviour
         pendingSecurityClassificationMs = 0.0;
         pendingSecurityCellsVisited = 0;
 
+        roomRefreshCount = pendingRoomRefreshCount;
+        roomAverageTotalMs = roomRefreshCount > 0 ? pendingRoomTotalMs / roomRefreshCount : 0.0;
+        roomAverageFloorScanMs = roomRefreshCount > 0 ? pendingRoomFloorScanMs / roomRefreshCount : 0.0;
+        roomAverageFloodMs = roomRefreshCount > 0 ? pendingRoomFloodMs / roomRefreshCount : 0.0;
+        roomAverageEnclosureMs = roomRefreshCount > 0 ? pendingRoomEnclosureMs / roomRefreshCount : 0.0;
+        roomAverageFinalizationMs = roomRefreshCount > 0 ? pendingRoomFinalizationMs / roomRefreshCount : 0.0;
+        roomScannedCells = pendingRoomScannedCells;
+        roomComponents = pendingRoomComponents;
+        detectedRoomCount = pendingDetectedRooms;
+
+        pendingRoomRefreshCount = 0;
+        pendingRoomTotalMs = pendingRoomFloorScanMs = 0.0;
+        pendingRoomFloodMs = pendingRoomEnclosureMs = pendingRoomFinalizationMs = 0.0;
+        pendingRoomScannedCells = 0;
+        pendingRoomComponents = pendingDetectedRooms = 0;
+
         UpdateOverlayText();
 
         if (logToConsole && securityRebuildCount > 0)
@@ -181,6 +210,16 @@ public class PerformanceMonitoringManager : MonoBehaviour
                 $"Public flood {securityAveragePublicFloodMs:0.000} | Runway flood {securityAverageRunwayFloodMs:0.000} ms\n" +
                 $"Runway seeds {securityAverageRunwaySeedScanMs:0.000} | Runway BFS {securityAverageRunwayTraversalMs:0.000} ms\n" +
                 $"Classify {securityAverageClassificationMs:0.000} ms | Cells visited {securityCellsVisited}",
+                this);
+        }
+
+        if (logToConsole && roomRefreshCount > 0)
+        {
+            Log(
+                $"Room detection performance (last {sampleInterval:0.0}s): {roomRefreshCount} refresh(es)\n" +
+                $"Refresh {roomAverageTotalMs:0.000} ms | Grid scan {roomAverageFloorScanMs:0.000} ms\n" +
+                $"Flood fill {roomAverageFloodMs:0.000} ms | Enclosure {roomAverageEnclosureMs:0.000} ms\n" +
+                $"Finalize {roomAverageFinalizationMs:0.000} ms | Cells {roomScannedCells} | Components {roomComponents} | Rooms {detectedRoomCount}",
                 this);
         }
 
@@ -211,6 +250,23 @@ public class PerformanceMonitoringManager : MonoBehaviour
         pendingSecurityRunwayTraversalMs += runwayTraversalMs;
         pendingSecurityClassificationMs += classificationMs;
         pendingSecurityCellsVisited += cellsVisited;
+    }
+
+    /// <summary>Records one room-detection refresh for the next monitoring sample.</summary>
+    public static void RecordRoomDetection(
+        double totalMs, double floorScanMs, double floodMs,
+        double enclosureMs, double finalizationMs,
+        int scannedCells, int components, int detectedRooms)
+    {
+        pendingRoomRefreshCount++;
+        pendingRoomTotalMs += totalMs;
+        pendingRoomFloorScanMs += floorScanMs;
+        pendingRoomFloodMs += floodMs;
+        pendingRoomEnclosureMs += enclosureMs;
+        pendingRoomFinalizationMs += finalizationMs;
+        pendingRoomScannedCells += scannedCells;
+        pendingRoomComponents += components;
+        pendingDetectedRooms = detectedRooms;
     }
 
     /// <summary>Records elapsed time for selected methods; reports only on frame spikes.</summary>
@@ -310,7 +366,13 @@ public class PerformanceMonitoringManager : MonoBehaviour
                   $"Public flood {securityAveragePublicFloodMs:0.000} | Runway flood {securityAverageRunwayFloodMs:0.000} ms\n" +
                   $"Runway seeds {securityAverageRunwaySeedScanMs:0.000} | Runway BFS {securityAverageRunwayTraversalMs:0.000} ms\n" +
                   $"Classify {securityAverageClassificationMs:0.000} ms | Cells visited {securityCellsVisited}"
-                : "No security rebuilds this sample");
+                : "No security rebuilds this sample") +
+            "\\nROOM DETECTION (last " + sampleInterval.ToString("0.0") + "s): " + roomRefreshCount + " refresh(es)\\n" +
+            (roomRefreshCount > 0
+                ? $"Refresh {roomAverageTotalMs:0.000} ms | Grid scan {roomAverageFloorScanMs:0.000} ms\\n" +
+                  $"Flood fill {roomAverageFloodMs:0.000} ms | Enclosure {roomAverageEnclosureMs:0.000} ms\\n" +
+                  $"Finalize {roomAverageFinalizationMs:0.000} ms | Cells {roomScannedCells} | Components {roomComponents} | Rooms {detectedRoomCount}"
+                : "No room refreshes this sample");
     }
 
     private static string FormatBytes(long bytes)
