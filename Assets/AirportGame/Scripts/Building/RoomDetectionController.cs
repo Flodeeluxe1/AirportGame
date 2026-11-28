@@ -206,6 +206,7 @@ public class RoomDetectionController : MonoBehaviour
 
         while (remainingFloor.Count > 0)
         {
+            stageStart = System.Diagnostics.Stopwatch.GetTimestamp();
             Vector2Int start = default;
 
             foreach (Vector2Int cell in remainingFloor)
@@ -214,7 +215,6 @@ public class RoomDetectionController : MonoBehaviour
                 break;
             }
 
-            stageStart = System.Diagnostics.Stopwatch.GetTimestamp();
             List<Vector2Int> component =
                 CollectRoomComponent(start, remainingFloor);
             componentFloodMs += System.Diagnostics.Stopwatch.GetTimestamp() - stageStart;
