@@ -473,6 +473,23 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
         Vector3 right = scanner.transform.right;
         bool alongGridX = Mathf.Abs(right.x) >= Mathf.Abs(right.z);
 
+        // The virtual boundary is positioned through the prefab root's
+        // world-space center, snapped to the nearest grid edge. Do not use
+        // PlacedBuilding.Origin here: that is the footprint's lower corner.
+        Vector3 scannerLocalPosition =
+            scanner.transform.position - gridManager.transform.position;
+        float cellSize = gridManager.CellSize;
+        Vector2Int scannerCenterCell =
+            gridManager.WorldToGrid(scanner.transform.position);
+
+        Vector2Int boundaryStartCell = alongGridX
+            ? new Vector2Int(
+                scannerCenterCell.x,
+                Mathf.RoundToInt(scannerLocalPosition.z / cellSize))
+            : new Vector2Int(
+                Mathf.RoundToInt(scannerLocalPosition.x / cellSize),
+                scannerCenterCell.y);
+
         Vector2Int positiveStep;
 
         if (alongGridX)
@@ -483,9 +500,11 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
         Vector2Int negativeStep = -positiveStep;
 
         bool foundPositiveWall = TryFindWall(
-            scanner.Origin, positiveStep, out GridEdge positiveWall, out int positiveDistance);
+            boundaryStartCell, positiveStep,
+            out GridEdge positiveWall, out int positiveDistance);
         bool foundNegativeWall = TryFindWall(
-            scanner.Origin, negativeStep, out GridEdge negativeWall, out int negativeDistance);
+            boundaryStartCell, negativeStep,
+            out GridEdge negativeWall, out int negativeDistance);
 
         if (!foundPositiveWall || !foundNegativeWall)
         {
@@ -511,7 +530,7 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
             for (int x = minX; x < maxX; x++)
             {
                 AddBlockingEdge(new GridEdge(
-                    new Vector2Int(x, scanner.Origin.y),
+                    new Vector2Int(x, boundaryStartCell.y),
                     EdgeDirection.Horizontal));
             }
 
@@ -524,7 +543,7 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
             for (int z = minZ; z < maxZ; z++)
             {
                 AddBlockingEdge(new GridEdge(
-                    new Vector2Int(scanner.Origin.x, z),
+                    new Vector2Int(boundaryStartCell.x, z),
                     EdgeDirection.Vertical));
             }
 
