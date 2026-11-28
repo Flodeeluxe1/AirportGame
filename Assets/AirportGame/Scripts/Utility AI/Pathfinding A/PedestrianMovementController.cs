@@ -26,6 +26,9 @@ public class PedestrianMovementController : MonoBehaviour
             if (accessProfile == null)
                 accessProfile = GetComponent<PedestrianAccessProfile>();
 
+            if (accessProfile == null)
+                accessProfile = gameObject.AddComponent<PedestrianAccessProfile>();
+
             return accessProfile;
         }
     }
@@ -127,6 +130,7 @@ public class PedestrianMovementController : MonoBehaviour
     private void Awake()
     {
         ResolvePathfinder();
+        accessProfile = AccessProfile;
         movementHeight = transform.position.y;
         lastWalkableHeight = movementHeight;
         alignmentColliders = GetComponentsInChildren<Collider>(true);
@@ -1002,7 +1006,9 @@ public class PedestrianMovementController : MonoBehaviour
             }
         }
 
+        Vector3 previousPosition = transform.position;
         transform.position = nextPosition;
+        HandleSecurityAreaTransition(previousPosition, nextPosition);
 
         if (movementDirection.sqrMagnitude > 0.0001f)
         {
@@ -1016,6 +1022,32 @@ public class PedestrianMovementController : MonoBehaviour
         }
 
         return true;
+    }
+
+    private void HandleSecurityAreaTransition(
+        Vector3 previousPosition,
+        Vector3 nextPosition)
+    {
+        if (pathfinder == null || AccessProfile == null ||
+            !pathfinder.TryGetSecurityAreaAtWorldPosition(
+                previousPosition, out SecurityArea previousArea) ||
+            !pathfinder.TryGetSecurityAreaAtWorldPosition(
+                nextPosition, out SecurityArea nextArea))
+        {
+            return;
+        }
+
+        bool leavingRestrictedArea =
+            (previousArea == SecurityArea.Secure ||
+             previousArea == SecurityArea.Critical) &&
+            nextArea == SecurityArea.Unsecure;
+
+        if (!leavingRestrictedArea)
+            return;
+
+        AccessProfile.ResetSecurityClearance();
+        providerTravelEstimateCache.Clear();
+        destinationTravelEstimateCache.Clear();
     }
 
     /// <summary>
