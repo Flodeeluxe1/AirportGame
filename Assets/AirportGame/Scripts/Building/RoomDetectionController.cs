@@ -66,6 +66,10 @@ public class RoomDetectionController : MonoBehaviour
     private readonly HashSet<Vector2Int> enclosureRoomCells =
         new HashSet<Vector2Int>();
 
+    // Reused working set populated from GridSurface's maintained foundation index.
+    private readonly HashSet<Vector2Int> remainingFloor =
+        new HashSet<Vector2Int>();
+
     private static readonly Vector2Int[] CardinalDirections =
     {
         Vector2Int.up,
@@ -203,22 +207,12 @@ public class RoomDetectionController : MonoBehaviour
         }
 
         long stageStart = System.Diagnostics.Stopwatch.GetTimestamp();
-        HashSet<Vector2Int> remainingFloor =
-            new HashSet<Vector2Int>();
+        remainingFloor.Clear();
 
-        for (int x = 0; x < gridManager.Width; x++)
+        foreach (Vector2Int cell in gridSurface.FoundationCells)
         {
-            for (int z = 0; z < gridManager.Height; z++)
-            {
-                scannedCells++;
-                Vector2Int cell = new Vector2Int(x, z);
-
-                if (gridSurface.GetSurface(cell) ==
-                    BuildSurface.Foundation)
-                {
-                    remainingFloor.Add(cell);
-                }
-            }
+            scannedCells++;
+            remainingFloor.Add(cell);
         }
         floorScanMsStart = System.Diagnostics.Stopwatch.GetTimestamp() - stageStart;
 
