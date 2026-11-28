@@ -2,8 +2,8 @@ using UnityEngine;
 
 /// <summary>
 /// Editor-only visualization of the virtual security boundary generated
-/// by a placed body scanner. The boundary extends along the scanner's
-/// local X axis until it reaches a wall or door on each side.
+/// by a placed body scanner. The boundary uses the same prefab-center grid snapping and wall/fence
+/// endpoint detection as SecurityAreaClassifier.
 /// </summary>
 [DisallowMultipleComponent]
 public class SecurityBoundaryVisualizer : MonoBehaviour
@@ -43,16 +43,37 @@ public class SecurityBoundaryVisualizer : MonoBehaviour
             : new Vector2Int(0, axisSign);
         Vector2Int negativeStep = -positiveStep;
 
-        Vector3 scannerCenter = transform.position;
-        scannerCenter.y += lineHeight;
+        // Keep this calculation in sync with SecurityAreaClassifier:
+        // the prefab root position defines the boundary center, not the
+        // lower-corner footprint origin stored by PlacedBuilding.
+        Vector3 scannerLocalPosition =
+            transform.position - gridManager.transform.position;
+        float cellSize = gridManager.CellSize;
+        Vector2Int scannerCenterCell =
+            gridManager.WorldToGrid(transform.position);
+
+        Vector2Int boundaryStartCell = alongGridX
+            ? new Vector2Int(
+                scannerCenterCell.x,
+                Mathf.RoundToInt(scannerLocalPosition.z / cellSize))
+            : new Vector2Int(
+                Mathf.RoundToInt(scannerLocalPosition.x / cellSize),
+                scannerCenterCell.y);
+
+        Vector3 scannerCenter = gridManager.GridToWorld(boundaryStartCell);
+        if (alongGridX)
+            scannerCenter.x += cellSize * 0.5f;
+        else
+            scannerCenter.z += cellSize * 0.5f;
+        scannerCenter.y = transform.position.y + lineHeight;
 
         bool foundPositive = TryFindWall(
-            placedBuilding.Origin,
+            boundaryStartCell,
             positiveStep,
             out Vector3 positivePoint);
 
         bool foundNegative = TryFindWall(
-            placedBuilding.Origin,
+            boundaryStartCell,
             negativeStep,
             out Vector3 negativePoint);
 
@@ -108,7 +129,7 @@ public class SecurityBoundaryVisualizer : MonoBehaviour
         {
             GridEdge sharedEdge = GetSharedEdge(currentCell, step);
 
-            if (IsWallOrDoor(sharedEdge))
+            if (IsWallOrFence(sharedEdge))
             {
                 wallPoint = GetEdgeCenter(sharedEdge);
                 wallPoint.y = transform.position.y + lineHeight;
@@ -155,7 +176,7 @@ public class SecurityBoundaryVisualizer : MonoBehaviour
             EdgeDirection.Horizontal);
     }
 
-    private bool IsWallOrDoor(GridEdge edge)
+    private bool IsWallOrFence(GridEdge edge)
     {
         if (!edgeOccupancy.TryGetOccupant(
                 edge,
@@ -171,7 +192,7 @@ public class SecurityBoundaryVisualizer : MonoBehaviour
 
         BuildCategory category = boundary.Definition.category;
         return category == BuildCategory.Wall ||
-               category == BuildCategory.Door;
+               category == BuildCategory.Fence;
     }
 
     private Vector3 GetEdgeCenter(GridEdge edge)
