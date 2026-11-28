@@ -19,6 +19,7 @@ public class PedestrianPathfinder : MonoBehaviour
     [SerializeField] private GridOccupancy gridOccupancy;
     [SerializeField] private EdgeOccupancy edgeOccupancy;
     [SerializeField] private RoadNetwork roadNetwork;
+    [SerializeField] private SecurityAreaClassifier securityAreaClassifier;
 
     [Header("Path Settings")]
     [SerializeField, Min(0f)] private float pathHeightOffset = 0.05f;
@@ -89,6 +90,9 @@ public class PedestrianPathfinder : MonoBehaviour
 
             if (roadNetwork == null)
                 roadNetwork = gridManager.GetComponent<RoadNetwork>();
+
+            if (securityAreaClassifier == null)
+                securityAreaClassifier = gridManager.GetComponent<SecurityAreaClassifier>();
         }
 
         if (gridSurface == null)
@@ -102,6 +106,9 @@ public class PedestrianPathfinder : MonoBehaviour
 
         if (roadNetwork == null)
             roadNetwork = FindAnyObjectByType<RoadNetwork>();
+
+        if (securityAreaClassifier == null)
+            securityAreaClassifier = FindAnyObjectByType<SecurityAreaClassifier>();
     }
 
     /// <summary>
@@ -129,6 +136,8 @@ public class PedestrianPathfinder : MonoBehaviour
         }
 
         if (!HasValidReferences() ||
+            !IsSecurityAreaAccessible(start, accessProfile) ||
+            !IsSecurityAreaAccessible(target, accessProfile) ||
             !(IsWalkableForRoute(start, start, target, allowOccupiedEndpoints, allowedStartFootprint, allowedTargetFootprint)) ||
             !(IsWalkableForRoute(target, start, target, allowOccupiedEndpoints, allowedStartFootprint, allowedTargetFootprint)))
         {
@@ -975,9 +984,10 @@ public class PedestrianPathfinder : MonoBehaviour
 
         if (from == to)
         {
-            return IsWalkableForRoute(
-                to, from, to, false,
-                allowedStartFootprint, allowedTargetFootprint);
+            return IsSecurityAreaAccessible(to, accessProfile) &&
+                   IsWalkableForRoute(
+                       to, from, to, false,
+                       allowedStartFootprint, allowedTargetFootprint);
         }
 
         return HasClearLineOfSight(
@@ -1036,6 +1046,49 @@ public class PedestrianPathfinder : MonoBehaviour
         }
 
         return true;
+    }
+
+    public bool TryGetSecurityAreaAtWorldPosition(
+        Vector3 worldPosition,
+        out SecurityArea area)
+    {
+        area = SecurityArea.Unclassified;
+        if (!HasValidReferences() || securityAreaClassifier == null)
+            return false;
+
+        return securityAreaClassifier.TryGetArea(
+            gridManager.WorldToGrid(worldPosition), out area);
+    }
+
+    private bool IsSecurityAreaAccessible(
+        Vector2Int cell,
+        PedestrianAccessProfile accessProfile)
+    {
+        if (securityAreaClassifier == null ||
+            !securityAreaClassifier.TryGetArea(cell, out SecurityArea area))
+        {
+            // Do not block pedestrian movement while classification is not ready.
+            return true;
+        }
+
+        switch (area)
+        {
+            case SecurityArea.Unsecure:
+            case SecurityArea.Unclassified:
+                return true;
+
+            case SecurityArea.Secure:
+                return accessProfile != null &&
+                       accessProfile.IsSecurityScreened;
+
+            case SecurityArea.Critical:
+                return accessProfile != null &&
+                       accessProfile.IsSecurityScreened &&
+                       accessProfile.CanAccessCriticalArea;
+
+            default:
+                return false;
+        }
     }
 
     private bool IsWalkableForRoute(
@@ -1109,7 +1162,8 @@ public class PedestrianPathfinder : MonoBehaviour
         PlacedBuilding allowedStartFootprint = null,
         PlacedBuilding allowedTargetFootprint = null)
     {
-        if (!IsWalkableForRoute(
+        if (!IsSecurityAreaAccessible(to, accessProfile) ||
+            !IsWalkableForRoute(
                 to, routeStart, routeTarget, allowOccupiedDestination,
                 allowedStartFootprint, allowedTargetFootprint))
             return false;
@@ -1127,7 +1181,9 @@ public class PedestrianPathfinder : MonoBehaviour
             Vector2Int verticalCell =
                 from + new Vector2Int(0, difference.y);
 
-            if (!IsWalkableForRoute(horizontalCell, routeStart, routeTarget, false, allowedStartFootprint, allowedTargetFootprint) ||
+            if (!IsSecurityAreaAccessible(horizontalCell, accessProfile) ||
+                !IsSecurityAreaAccessible(verticalCell, accessProfile) ||
+                !IsWalkableForRoute(horizontalCell, routeStart, routeTarget, false, allowedStartFootprint, allowedTargetFootprint) ||
                 !IsWalkableForRoute(verticalCell, routeStart, routeTarget, false, allowedStartFootprint, allowedTargetFootprint))
             {
                 return false;
