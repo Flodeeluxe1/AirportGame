@@ -54,7 +54,13 @@ public class RoomDetectionController : MonoBehaviour
     private bool isDirty = true;
     private bool hasCompletedInitialRefresh;
     private Coroutine pendingRefresh;
-    private string previousRoomSignature = "";
+
+    // Canonical room labels avoid allocating and sorting coordinate strings
+    // every time the room layout is refreshed.
+    private int[] previousRoomLabels;
+    private int[] currentRoomLabels;
+    private int previousRoomGridWidth = -1;
+    private int previousRoomGridHeight = -1;
 
     public IReadOnlyList<DetectedRoom> Rooms => detectedRooms;
 
@@ -240,10 +246,7 @@ public class RoomDetectionController : MonoBehaviour
             (a, b) => b.CellCount.CompareTo(a.CellCount)
         );
 
-        string signature = BuildRoomSignature();
-        bool roomLayoutChanged =
-            !hasCompletedInitialRefresh ||
-            signature != previousRoomSignature;
+        bool roomLayoutChanged = HasRoomLayoutChanged();
 
         if (logRoomChanges && roomLayoutChanged)
         {
@@ -254,7 +257,7 @@ public class RoomDetectionController : MonoBehaviour
             );
         }
 
-        previousRoomSignature = signature;
+        StoreCurrentRoomLayout();
         isDirty = false;
         hasCompletedInitialRefresh = true;
 
@@ -447,25 +450,70 @@ public class RoomDetectionController : MonoBehaviour
         return total;
     }
 
-    private string BuildRoomSignature()
+    private bool EnsureRoomLayoutBuffers()
     {
-        List<string> roomParts = new List<string>();
+        int width = gridManager.Width;
+        int height = gridManager.Height;
+        int cellCount = width * height;
+
+        if (previousRoomGridWidth == width &&
+            previousRoomGridHeight == height &&
+            previousRoomLabels != null &&
+            previousRoomLabels.Length == cellCount)
+        {
+            return false;
+        }
+
+        previousRoomGridWidth = width;
+        previousRoomGridHeight = height;
+        previousRoomLabels = new int[cellCount];
+        currentRoomLabels = new int[cellCount];
+        return true;
+    }
+
+    private bool HasRoomLayoutChanged()
+    {
+        bool dimensionsChanged = EnsureRoomLayoutBuffers();
+        Array.Clear(currentRoomLabels, 0, currentRoomLabels.Length);
 
         foreach (DetectedRoom room in detectedRooms)
         {
-            List<string> cellParts = new List<string>();
+            if (room.cells.Count == 0)
+                continue;
+
+            int roomLabel = int.MaxValue;
+            foreach (Vector2Int cell in room.cells)
+            {
+                int index = cell.x + cell.y * previousRoomGridWidth;
+                if (index < roomLabel)
+                    roomLabel = index;
+            }
+
+            // The smallest linear cell index uniquely identifies this room.
+            roomLabel++;
 
             foreach (Vector2Int cell in room.cells)
-                cellParts.Add($"{cell.x},{cell.y}");
-
-            cellParts.Sort(StringComparer.Ordinal);
-
-            roomParts.Add(string.Join(";", cellParts));
+            {
+                int index = cell.x + cell.y * previousRoomGridWidth;
+                currentRoomLabels[index] = roomLabel;
+            }
         }
 
-        roomParts.Sort(StringComparer.Ordinal);
+        if (!hasCompletedInitialRefresh || dimensionsChanged)
+            return true;
 
-        return string.Join("|", roomParts);
+        for (int i = 0; i < currentRoomLabels.Length; i++)
+        {
+            if (currentRoomLabels[i] != previousRoomLabels[i])
+                return true;
+        }
+
+        return false;
+    }
+
+    private void StoreCurrentRoomLayout()
+    {
+        Array.Copy(currentRoomLabels, previousRoomLabels, currentRoomLabels.Length);
     }
 
     public bool TryGetRoomAt(
