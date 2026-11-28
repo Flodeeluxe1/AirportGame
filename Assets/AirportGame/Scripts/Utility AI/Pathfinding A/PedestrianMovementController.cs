@@ -875,6 +875,16 @@ public class PedestrianMovementController : MonoBehaviour
         return MoveTo(destination);
     }
 
+    public bool CanAccessSecurityAreaAtWorldPosition(Vector3 worldPosition)
+    {
+        if (pathfinder == null)
+            ResolvePathfinder();
+
+        return pathfinder == null ||
+               pathfinder.IsSecurityAreaAccessibleAtWorldPosition(
+                   worldPosition, AccessProfile);
+    }
+
     private void ResolvePathfinder()
     {
         if (pathfinder == null)
