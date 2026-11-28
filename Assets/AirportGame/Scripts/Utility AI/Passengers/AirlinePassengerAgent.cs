@@ -481,9 +481,11 @@ public class AirlinePassengerAgent : MonoBehaviour
         busStopGateFootprint = gateFootprint;
         waitingBusStopFootprint = busStopFootprint;
 
+        // Keep optional need-driven interaction searches disabled while
+        // arrivals are routing out of the terminal. They resume once the
+        // passenger reaches the stop and enters the waiting state.
         if (interactions != null)
-            interactions.SetJourneyInteractions(
-                true, stopPosition, gateFootprint, busStopFootprint);
+            interactions.StopJourneyInteractions();
 
         state = JourneyState.WalkingToBusStop;
         if (!movement.MoveToAllowingOccupiedEndpoints(
@@ -653,9 +655,10 @@ public class AirlinePassengerAgent : MonoBehaviour
                 PassengerJourneyController.TransportDestination.PickupCar))
             return false;
 
+        // A passenger walking to a car pickup has no useful optional
+        // interaction detours; avoid provider/path searches during this route.
         if (interactions != null)
-            interactions.SetJourneyInteractions(
-                true, pickupPosition, gateFootprint, parkingFootprint);
+            interactions.StopJourneyInteractions();
 
         state = JourneyState.WalkingToCarPickup;
         if (!movement.MoveToAllowingOccupiedEndpoints(
