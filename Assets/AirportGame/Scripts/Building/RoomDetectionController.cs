@@ -62,6 +62,18 @@ public class RoomDetectionController : MonoBehaviour
     private int previousRoomGridWidth = -1;
     private int previousRoomGridHeight = -1;
 
+    // Reused enclosure lookup avoids rebuilding a HashSet for every component.
+    private readonly HashSet<Vector2Int> enclosureRoomCells =
+        new HashSet<Vector2Int>();
+
+    private static readonly Vector2Int[] CardinalDirections =
+    {
+        Vector2Int.up,
+        Vector2Int.down,
+        Vector2Int.left,
+        Vector2Int.right
+    };
+
     public IReadOnlyList<DetectedRoom> Rooms => detectedRooms;
 
     public int RoomCount => detectedRooms.Count;
@@ -339,38 +351,27 @@ public class RoomDetectionController : MonoBehaviour
 
     private bool IsEnclosed(List<Vector2Int> component)
     {
-        HashSet<Vector2Int> roomCells =
-            new HashSet<Vector2Int>(component);
-
-        Vector2Int[] directions =
-        {
-            Vector2Int.up,
-            Vector2Int.down,
-            Vector2Int.left,
-            Vector2Int.right
-        };
+        enclosureRoomCells.Clear();
+        foreach (Vector2Int cell in component)
+            enclosureRoomCells.Add(cell);
 
         foreach (Vector2Int cell in component)
         {
-            foreach (Vector2Int direction in directions)
+            for (int i = 0; i < CardinalDirections.Length; i++)
             {
+                Vector2Int direction = CardinalDirections[i];
                 Vector2Int neighbor = cell + direction;
+                bool isBoundary = IsValidBoundary(GetSharedEdge(cell, direction));
 
-                bool neighborIsSameRoom =
-                    roomCells.Contains(neighbor) &&
-                    !IsValidBoundary(
-                        GetSharedEdge(cell, direction)
-                    );
-
-                if (neighborIsSameRoom)
+                // Adjacent cells in this component are interior only when
+                // their shared edge is not a wall or door.
+                if (enclosureRoomCells.Contains(neighbor) && !isBoundary)
                     continue;
 
-                // Every exposed edge must have a wall or door.
-                if (!IsValidBoundary(
-                        GetSharedEdge(cell, direction)))
-                {
+                // Every edge exposed to another component or outside the
+                // room must be occupied by a wall or door.
+                if (!isBoundary)
                     return false;
-                }
             }
         }
 
