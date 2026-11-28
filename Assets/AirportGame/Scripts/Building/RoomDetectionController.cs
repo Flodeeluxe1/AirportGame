@@ -149,10 +149,19 @@ public class RoomDetectionController : MonoBehaviour
     public void RefreshRooms()
     {
         long performanceTimingStart = System.Diagnostics.Stopwatch.GetTimestamp();
+        long floorScanMsStart = 0;
+        long componentFloodMs = 0;
+        long enclosureMs = 0;
+        long finalizationMs = 0;
+        int scannedCells = 0;
+        int componentCount = 0;
+        bool shouldRecordPerformance = false;
         try
         {
         if (!isDirty && hasCompletedInitialRefresh)
             return;
+
+        shouldRecordPerformance = true;
 
         if (pendingRefresh != null)
         {
@@ -175,6 +184,7 @@ public class RoomDetectionController : MonoBehaviour
             return;
         }
 
+        long stageStart = System.Diagnostics.Stopwatch.GetTimestamp();
         HashSet<Vector2Int> remainingFloor =
             new HashSet<Vector2Int>();
 
@@ -182,6 +192,7 @@ public class RoomDetectionController : MonoBehaviour
         {
             for (int z = 0; z < gridManager.Height; z++)
             {
+                scannedCells++;
                 Vector2Int cell = new Vector2Int(x, z);
 
                 if (gridSurface.GetSurface(cell) ==
@@ -191,6 +202,7 @@ public class RoomDetectionController : MonoBehaviour
                 }
             }
         }
+        floorScanMsStart = System.Diagnostics.Stopwatch.GetTimestamp() - stageStart;
 
         while (remainingFloor.Count > 0)
         {
@@ -202,13 +214,20 @@ public class RoomDetectionController : MonoBehaviour
                 break;
             }
 
+            stageStart = System.Diagnostics.Stopwatch.GetTimestamp();
             List<Vector2Int> component =
                 CollectRoomComponent(start, remainingFloor);
+            componentFloodMs += System.Diagnostics.Stopwatch.GetTimestamp() - stageStart;
+            componentCount++;
 
             if (component.Count == 0)
                 break;
 
-            if (IsEnclosed(component))
+            stageStart = System.Diagnostics.Stopwatch.GetTimestamp();
+            bool enclosed = IsEnclosed(component);
+            enclosureMs += System.Diagnostics.Stopwatch.GetTimestamp() - stageStart;
+
+            if (enclosed)
             {
                 DetectedRoom room = new DetectedRoom();
                 room.cells.AddRange(component);
@@ -216,6 +235,7 @@ public class RoomDetectionController : MonoBehaviour
             }
         }
 
+        stageStart = System.Diagnostics.Stopwatch.GetTimestamp();
         detectedRooms.Sort(
             (a, b) => b.CellCount.CompareTo(a.CellCount)
         );
@@ -241,10 +261,25 @@ public class RoomDetectionController : MonoBehaviour
         // Boundary edits can change room validity (for example, wall to
         // door) without changing the room's cell signature.
         RoomsChanged?.Invoke();
-    
+        finalizationMs = System.Diagnostics.Stopwatch.GetTimestamp() - stageStart;
+
         }
         finally
         {
+            if (shouldRecordPerformance)
+            {
+                PerformanceMonitoringManager.RecordRoomDetection(
+                    (System.Diagnostics.Stopwatch.GetTimestamp() - performanceTimingStart) *
+                        1000.0 / System.Diagnostics.Stopwatch.Frequency,
+                    floorScanMsStart * 1000.0 / System.Diagnostics.Stopwatch.Frequency,
+                    componentFloodMs * 1000.0 / System.Diagnostics.Stopwatch.Frequency,
+                    enclosureMs * 1000.0 / System.Diagnostics.Stopwatch.Frequency,
+                    finalizationMs * 1000.0 / System.Diagnostics.Stopwatch.Frequency,
+                    scannedCells,
+                    componentCount,
+                    detectedRooms.Count);
+            }
+
             PerformanceMonitoringManager.RecordTrackedMethod("RoomDetectionController.RefreshRooms", performanceTimingStart);
         }
     }
