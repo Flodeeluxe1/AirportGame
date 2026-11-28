@@ -389,8 +389,7 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
             BuildCategory category = building.Definition.category;
             if (building.IsEdgeBuilding &&
                 (category == BuildCategory.Fence ||
-                 category == BuildCategory.Wall ||
-                 category == BuildCategory.Door))
+                 category == BuildCategory.Wall))
             {
                 AddBuildingEdges(building);
             }
@@ -545,7 +544,7 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
         {
             GridEdge candidate = GetSharedEdge(currentCell, step);
 
-            if (IsWallOrDoor(candidate))
+            if (IsWallOrFence(candidate))
             {
                 wallEdge = candidate;
                 distanceInCells = i + 1;
@@ -578,7 +577,7 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
         return new GridEdge(cell, EdgeDirection.Horizontal);
     }
 
-    private bool IsWallOrDoor(GridEdge edge)
+    private bool IsWallOrFence(GridEdge edge)
     {
         if (!edgeOccupancy.TryGetOccupant(edge, out GameObject occupant) ||
             occupant == null)
@@ -591,7 +590,6 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
             return false;
 
         return building.Definition.category == BuildCategory.Wall ||
-               building.Definition.category == BuildCategory.Door ||
                building.Definition.category == BuildCategory.Fence;
     }
 
