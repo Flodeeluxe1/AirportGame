@@ -404,11 +404,6 @@ public class AirlinePassengerWanderingController : MonoBehaviour
         UpdateFoundationSurfaceSubscription();
         RefreshFoundationCacheIfNeeded();
 
-        // Schedule the next attempt before searching so a failed candidate
-        // search cannot run every frame.
-        nextWanderTime = GameTimeManager.SimulationTime +
-            Random.Range(minimumIdleIntervalSeconds, maximumIdleIntervalSeconds);
-
         if (foundationCache == null || foundationCache.cells.Count == 0)
         {
             currentStatus = "No Foundation cells available";
