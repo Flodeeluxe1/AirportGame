@@ -1209,22 +1209,24 @@ public class PedestrianPathfinder : MonoBehaviour
                 return false;
             }
 
-            return CanMoveCardinal(from, horizontalCell, accessProfile, routeStart) &&
-                   CanMoveCardinal(from, verticalCell, accessProfile, routeStart) &&
-                   CanMoveCardinal(horizontalCell, to, accessProfile, routeStart) &&
-                   CanMoveCardinal(verticalCell, to, accessProfile, routeStart);
+            return CanMoveCardinal(from, horizontalCell, accessProfile, routeStart, true) &&
+                   CanMoveCardinal(from, verticalCell, accessProfile, routeStart, true) &&
+                   CanMoveCardinal(horizontalCell, to, accessProfile, routeStart, true) &&
+                   CanMoveCardinal(verticalCell, to, accessProfile, routeStart, true);
         }
 
-        return CanMoveCardinal(from, to, accessProfile, routeStart);
+        return CanMoveCardinal(from, to, accessProfile, routeStart, true);
     }
 
     private bool CanMoveCardinal(
         Vector2Int from,
         Vector2Int to,
         PedestrianAccessProfile accessProfile,
-        Vector2Int routeStart = default)
+        Vector2Int routeStart = default,
+        bool allowScreeningExitStartCell = false)
     {
-        if (!IsSecurityAreaAccessible(to, accessProfile, routeStart, true))
+        if (!IsSecurityAreaAccessible(
+                to, accessProfile, routeStart, allowScreeningExitStartCell))
             return false;
 
         Vector2Int difference = to - from;
