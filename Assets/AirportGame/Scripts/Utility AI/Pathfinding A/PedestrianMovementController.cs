@@ -97,6 +97,8 @@ public class PedestrianMovementController : MonoBehaviour
     private float currentSpeed;
     private float pendingMovementTime;
     private float blockedMovementTime;
+    private InteractionProvider pendingInteractionRetryProvider;
+    private float pendingInteractionRetryTime;
     private Vector3 currentAvoidanceOffset;
     private Collider[] alignmentColliders;
     private Renderer[] alignmentRenderers;
@@ -147,6 +149,35 @@ public class PedestrianMovementController : MonoBehaviour
 
         if (isMoving)
             UpdateMovement();
+        else
+            UpdatePendingInteractionRetry();
+    }
+
+    private void UpdatePendingInteractionRetry()
+    {
+        if (pendingInteractionRetryProvider == null)
+            return;
+
+        if (!pendingInteractionRetryProvider.isActiveAndEnabled)
+        {
+            pendingInteractionRetryProvider = null;
+            pendingInteractionRetryTime = 0f;
+            return;
+        }
+
+        pendingInteractionRetryTime += GameTimeManager.SimulationDeltaTime;
+        if (pendingInteractionRetryTime < blockedPathRecalculationInterval)
+            return;
+
+        InteractionProvider provider = pendingInteractionRetryProvider;
+        pendingInteractionRetryProvider = null;
+        pendingInteractionRetryTime = 0f;
+
+        bool retryStarted = MoveToInteraction(provider, false);
+        Log(
+            $"[PedestrianMovementController] Initial path retry for '{name}'. " +
+            $"provider={provider.name}; result={(retryStarted && isMoving ? "path found" : movementStatus)}.",
+            this);
     }
 
     /// <summary>
@@ -769,8 +800,18 @@ public class PedestrianMovementController : MonoBehaviour
         if (!foundPath)
         {
             movementStatus = "No interaction approach path found";
-            if (notifyOnImmediateFailure)
-                PathFailed?.Invoke();
+
+            // TryMoveTo is used by mandatory interactions that retain their
+            // reservation while movement is pending. Keep the provider and
+            // retry the approach calculation after the configured interval.
+            if (!notifyOnImmediateFailure)
+            {
+                pendingInteractionRetryProvider = provider;
+                pendingInteractionRetryTime = 0f;
+                return true;
+            }
+
+            PathFailed?.Invoke();
             return false;
         }
 
@@ -1207,6 +1248,8 @@ public class PedestrianMovementController : MonoBehaviour
         isMoving = false;
         pendingMovementTime = 0f;
         blockedMovementTime = 0f;
+        pendingInteractionRetryProvider = null;
+        pendingInteractionRetryTime = 0f;
         currentSpeed = 0f;
         currentAvoidanceOffset = Vector3.zero;
         movementPath.Clear();
