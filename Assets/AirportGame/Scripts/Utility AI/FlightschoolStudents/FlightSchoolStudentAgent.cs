@@ -103,7 +103,7 @@ public class FlightSchoolStudentAgent : MonoBehaviour
 
         // Students follow the school timetable, not the hobby-pilot Utility AI.
         DisablePilotAutonomy<PilotInteractionController>();
-        DisablePilotAutonomy<PedestrianWanderingController>();
+        DisablePilotAutonomy<PilotWanderingController>();
         DisablePilotAutonomy<PilotSocialInteractionController>();
         DisablePilotAutonomy<PilotSocialSeatingController>();
         DisablePilotAutonomy<PilotGroupConversationController>();
