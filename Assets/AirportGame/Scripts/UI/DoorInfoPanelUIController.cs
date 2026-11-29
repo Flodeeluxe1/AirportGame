@@ -243,7 +243,7 @@ public class DoorInfoPanelUIController : MonoBehaviour
         });
         directionRow.Add(oneWayToggle);
 
-        invertToggle = new Toggle("Invert");
+        invertToggle = new Toggle("Invert direction");
         invertToggle.style.color = primaryTextColor;
         invertToggle.RegisterValueChangedCallback(evt =>
         {
