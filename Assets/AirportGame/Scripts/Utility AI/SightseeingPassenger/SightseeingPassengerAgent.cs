@@ -520,9 +520,9 @@ public class SightseeingPassengerAgent : MonoBehaviour
             return;
         }
 
-        // Keep the passenger at the pathfinder-reached approach position.
-        // AnimationPoint may be inside the chair footprint and must never be
-        // used as a teleport destination for optional seat rest.
+        // The chair's AnimationPoint is the authored seated pose/anchor.
+        // Move there only after pathfinding has confirmed arrival at this chair.
+        movement.AlignToAnimationPoint(restingSeatProvider);
         movement.Stop();
         restingAtSeat = true;
         if (seatRestRoutine != null)
@@ -579,6 +579,13 @@ public class SightseeingPassengerAgent : MonoBehaviour
     {
         InteractionProvider provider = restingSeatProvider;
         InteractionDefinition definition = restingSeatDefinition;
+        if (restingAtSeat && provider != null && movement != null)
+        {
+            // Return from the authored seated anchor to the saved walkable
+            // approach point when the rest ends or is interrupted.
+            movement.AlignToInteractionPoint(provider);
+        }
+
         restingSeatProvider = null;
         restingSeatDefinition = null;
 
@@ -587,8 +594,6 @@ public class SightseeingPassengerAgent : MonoBehaviour
             if (movement != null && movement.IsMoving &&
                 Vector3.Distance(movement.Destination, provider.InteractionPosition) <= 0.25f)
                 movement.Stop();
-            // Do not snap back to InteractionPoint when leaving the seat.
-            // The passenger remains where the normal movement system placed it.
             provider.ReleaseReservation(this, definition);
         }
         restingAtSeat = false;
