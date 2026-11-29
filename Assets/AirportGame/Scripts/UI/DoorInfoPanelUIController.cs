@@ -65,6 +65,11 @@ public class DoorInfoPanelUIController : MonoBehaviour
         ClosePanel();
     }
 
+    private void OnDisable()
+    {
+        DoorAccessController.SetDoorSettingsWindowOpen(false);
+    }
+
     private void Update()
     {
         if (isOpen && selectedDoor == null)
@@ -366,6 +371,7 @@ public class DoorInfoPanelUIController : MonoBehaviour
         if (cargoTugPanel != null) cargoTugPanel.ClosePanel();
 
         isOpen = true;
+        DoorAccessController.SetDoorSettingsWindowOpen(true);
         if (panel != null) panel.style.display = DisplayStyle.Flex;
         RefreshPanel();
     }
@@ -373,6 +379,7 @@ public class DoorInfoPanelUIController : MonoBehaviour
     public void ClosePanel()
     {
         isOpen = false;
+        DoorAccessController.SetDoorSettingsWindowOpen(false);
         selectedDoor = null;
         selectedBuilding = null;
         if (panel != null) panel.style.display = DisplayStyle.None;
