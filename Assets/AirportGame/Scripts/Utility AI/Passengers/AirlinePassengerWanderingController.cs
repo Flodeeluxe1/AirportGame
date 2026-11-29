@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -40,6 +41,18 @@ public class AirlinePassengerWanderingController : MonoBehaviour
     private static readonly Dictionary<GridSurface, FoundationCache> FoundationCaches =
         new Dictionary<GridSurface, FoundationCache>();
 
+    private struct SeatOption
+    {
+        public InteractionProvider Provider;
+        public InteractionDefinition Definition;
+    }
+
+    private static readonly List<InteractionProvider> NearbySeatProviders =
+        new List<InteractionProvider>(64);
+    private static readonly List<SeatOption> AvailableSeatOptions =
+        new List<SeatOption>(32);
+    private const double SeatRestDurationGameSeconds = 600d;
+
     private AirlinePassengerAgent passenger;
     private PedestrianMovementController movement;
     private InteractionController interactions;
@@ -50,6 +63,12 @@ public class AirlinePassengerWanderingController : MonoBehaviour
     private FoundationCache foundationCache;
     private RoomPurposeController roomPurposeController;
     private PedestrianAccessProfile accessProfile;
+
+    private InteractionProvider restingSeatProvider;
+    private InteractionDefinition restingSeatDefinition;
+    private Vector3 seatRouteStartPosition;
+    private Coroutine seatRestRoutine;
+    private bool restingAtSeat;
 
     private bool waitingStateActive;
     private bool ownsCurrentMovement;
@@ -87,6 +106,8 @@ public class AirlinePassengerWanderingController : MonoBehaviour
             StopOwnWanderMovement();
         }
 
+        CancelSeatRest();
+
         if (subscribedFoundationSurface != null)
             subscribedFoundationSurface.FoundationSurfaceChanged -= HandleFoundationSurfaceChanged;
 
@@ -104,13 +125,31 @@ public class AirlinePassengerWanderingController : MonoBehaviour
         {
             if (waitingStateActive)
                 StopWaitingWander();
+            else if (restingSeatProvider != null)
+                CancelSeatRest();
             return;
         }
 
         if (!waitingStateActive)
             BeginWaitingWander();
 
+        // A reserved seat owns this passenger until the complete rest timer ends.
+        // Do not let the normal wandering decision interrupt the seated pose.
+        if (restingSeatProvider != null || restingAtSeat)
+            return;
+
         if (!CanWanderNow() || GameTimeManager.SimulationTime < nextWanderTime)
+            return;
+
+        nextWanderTime = GameTimeManager.SimulationTime +
+            Random.Range(minimumIdleIntervalSeconds, maximumIdleIntervalSeconds);
+
+        float activityRoll = Random.value;
+        if (activityRoll < 0.95f && TryBeginSeatRest())
+            return;
+
+        if (activityRoll >= 0.95f && activityRoll < 0.96f &&
+            interactions.TryStartRandomNeedInteraction())
             return;
 
         TryStartWander();
@@ -154,8 +193,200 @@ public class AirlinePassengerWanderingController : MonoBehaviour
     private void StopWaitingWander()
     {
         StopOwnWanderMovement();
+        CancelSeatRest();
         waitingStateActive = false;
         currentStatus = "Journey activity has priority";
+    }
+
+    private bool TryBeginSeatRest()
+    {
+        if (movement == null || interactions == null ||
+            !interactions.CanWander || movement.IsMoving)
+            return false;
+
+        UtilityAISpatialRegistry<InteractionProvider>.GetNearby(
+            transform.position, 100f, NearbySeatProviders);
+        AvailableSeatOptions.Clear();
+
+        for (int providerIndex = 0; providerIndex < NearbySeatProviders.Count; providerIndex++)
+        {
+            InteractionProvider provider = NearbySeatProviders[providerIndex];
+            if (provider == null || !provider.InteractionsEnabled)
+                continue;
+
+            Vector3 interactionPosition = provider.InteractionPosition;
+            if (!movement.CanAccessSecurityAreaAtWorldPosition(interactionPosition))
+                continue;
+
+            if (roomPurposeController != null && gridManager != null)
+            {
+                Vector2Int interactionCell = gridManager.WorldToGrid(interactionPosition);
+                if (!roomPurposeController.IsCellAccessibleToPedestrian(
+                    interactionCell, accessProfile))
+                    continue;
+            }
+
+            IReadOnlyList<InteractionDefinition> definitions = provider.Interactions;
+            for (int definitionIndex = 0; definitionIndex < definitions.Count; definitionIndex++)
+            {
+                InteractionDefinition definition = definitions[definitionIndex];
+                if (!IsSeatInteraction(definition) || !provider.CanOffer(definition))
+                    continue;
+
+                float travelTime = movement.EstimateTravelTime(provider);
+                if (float.IsNaN(travelTime) || float.IsInfinity(travelTime))
+                    continue;
+
+                AvailableSeatOptions.Add(new SeatOption
+                {
+                    Provider = provider,
+                    Definition = definition
+                });
+            }
+        }
+
+        if (AvailableSeatOptions.Count == 0)
+            return false;
+
+        int startIndex = Random.Range(0, AvailableSeatOptions.Count);
+        for (int i = 0; i < AvailableSeatOptions.Count; i++)
+        {
+            SeatOption option =
+                AvailableSeatOptions[(startIndex + i) % AvailableSeatOptions.Count];
+            if (option.Provider == null ||
+                !option.Provider.TryReserve(this, option.Definition))
+                continue;
+
+            restingSeatProvider = option.Provider;
+            restingSeatDefinition = option.Definition;
+            seatRouteStartPosition = transform.position;
+            interactions.SetExternallyControlled(true);
+
+            if (movement.MoveTo(restingSeatProvider))
+            {
+                currentStatus = "Walking to a seat";
+                return true;
+            }
+
+            CancelSeatRest();
+        }
+
+        return false;
+    }
+
+    private static bool IsSeatInteraction(InteractionDefinition definition)
+    {
+        if (definition == null || string.IsNullOrEmpty(definition.InteractionId))
+            return false;
+
+        string id = definition.InteractionId;
+        return id.IndexOf("sit", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+               id.IndexOf("seat", System.StringComparison.OrdinalIgnoreCase) >= 0;
+    }
+
+    private void BeginSeatRest()
+    {
+        if (restingSeatProvider == null ||
+            !restingSeatProvider.InteractionsEnabled ||
+            movement == null ||
+            !movement.IsAtInteractionApproach(restingSeatProvider))
+        {
+            CancelSeatRest();
+            return;
+        }
+
+        Vector3 actualTravel = transform.position - seatRouteStartPosition;
+        actualTravel.y = 0f;
+        if (actualTravel.sqrMagnitude < 0.25f * 0.25f)
+        {
+            // Do not use the authored sitting anchor if pathfinding completed
+            // without actually moving the passenger to the chair.
+            CancelSeatRest();
+            return;
+        }
+
+        movement.AlignToAnimationPoint(restingSeatProvider);
+        movement.Stop();
+        restingAtSeat = true;
+        currentStatus = "Resting at a seat";
+        if (seatRestRoutine != null)
+            StopCoroutine(seatRestRoutine);
+        seatRestRoutine = StartCoroutine(CompleteSeatRestAfterDuration());
+    }
+
+    private IEnumerator CompleteSeatRestAfterDuration()
+    {
+        double endTime = GameTimeManager.SimulationTime + SeatRestDurationGameSeconds;
+        while (GameTimeManager.SimulationTime < endTime)
+        {
+            if (passenger == null ||
+                passenger.State != AirlinePassengerAgent.JourneyState.WaitingForBoarding ||
+                restingSeatProvider == null ||
+                !restingSeatProvider.InteractionsEnabled ||
+                !movement.CanAccessSecurityAreaAtWorldPosition(
+                    restingSeatProvider.InteractionPosition))
+            {
+                CancelSeatRest();
+                yield break;
+            }
+
+            yield return null;
+        }
+
+        UtilityNeeds needs = passenger != null ? passenger.Needs : null;
+        if (needs != null && restingSeatDefinition != null)
+        {
+            IReadOnlyList<InteractionDefinition.NeedEffect> effects =
+                restingSeatDefinition.NeedEffects;
+            for (int i = 0; i < effects.Count; i++)
+            {
+                InteractionDefinition.NeedEffect effect = effects[i];
+                if (effect != null && effect.satisfactionAmount > 0f)
+                    needs.SatisfyNeed(effect.need, effect.satisfactionAmount);
+            }
+        }
+
+        ReleaseSeatRest();
+        nextWanderTime = GameTimeManager.SimulationTime +
+            Random.Range(minimumIdleIntervalSeconds, maximumIdleIntervalSeconds);
+        currentStatus = "Rest complete";
+    }
+
+    private void CancelSeatRest()
+    {
+        if (seatRestRoutine != null)
+        {
+            StopCoroutine(seatRestRoutine);
+            seatRestRoutine = null;
+        }
+
+        ReleaseSeatRest();
+    }
+
+    private void ReleaseSeatRest()
+    {
+        InteractionProvider provider = restingSeatProvider;
+        InteractionDefinition definition = restingSeatDefinition;
+
+        if (restingAtSeat && provider != null && movement != null)
+            movement.AlignToInteractionPoint(provider);
+
+        restingSeatProvider = null;
+        restingSeatDefinition = null;
+
+        if (provider != null && definition != null)
+        {
+            if (movement != null && movement.IsMoving &&
+                Vector3.Distance(movement.Destination, provider.InteractionPosition) <= 0.25f)
+                movement.Stop();
+
+            provider.ReleaseReservation(this, definition);
+        }
+
+        restingAtSeat = false;
+        if (interactions != null && interactions.IsExternallyControlled)
+            interactions.SetExternallyControlled(false);
+        seatRestRoutine = null;
     }
 
     private void TryStartWander()
@@ -228,6 +459,12 @@ public class AirlinePassengerWanderingController : MonoBehaviour
 
     private void HandleMovementArrived()
     {
+        if (restingSeatProvider != null)
+        {
+            BeginSeatRest();
+            return;
+        }
+
         if (!ownsCurrentMovement)
             return;
 
@@ -237,6 +474,12 @@ public class AirlinePassengerWanderingController : MonoBehaviour
 
     private void HandlePathFailed()
     {
+        if (restingSeatProvider != null)
+        {
+            CancelSeatRest();
+            return;
+        }
+
         if (!ownsCurrentMovement)
             return;
 
