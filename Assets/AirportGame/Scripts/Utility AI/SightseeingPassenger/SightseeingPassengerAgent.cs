@@ -462,12 +462,22 @@ public class SightseeingPassengerAgent : MonoBehaviour
     {
         if (securityScreeningActive || !IsSecuritySearchRequired() ||
             interactionController == null || !interactionController.isActiveAndEnabled ||
-            movement == null || movement.IsMoving ||
-            !interactionController.CanWander)
+            movement == null)
         {
             nextSecurityRetry = GameTimeManager.SimulationTime + SecurityRetryInterval;
             return;
         }
+
+        // Security screening takes priority over optional need-driven activity.
+        // Release an optional interaction so it cannot delay mandatory screening.
+        if (!interactionController.CanWander)
+        {
+            interactionController.SetExternallyControlled(true);
+            interactionController.SetExternallyControlled(false);
+        }
+
+        if (movement.IsMoving)
+            movement.Stop();
 
         if (!PassengerJourneyController.TryFindNearestStation(
                 PassengerJourneyStationRole.BodySecurity,
