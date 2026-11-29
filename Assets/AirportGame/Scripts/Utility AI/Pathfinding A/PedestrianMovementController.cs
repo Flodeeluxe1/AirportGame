@@ -725,6 +725,13 @@ public class PedestrianMovementController : MonoBehaviour
             return false;
         }
 
+        // TryMoveToNearby represents a physical approach destination, not an
+        // InteractionPoint. Permit the associated building footprint as transit
+        // space even when the selected approach cell is just outside it.
+        PlacedBuilding approachFootprint = targetBuilding != null
+            ? targetBuilding
+            : pathfinder.GetFootprintAtWorldPosition(approachAnchorWorld);
+
         Vector3 selectedDestination;
         List<Vector3> calculatedPath;
 
@@ -732,11 +739,13 @@ public class PedestrianMovementController : MonoBehaviour
             transform.position,
             preferredWorld,
             approachAnchorWorld,
-            targetBuilding,
+            approachFootprint,
             out selectedDestination,
             out calculatedPath,
             true,
-            AccessProfile);
+            AccessProfile,
+            false,
+            true);
 
         if (!foundPath)
         {
@@ -747,8 +756,7 @@ public class PedestrianMovementController : MonoBehaviour
         selectedDestination.y = transform.position.y;
         allowedStartFootprint =
             pathfinder.GetFootprintAtWorldPosition(transform.position);
-        allowedTargetFootprint =
-            pathfinder.GetAllowedTargetFootprint(selectedDestination, targetBuilding);
+        allowedTargetFootprint = approachFootprint;
 
         Log(
             $"PedestrianMovementController {name}: Selected nearby approach " +
