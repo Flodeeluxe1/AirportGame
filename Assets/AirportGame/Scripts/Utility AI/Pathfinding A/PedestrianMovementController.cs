@@ -904,8 +904,10 @@ public class PedestrianMovementController : MonoBehaviour
             return false;
         }
 
+        // StartMovement appends waypoints, so discard the obsolete route
+        // before installing the newly calculated one.
+        StopInternal("Installing recalculated route");
         allowedStartFootprint = currentStartFootprint;
-        blockedMovementTime = 0f;
         StartMovement(currentDestination, recalculatedPath);
         return true;
     }
