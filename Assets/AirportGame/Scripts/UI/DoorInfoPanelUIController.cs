@@ -110,7 +110,9 @@ public class DoorInfoPanelUIController : MonoBehaviour
     {
         accessGroups.Clear();
         AccessGroup[] loaded = Resources.LoadAll<AccessGroup>("AccessGroups");
-        if (loaded != null) accessGroups.AddRange(loaded);
+        if (loaded != null)
+            accessGroups.AddRange(loaded);
+        accessGroups.RemoveAll(group => group == null);
         accessGroups.Sort((a, b) =>
         {
             if (a == null) return b == null ? 0 : 1;
