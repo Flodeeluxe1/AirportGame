@@ -140,6 +140,8 @@ public class InteractionController : MonoBehaviour
             journeyInteractionsEnabled = false;
             mandatoryInteractionActive = false;
             exitingInteraction = false;
+            if (accessProfile != null)
+                accessProfile.SetScreeningExitTransit(false);
             if (interactionRoutine != null)
             {
                 StopCoroutine(interactionRoutine);
@@ -409,6 +411,8 @@ public class InteractionController : MonoBehaviour
     private void OnDisable()
     {
         exitingInteraction = false;
+        if (accessProfile != null)
+            accessProfile.SetScreeningExitTransit(false);
         if (movement != null)
         {
             movement.Arrived -= HandleMovementArrived;
@@ -988,6 +992,10 @@ public class InteractionController : MonoBehaviour
 
             accessProfile.SetSecurityScreened(true);
             accessProfile.SetCriticalAreaAccess(false);
+            accessProfile.SetScreeningExitTransit(
+                completedProvider != null &&
+                completedProvider.HasAnimationExitPoint &&
+                movement != null);
         }
 
         currentStatus = "Completed " + completedInteraction.DisplayName;
@@ -1018,6 +1026,8 @@ public class InteractionController : MonoBehaviour
                 yield break;
             }
 
+            if (accessProfile != null)
+                accessProfile.SetScreeningExitTransit(false);
             exitingInteraction = false;
         }
         else if (completedProvider != null && movement != null)
@@ -1135,6 +1145,8 @@ public class InteractionController : MonoBehaviour
     private void CancelCurrentInteraction(string reason)
     {
         exitingInteraction = false;
+        if (accessProfile != null)
+            accessProfile.SetScreeningExitTransit(false);
         bool wasMandatory = mandatoryInteractionActive;
         InteractionProvider failedProvider = reservedProvider;
         InteractionDefinition failedDefinition = reservedInteraction;
