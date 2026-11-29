@@ -22,8 +22,6 @@ public class SightseeingPassengerAgent : MonoBehaviour
 
     private SightseeingPassengerManager manager;
     private TrafficTestVehicle vehicle;
-    private Transform waitingArea;
-    private int waitingRadius;
     private PedestrianMovementController movement;
     private UtilityNeeds needs;
     private InteractionController interactionController;
@@ -101,8 +99,6 @@ public class SightseeingPassengerAgent : MonoBehaviour
         manager = owner;
         vehicle = assignedVehicle;
         ActivePassengers.Add(this);
-        waitingArea = waitingAreaAnchor;
-        waitingRadius = Mathf.Max(1, waitingAreaRadius);
 
         needs = GetComponent<UtilityNeeds>();
         if (needs == null) needs = gameObject.AddComponent<UtilityNeeds>();
@@ -337,7 +333,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
         if (movement == null || movement.IsMoving ||
             interactionController == null || !interactionController.enabled ||
             interactionController.DebugActivity != "None" ||
-            GameTimeManager.SimulationTime < nextWander || waitingArea == null || pathfinder == null)
+            GameTimeManager.SimulationTime < nextWander || pathfinder == null)
             return;
 
         nextWander = GameTimeManager.SimulationTime + Random.Range(8f, 18f);
@@ -351,7 +347,6 @@ public class SightseeingPassengerAgent : MonoBehaviour
         RefreshFoundationCacheIfNeeded();
         if (foundationCache == null || foundationCache.cells.Count == 0) return;
 
-        Vector2Int centre = gridManager.WorldToGrid(waitingArea.position);
         int candidateCount = foundationCache.cells.Count;
         int attempts = Mathf.Min(48, candidateCount);
         Vector2Int bestCandidate = default;
@@ -364,15 +359,17 @@ public class SightseeingPassengerAgent : MonoBehaviour
         for (int i = 0; i < attempts; i++)
         {
             Vector2Int candidate = foundationCache.cells[Random.Range(0, candidateCount)];
-            if (Mathf.Abs(candidate.x - centre.x) > waitingRadius ||
-                Mathf.Abs(candidate.y - centre.y) > waitingRadius ||
-                !pathfinder.IsWalkable(candidate) ||
+            if (!pathfinder.IsWalkable(candidate) ||
                 (roomPurposeController != null &&
                  !roomPurposeController.IsCellAccessibleToPedestrian(candidate, accessProfile)))
                 continue;
 
             Vector3 destination = gridManager.GridToWorldCenter(candidate);
             destination.y = transform.position.y;
+            if (movement == null ||
+                !movement.CanAccessSecurityAreaAtWorldPosition(destination))
+                continue;
+
             float nearestPassengerDistance = float.MaxValue;
 
             foreach (SightseeingPassengerAgent other in ActivePassengers)
