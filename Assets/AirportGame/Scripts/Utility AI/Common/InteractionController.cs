@@ -684,7 +684,7 @@ public class InteractionController : MonoBehaviour
             currentInteractionName = selected.Definition.DisplayName;
             nextQueuePositionRefresh = 0f;
             UpdateQueueState();
-            return;
+            return true;
         }
 
         if (!selected.Provider.TryReserve(this, selected.Definition))
