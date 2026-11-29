@@ -561,6 +561,7 @@ public class PedestrianPathfinder : MonoBehaviour
         // desk footprint here can make A* choose a route straight through it.
         Vector2Int preferredCell = gridManager.WorldToGrid(preferredWorld);
         PlacedBuilding allowedTargetFootprint =
+            allowExternalTargetFootprint ||
             IsInsideFootprint(preferredCell, targetBuilding)
                 ? targetBuilding
                 : null;
