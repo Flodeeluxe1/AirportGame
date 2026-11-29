@@ -303,7 +303,10 @@ public class PedestrianWanderingController : MonoBehaviour
         if (foundationCache == null || foundationCache.cells.Count == 0)
         {
             currentStatus = "No Foundation cells available";
-            nextWanderTime = GameTimeManager.SimulationTime + 30d;
+            double retryDelay = hasRestrictedWanderArea
+                ? Random.Range(minimumIdleIntervalSeconds, maximumIdleIntervalSeconds)
+                : 30d;
+            nextWanderTime = GameTimeManager.SimulationTime + retryDelay;
             return;
         }
 
@@ -383,7 +386,10 @@ public class PedestrianWanderingController : MonoBehaviour
         }
 
         currentStatus = "No reachable Foundation destination";
-        nextWanderTime = GameTimeManager.SimulationTime + 30d;
+        double failureRetryDelay = hasRestrictedWanderArea
+            ? Random.Range(minimumIdleIntervalSeconds, maximumIdleIntervalSeconds)
+            : 30d;
+        nextWanderTime = GameTimeManager.SimulationTime + failureRetryDelay;
     }
 
     private void HandleMovementArrived()
