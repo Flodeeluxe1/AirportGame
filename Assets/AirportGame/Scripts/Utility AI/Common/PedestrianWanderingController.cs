@@ -145,7 +145,7 @@ public class PedestrianWanderingController : MonoBehaviour
     {
         wanderAreaAnchor = areaAnchor;
         wanderAreaRadius = Mathf.Max(1, radiusCells);
-        hasRestrictedWanderArea = areaAnchor != null;
+        hasRestrictedWanderArea = true;
         destinationSearchAttempts = 12;
 
         minimumInitialDelaySeconds = Mathf.Max(0f, initialDelayMin);
@@ -281,6 +281,12 @@ public class PedestrianWanderingController : MonoBehaviour
     {
         if (gridManager == null || gridSurface == null || pathfinder == null)
             ResolveWorldReferences();
+
+        if (hasRestrictedWanderArea && wanderAreaAnchor == null)
+        {
+            currentStatus = "Wandering unavailable: assigned area missing";
+            return;
+        }
 
         if (gridManager == null || gridSurface == null || pathfinder == null)
         {
