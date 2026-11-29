@@ -125,9 +125,13 @@ public class DoorInfoPanelUIController : MonoBehaviour
         for (int i = 0; i < hits.Length; i++)
         {
             PlacedBuilding building = hits[i].collider.GetComponentInParent<PlacedBuilding>();
-            if (building == null || building.Definition == null ||
-                building.Definition.category != BuildCategory.Door)
+            if (building == null)
                 continue;
+
+            if (building.Definition == null ||
+                building.Definition.category != BuildCategory.Door)
+                return null;
+
             DoorAccessController access =
                 building.GetComponent<DoorAccessController>();
             if (access == null)
