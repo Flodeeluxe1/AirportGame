@@ -3410,6 +3410,7 @@ MonoBehaviour:
   roomDetection: {fileID: 0}
   buildController: {fileID: 0}
   infoPanel: {fileID: 0}
+  doorInfoPanel: {fileID: 1478484338}
   minimumFoundationCells: 20
   pilotsLoungeEnvironmentMode: 1
   pilotsLoungeEnvironmentBonus: 25
