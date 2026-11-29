@@ -522,6 +522,8 @@ public class SightseeingPassengerAgent : MonoBehaviour
             accessProfile.IsSecurityScreened)
         {
             state = PassengerState.WaitingInTerminal;
+            if (pendingBoardingAction != PendingBoardingAction.None)
+                accessProfile.SetCriticalAreaAccess(true);
             ResumePendingBoardingAction();
             nextWander = GameTimeManager.SimulationTime + Random.Range(3f, 8f);
         }
