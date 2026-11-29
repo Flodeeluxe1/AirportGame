@@ -101,7 +101,10 @@ public class PedestrianWanderingController : MonoBehaviour
     protected virtual void OnEnable()
     {
         if (movement != null)
+        {
             movement.Arrived += HandleMovementArrived;
+            movement.PathFailed += HandleMovementPathFailed;
+        }
 
         ResolveWorldReferences();
         nextWanderTime = GameTimeManager.SimulationTime +
@@ -114,6 +117,7 @@ public class PedestrianWanderingController : MonoBehaviour
         if (movement != null)
         {
             movement.Arrived -= HandleMovementArrived;
+            movement.PathFailed -= HandleMovementPathFailed;
             StopOwnWanderMovement();
         }
 
@@ -311,6 +315,7 @@ public class PedestrianWanderingController : MonoBehaviour
         float stayWeight = currentlyInsideLounge ? Mathf.Max(1f, loungeStayWeight) : 1f;
         float maximumCandidateWeight = preferPilotsLounge ? loungeWeight * stayWeight : 1f;
 
+        Vector2Int currentCell = gridManager.WorldToGrid(transform.position);
         int candidateCount = foundationCache.cells.Count;
         int maximumAttempts = enteringFoundation
             ? Mathf.Min(maximumFoundationPathAttempts, candidateCount)
@@ -320,6 +325,8 @@ public class PedestrianWanderingController : MonoBehaviour
         for (int attempt = 0; attempt < maximumAttempts; attempt++)
         {
             Vector2Int candidate = foundationCache.cells[(startIndex + attempt) % candidateCount];
+            if (candidate == currentCell)
+                continue;
 
             if (hasRestrictedWanderArea)
             {
@@ -387,6 +394,17 @@ public class PedestrianWanderingController : MonoBehaviour
         float pause = Random.Range(minimumPauseSeconds, maximumPauseSeconds);
         waitUntilTime = GameTimeManager.SimulationTime + pause;
         currentStatus = "Pausing after wandering";
+    }
+
+    private void HandleMovementPathFailed()
+    {
+        if (!ownsCurrentMovement)
+            return;
+
+        ownsCurrentMovement = false;
+        waitingAtDestination = false;
+        currentStatus = "Wander path failed";
+        nextWanderTime = GameTimeManager.SimulationTime + 5d;
     }
 
     private void StopWandering(string reason)
