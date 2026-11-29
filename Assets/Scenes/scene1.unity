@@ -3634,6 +3634,7 @@ GameObject:
   - component: {fileID: 1478484335}
   - component: {fileID: 1478484336}
   - component: {fileID: 1478484337}
+  - component: {fileID: 1478484338}
   m_Layer: 0
   m_Name: AirportUI
   m_TagString: Untagged
@@ -3978,6 +3979,32 @@ MonoBehaviour:
   snapshotCollector: {fileID: 0}
   gameTimeManager: {fileID: 449210932}
   performanceTracker: {fileID: 0}
+--- !u!114 &1478484338
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1478484321}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6d8b7f4a1c2e4a9f9b3d5e7a8c1f2046, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::DoorInfoPanelUIController
+  logToConsole: 0
+  uiDocument: {fileID: 762824360}
+  mainCamera: {fileID: 0}
+  buildController: {fileID: 0}
+  roomInfoPanel: {fileID: 1478484328}
+  cargoTugPanel: {fileID: 1478484330}
+  doubleClickSeconds: 0.35
+  panelWidth: 320
+  panelPadding: 18
+  panelBackgroundColor: {r: 0.1, g: 0.12, b: 0.15, a: 0.98}
+  primaryTextColor: {r: 0.95, g: 0.96, b: 0.98, a: 1}
+  secondaryTextColor: {r: 0.72, g: 0.76, b: 0.82, a: 1}
+  controlBackgroundColor: {r: 0.16, g: 0.18, b: 0.22, a: 1}
+  closeButtonColor: {r: 0.25, g: 0.28, b: 0.33, a: 1}
 --- !u!1 &1482440049
 GameObject:
   m_ObjectHideFlags: 0
