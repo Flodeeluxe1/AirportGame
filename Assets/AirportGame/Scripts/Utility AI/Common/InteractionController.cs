@@ -835,7 +835,7 @@ public class InteractionController : MonoBehaviour
         {
             lastQueueDestination = queuePosition;
 
-            if (!movement.MoveTo(queuePosition))
+            if (!movement.MoveToWithRetry(queuePosition))
             {
                 CancelQueuedInteraction("Could not reach queue position");
                 return;
@@ -846,7 +846,7 @@ public class InteractionController : MonoBehaviour
         {
             lastQueueDestination = queuePosition;
 
-            if (!movement.MoveTo(queuePosition))
+            if (!movement.MoveToWithRetry(queuePosition))
             {
                 CancelQueuedInteraction("Could not reach updated queue position");
                 return;
