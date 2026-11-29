@@ -97,6 +97,7 @@ public class PedestrianMovementController : MonoBehaviour
     private float currentSpeed;
     private float pendingMovementTime;
     private float blockedMovementTime;
+    private string lastMovementRejectionReason;
     private InteractionProvider pendingInteractionRetryProvider;
     private Vector3 pendingWorldRetryDestination;
     private bool hasPendingWorldRetry;
@@ -1042,7 +1043,8 @@ public class PedestrianMovementController : MonoBehaviour
                     bool recalculated = RecalculatePath();
                     Log(
                         $"[PedestrianMovementController] Path retry for '{name}'. " +
-                        $"destination={destination}; result={(recalculated ? "new path found" : movementStatus)}.",
+                        $"destination={destination}; result={(recalculated ? "new path found" : movementStatus)}; " +
+                        $"lastRejectedStep={lastMovementRejectionReason ?? "not recorded"}.",
                         this);
                 }
 
@@ -1144,10 +1146,24 @@ public class PedestrianMovementController : MonoBehaviour
                     allowedStartFootprint,
                     allowedTargetFootprint))
             {
+                if (logToConsole)
+                {
+                    lastMovementRejectionReason =
+                        $"from={transform.position}, attempted={nextPosition}, " +
+                        pathfinder.GetMovementRejectionReason(
+                            transform.position,
+                            nextPosition,
+                            destination,
+                            AccessProfile,
+                            allowedStartFootprint,
+                            allowedTargetFootprint);
+                }
+
                 return false;
             }
         }
 
+        lastMovementRejectionReason = null;
         Vector3 previousPosition = transform.position;
         transform.position = nextPosition;
         HandleSecurityAreaTransition(previousPosition, nextPosition);
