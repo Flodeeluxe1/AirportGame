@@ -29,6 +29,7 @@ public class DoorAccessController : MonoBehaviour
     private bool lastIndicatorOneWay;
     private bool lastIndicatorInvert;
     private int lastIndicatorLength = -1;
+    private int cachedDoorLength = 1;
 
     private static Material indicatorMaterial;
 
@@ -44,6 +45,8 @@ public class DoorAccessController : MonoBehaviour
 
     private void Start()
     {
+        PlacedBuilding placed = GetComponent<PlacedBuilding>();
+        cachedDoorLength = placed != null ? Mathf.Max(1, placed.EdgeLength) : 1;
         CreateDirectionIndicator();
         RefreshDirectionIndicator();
     }
@@ -160,10 +163,16 @@ public class DoorAccessController : MonoBehaviour
 
     public bool CanPass(PedestrianAccessProfile pedestrian)
     {
-        if (noAccess || !HasGroupAccess(pedestrian))
-            return false;
-
-        return true;
+        long performanceTimingStart = System.Diagnostics.Stopwatch.GetTimestamp();
+        try
+        {
+            return !noAccess && HasGroupAccess(pedestrian);
+        }
+        finally
+        {
+            PerformanceMonitoringManager.RecordTrackedMethod(
+                "DoorAccessController.CanPass", performanceTimingStart);
+        }
     }
 
     /// <summary>
@@ -175,32 +184,41 @@ public class DoorAccessController : MonoBehaviour
         Vector2Int fromCell,
         Vector2Int toCell)
     {
-        if (noAccess || !HasGroupAccess(pedestrian))
-            return false;
+        long performanceTimingStart = System.Diagnostics.Stopwatch.GetTimestamp();
+        try
+        {
+            if (noAccess || !HasGroupAccess(pedestrian))
+                return false;
 
-        if (!oneWay)
-            return true;
+            if (!oneWay)
+                return true;
 
-        Vector2 difference = new Vector2(
-            toCell.x - fromCell.x,
-            toCell.y - fromCell.y);
+            Vector2 difference = new Vector2(
+                toCell.x - fromCell.x,
+                toCell.y - fromCell.y);
 
-        if (difference.sqrMagnitude < 0.001f)
-            return false;
+            if (difference.sqrMagnitude < 0.001f)
+                return false;
 
-        Vector3 crossingDirection = new Vector3(
-            difference.x, 0f, difference.y).normalized;
+            Vector3 crossingDirection = new Vector3(
+                difference.x, 0f, difference.y).normalized;
 
-        Vector3 permittedDirection = transform.forward;
-        permittedDirection.y = 0f;
-        if (permittedDirection.sqrMagnitude < 0.001f)
-            return false;
+            Vector3 permittedDirection = transform.forward;
+            permittedDirection.y = 0f;
+            if (permittedDirection.sqrMagnitude < 0.001f)
+                return false;
 
-        permittedDirection.Normalize();
-        if (invertDirection)
-            permittedDirection = -permittedDirection;
+            permittedDirection.Normalize();
+            if (invertDirection)
+                permittedDirection = -permittedDirection;
 
-        return Vector3.Dot(crossingDirection, permittedDirection) > 0.5f;
+            return Vector3.Dot(crossingDirection, permittedDirection) > 0.5f;
+        }
+        finally
+        {
+            PerformanceMonitoringManager.RecordTrackedMethod(
+                "DoorAccessController.CanPass", performanceTimingStart);
+        }
     }
 
     private bool HasGroupAccess(PedestrianAccessProfile pedestrian)
@@ -266,8 +284,7 @@ public class DoorAccessController : MonoBehaviour
 
     private int GetDoorLength()
     {
-        PlacedBuilding placed = GetComponent<PlacedBuilding>();
-        return placed != null ? Mathf.Max(1, placed.EdgeLength) : 1;
+        return cachedDoorLength;
     }
 
     private void CreateDirectionIndicator()
