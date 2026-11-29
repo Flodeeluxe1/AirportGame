@@ -2,53 +2,231 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// Optional access rule for a placed door. An empty allowed-group list
-/// leaves the door unrestricted. Otherwise a pedestrian needs at least
-/// one matching group. Public is implicitly assigned to every pedestrian.
+/// Access and direction rules for a placed door. New and legacy doors default
+/// to Public access and unrestricted two-way passage.
 /// </summary>
 [DisallowMultipleComponent]
 public class DoorAccessController : MonoBehaviour
 {
     public static event System.Action AccessRulesChanged;
+
     [SerializeField] private List<AccessGroup> allowedGroups =
         new List<AccessGroup>();
+    [SerializeField] private bool noAccess;
+    [SerializeField] private bool oneWay;
+    [SerializeField] private bool invertDirection;
+
+    private static AccessGroup cachedPublicGroup;
+    private static bool publicGroupLoaded;
+
+    private LineRenderer forwardArrow;
+    private LineRenderer reverseArrow;
+    private LineRenderer blockedCrossA;
+    private LineRenderer blockedCrossB;
+    private Vector3 lastIndicatorPosition;
+    private Quaternion lastIndicatorRotation;
+    private bool lastIndicatorNoAccess;
+    private bool lastIndicatorOneWay;
+    private bool lastIndicatorInvert;
+    private int lastIndicatorLength = -1;
+
+    private static Material indicatorMaterial;
 
     public IReadOnlyList<AccessGroup> AllowedGroups => allowedGroups;
+    public bool NoAccess => noAccess;
+    public bool OneWay => oneWay;
+    public bool InvertDirection => invertDirection;
 
-    /// <summary>
-    /// Replaces this door's access rules with the groups restored from an
-    /// airport save. An empty list intentionally makes the door unrestricted.
-    /// </summary>
-    public void RestoreAllowedGroups(IReadOnlyList<AccessGroup> groups)
+    private void Awake()
     {
-        allowedGroups = groups != null
-            ? new List<AccessGroup>(groups)
-            : new List<AccessGroup>();
+        EnsureDefaultAccessGroup();
+    }
 
-        AccessRulesChanged?.Invoke();
+    private void Start()
+    {
+        CreateDirectionIndicator();
+        RefreshDirectionIndicator();
+    }
+
+    private void OnDestroy()
+    {
+        AccessRulesChanged = AccessRulesChanged;
+    }
+
+    private void LateUpdate()
+    {
+        if (transform.position != lastIndicatorPosition ||
+            transform.rotation != lastIndicatorRotation ||
+            noAccess != lastIndicatorNoAccess ||
+            oneWay != lastIndicatorOneWay ||
+            invertDirection != lastIndicatorInvert ||
+            GetDoorLength() != lastIndicatorLength)
+        {
+            RefreshDirectionIndicator();
+        }
     }
 
     private void OnValidate()
     {
+        if (allowedGroups == null)
+            allowedGroups = new List<AccessGroup>();
+
         if (Application.isPlaying)
+        {
+            EnsureDefaultAccessGroup();
             AccessRulesChanged?.Invoke();
+            RefreshDirectionIndicator();
+        }
+    }
+
+    public void SetAllowedGroups(IReadOnlyList<AccessGroup> groups)
+    {
+        allowedGroups = new List<AccessGroup>();
+        if (groups != null)
+        {
+            for (int i = 0; i < groups.Count; i++)
+            {
+                AccessGroup group = groups[i];
+                if (group != null && !allowedGroups.Contains(group))
+                    allowedGroups.Add(group);
+            }
+        }
+
+        if (allowedGroups.Count == 0)
+            AddDefaultPublicGroup();
+
+        NotifyRulesChanged();
+    }
+
+    public void SetNoAccess(bool value)
+    {
+        if (noAccess == value)
+            return;
+
+        noAccess = value;
+        NotifyRulesChanged();
+    }
+
+    public void SetOneWay(bool value)
+    {
+        if (oneWay == value)
+            return;
+
+        oneWay = value;
+        NotifyRulesChanged();
+    }
+
+    public void SetDirectionInverted(bool value)
+    {
+        if (invertDirection == value)
+            return;
+
+        invertDirection = value;
+        NotifyRulesChanged();
+    }
+
+    /// <summary>
+    /// Restores all door settings. Empty group lists from older save files
+    /// are migrated to Public access.
+    /// </summary>
+    public void RestoreSettings(
+        IReadOnlyList<AccessGroup> groups,
+        bool restoredNoAccess,
+        bool restoredOneWay,
+        bool restoredInvertDirection)
+    {
+        allowedGroups = new List<AccessGroup>();
+        if (groups != null)
+        {
+            for (int i = 0; i < groups.Count; i++)
+            {
+                AccessGroup group = groups[i];
+                if (group != null && !allowedGroups.Contains(group))
+                    allowedGroups.Add(group);
+            }
+        }
+
+        if (allowedGroups.Count == 0)
+            AddDefaultPublicGroup();
+
+        noAccess = restoredNoAccess;
+        oneWay = restoredOneWay;
+        invertDirection = restoredInvertDirection;
+        NotifyRulesChanged();
+    }
+
+    /// <summary>
+    /// Kept for compatibility with callers from older save data.
+    /// </summary>
+    public void RestoreAllowedGroups(IReadOnlyList<AccessGroup> groups)
+    {
+        RestoreSettings(groups, false, false, false);
     }
 
     public bool CanPass(PedestrianAccessProfile pedestrian)
     {
-        long performanceTimingStart = System.Diagnostics.Stopwatch.GetTimestamp();
-        try
-        {
-        // No configured restrictions means the door remains public.
-        if (allowedGroups == null || allowedGroups.Count == 0)
+        if (noAccess || !HasGroupAccess(pedestrian))
+            return false;
+
+        return true;
+    }
+
+    /// <summary>
+    /// Checks both membership and the actual crossing direction.
+    /// The positive door forward axis is the default permitted direction.
+    /// </summary>
+    public bool CanPass(
+        PedestrianAccessProfile pedestrian,
+        Vector2Int fromCell,
+        Vector2Int toCell)
+    {
+        if (noAccess || !HasGroupAccess(pedestrian))
+            return false;
+
+        if (!oneWay)
             return true;
 
-        // An NPC without a profile is treated as public-only.
+        Vector2 difference = new Vector2(
+            toCell.x - fromCell.x,
+            toCell.y - fromCell.y);
+
+        if (difference.sqrMagnitude < 0.001f)
+            return false;
+
+        Vector3 crossingDirection = new Vector3(
+            difference.x, 0f, difference.y).normalized;
+
+        Vector3 permittedDirection = transform.forward;
+        permittedDirection.y = 0f;
+        if (permittedDirection.sqrMagnitude < 0.001f)
+            return false;
+
+        permittedDirection.Normalize();
+        if (invertDirection)
+            permittedDirection = -permittedDirection;
+
+        return Vector3.Dot(crossingDirection, permittedDirection) > 0.5f;
+    }
+
+    private bool HasGroupAccess(PedestrianAccessProfile pedestrian)
+    {
+        if (allowedGroups == null || allowedGroups.Count == 0)
+        {
+            // Safety fallback for doors authored before the Public default.
+            AccessGroup publicGroup = GetPublicGroup();
+            if (publicGroup != null)
+                return pedestrian == null || pedestrian.HasAccessGroup(publicGroup);
+
+            return pedestrian == null || pedestrian.HasAnyAccessGroup(
+                new List<AccessGroup>());
+        }
+
         if (pedestrian == null)
         {
             for (int i = 0; i < allowedGroups.Count; i++)
             {
-                if (allowedGroups[i] != null && allowedGroups[i].IsPublic)
+                AccessGroup group = allowedGroups[i];
+                if (group != null && group.IsPublic)
                     return true;
             }
 
@@ -56,11 +234,178 @@ public class DoorAccessController : MonoBehaviour
         }
 
         return pedestrian.HasAnyAccessGroup(allowedGroups);
-    
-        }
-        finally
+    }
+
+    private void EnsureDefaultAccessGroup()
+    {
+        if (allowedGroups == null)
+            allowedGroups = new List<AccessGroup>();
+
+        if (allowedGroups.Count == 0)
+            AddDefaultPublicGroup();
+    }
+
+    private void AddDefaultPublicGroup()
+    {
+        AccessGroup publicGroup = GetPublicGroup();
+        if (publicGroup != null && !allowedGroups.Contains(publicGroup))
+            allowedGroups.Add(publicGroup);
+    }
+
+    private static AccessGroup GetPublicGroup()
+    {
+        if (!publicGroupLoaded)
         {
-            PerformanceMonitoringManager.RecordTrackedMethod("DoorAccessController.CanPass", performanceTimingStart);
+            cachedPublicGroup = Resources.Load<AccessGroup>(
+                "AccessGroups/Public");
+            publicGroupLoaded = true;
         }
+
+        return cachedPublicGroup;
+    }
+
+    private void NotifyRulesChanged()
+    {
+        AccessRulesChanged?.Invoke();
+        RefreshDirectionIndicator();
+    }
+
+    private int GetDoorLength()
+    {
+        PlacedBuilding placed = GetComponent<PlacedBuilding>();
+        return placed != null ? Mathf.Max(1, placed.EdgeLength) : 1;
+    }
+
+    private void CreateDirectionIndicator()
+    {
+        if (forwardArrow != null)
+            return;
+
+        forwardArrow = CreateLine("DoorDirectionForward");
+        reverseArrow = CreateLine("DoorDirectionReverse");
+        blockedCrossA = CreateLine("DoorBlockedCrossA");
+        blockedCrossB = CreateLine("DoorBlockedCrossB");
+    }
+
+    private LineRenderer CreateLine(string objectName)
+    {
+        GameObject lineObject = new GameObject(objectName);
+        lineObject.transform.SetParent(transform, false);
+
+        LineRenderer line = lineObject.AddComponent<LineRenderer>();
+        line.useWorldSpace = true;
+        line.positionCount = 2;
+        line.startWidth = 0.055f;
+        line.endWidth = 0.055f;
+        line.numCapVertices = 2;
+        line.numCornerVertices = 2;
+        line.sharedMaterial = GetIndicatorMaterial();
+        line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        line.receiveShadows = false;
+        return line;
+    }
+
+    private static Material GetIndicatorMaterial()
+    {
+        if (indicatorMaterial != null)
+            return indicatorMaterial;
+
+        Shader shader = Shader.Find("Sprites/Default");
+        if (shader == null)
+            shader = Shader.Find("Unlit/Color");
+
+        if (shader != null)
+            indicatorMaterial = new Material(shader);
+
+        return indicatorMaterial;
+    }
+
+    private void RefreshDirectionIndicator()
+    {
+        if (forwardArrow == null)
+            return;
+
+        Vector3 forward = transform.forward;
+        forward.y = 0f;
+        if (forward.sqrMagnitude < 0.001f)
+            forward = Vector3.forward;
+        forward.Normalize();
+
+        if (invertDirection)
+            forward = -forward;
+
+        Vector3 center = transform.position;
+        center.y += 0.045f;
+
+        float length = Mathf.Max(0.55f, GetDoorLength() * 0.55f);
+        Vector3 start = center - forward * (length * 0.5f);
+        Vector3 end = center + forward * (length * 0.5f);
+        Vector3 side = Vector3.Cross(Vector3.up, forward).normalized;
+        float headLength = Mathf.Min(0.22f, length * 0.3f);
+
+        if (noAccess)
+        {
+            SetLine(blockedCrossA, center - side * 0.22f - forward * 0.22f,
+                center + side * 0.22f + forward * 0.22f);
+            SetLine(blockedCrossB, center - side * 0.22f + forward * 0.22f,
+                center + side * 0.22f - forward * 0.22f);
+            forwardArrow.enabled = false;
+            reverseArrow.enabled = false;
+            blockedCrossA.enabled = true;
+            blockedCrossB.enabled = true;
+        }
+        else
+        {
+            blockedCrossA.enabled = false;
+            blockedCrossB.enabled = false;
+            SetLine(forwardArrow, start, end);
+            forwardArrow.enabled = true;
+            SetArrowHead(forwardArrow, end, forward, side, headLength);
+
+            if (oneWay)
+            {
+                reverseArrow.enabled = false;
+            }
+            else
+            {
+                Vector3 reverseStart = end;
+                Vector3 reverseEnd = start;
+                SetLine(reverseArrow, reverseStart, reverseEnd);
+                reverseArrow.enabled = true;
+                SetArrowHead(reverseArrow, reverseEnd, -forward, side, headLength);
+            }
+        }
+
+        lastIndicatorPosition = transform.position;
+        lastIndicatorRotation = transform.rotation;
+        lastIndicatorNoAccess = noAccess;
+        lastIndicatorOneWay = oneWay;
+        lastIndicatorInvert = invertDirection;
+        lastIndicatorLength = GetDoorLength();
+    }
+
+    private static void SetLine(LineRenderer line, Vector3 start, Vector3 end)
+    {
+        if (line == null)
+            return;
+
+        line.positionCount = 2;
+        line.SetPosition(0, start);
+        line.SetPosition(1, end);
+    }
+
+    private static void SetArrowHead(
+        LineRenderer line,
+        Vector3 tip,
+        Vector3 direction,
+        Vector3 side,
+        float headLength)
+    {
+        // A three-point line forms the arrow shaft and its two head strokes.
+        line.positionCount = 4;
+        line.SetPosition(0, tip - direction * headLength + side * headLength * 0.65f);
+        line.SetPosition(1, tip);
+        line.SetPosition(2, tip - direction * headLength - side * headLength * 0.65f);
+        line.SetPosition(3, tip);
     }
 }
