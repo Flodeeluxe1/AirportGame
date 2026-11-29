@@ -92,9 +92,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
 
     public void Initialize(
         SightseeingPassengerManager owner,
-        TrafficTestVehicle assignedVehicle,
-        Transform waitingAreaAnchor,
-        int waitingAreaRadius)
+        TrafficTestVehicle assignedVehicle)
     {
         manager = owner;
         vehicle = assignedVehicle;
