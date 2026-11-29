@@ -39,6 +39,12 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
     // Vertical edges: z * (gridWidth + 1) + x (x ranges 0..gridWidth).
     private bool[] horizontalBlockingEdges;
     private bool[] verticalBlockingEdges;
+    // Directional door restrictions. Positive means +X for vertical edges
+    // and +Z for horizontal edges; negative means the reverse crossing.
+    private bool[] horizontalPositiveBlockedEdges;
+    private bool[] horizontalNegativeBlockedEdges;
+    private bool[] verticalPositiveBlockedEdges;
+    private bool[] verticalNegativeBlockedEdges;
     [SerializeField, Tooltip("Number of body scanners missing a wall endpoint.")]
     private int incompleteScannerBoundaryCount;
     [SerializeField, Tooltip("True when a secure flood reaches the outer grid boundary.")]
@@ -144,6 +150,8 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
     {
         PlacedBuilding.BuildingChanged -= OnBuildingChanged;
         PlacedBuilding.BuildingChanged += OnBuildingChanged;
+        DoorAccessController.AccessRulesChanged -= OnDoorAccessRulesChanged;
+        DoorAccessController.AccessRulesChanged += OnDoorAccessRulesChanged;
 
         if (edgeOccupancy != null)
         {
@@ -163,6 +171,7 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
     private void Unsubscribe()
     {
         PlacedBuilding.BuildingChanged -= OnBuildingChanged;
+        DoorAccessController.AccessRulesChanged -= OnDoorAccessRulesChanged;
 
         if (edgeOccupancy != null)
             edgeOccupancy.OccupancyChanged -= OnOccupancyChanged;
@@ -181,6 +190,12 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
     }
 
     private void OnOccupancyChanged()
+    {
+        edgeDataDirty = true;
+        RequestRebuild();
+    }
+
+    private void OnDoorAccessRulesChanged()
     {
         edgeDataDirty = true;
         RequestRebuild();
@@ -359,6 +374,15 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
         if (verticalBlockingEdges == null || verticalBlockingEdges.Length != verticalEdgeCount)
             verticalBlockingEdges = new bool[verticalEdgeCount];
 
+        if (horizontalPositiveBlockedEdges == null || horizontalPositiveBlockedEdges.Length != horizontalEdgeCount)
+            horizontalPositiveBlockedEdges = new bool[horizontalEdgeCount];
+        if (horizontalNegativeBlockedEdges == null || horizontalNegativeBlockedEdges.Length != horizontalEdgeCount)
+            horizontalNegativeBlockedEdges = new bool[horizontalEdgeCount];
+        if (verticalPositiveBlockedEdges == null || verticalPositiveBlockedEdges.Length != verticalEdgeCount)
+            verticalPositiveBlockedEdges = new bool[verticalEdgeCount];
+        if (verticalNegativeBlockedEdges == null || verticalNegativeBlockedEdges.Length != verticalEdgeCount)
+            verticalNegativeBlockedEdges = new bool[verticalEdgeCount];
+
         if (enclosedRoomReachable == null || enclosedRoomReachable.Length != cellCount)
             enclosedRoomReachable = new bool[cellCount];
 
@@ -377,6 +401,10 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
 
         System.Array.Clear(horizontalBlockingEdges, 0, horizontalBlockingEdges.Length);
         System.Array.Clear(verticalBlockingEdges, 0, verticalBlockingEdges.Length);
+        System.Array.Clear(horizontalPositiveBlockedEdges, 0, horizontalPositiveBlockedEdges.Length);
+        System.Array.Clear(horizontalNegativeBlockedEdges, 0, horizontalNegativeBlockedEdges.Length);
+        System.Array.Clear(verticalPositiveBlockedEdges, 0, verticalPositiveBlockedEdges.Length);
+        System.Array.Clear(verticalNegativeBlockedEdges, 0, verticalNegativeBlockedEdges.Length);
         scannerSnapshots.Clear();
 
         IReadOnlyList<PlacedBuilding> buildings = PlacedBuilding.ActiveBuildings;
@@ -387,11 +415,20 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
                 continue;
 
             BuildCategory category = building.Definition.category;
-            if (building.IsEdgeBuilding &&
-                (category == BuildCategory.Fence ||
-                 category == BuildCategory.Wall))
+            if (building.IsEdgeBuilding)
             {
-                AddBuildingEdges(building);
+                if (category == BuildCategory.Fence ||
+                    category == BuildCategory.Wall)
+                {
+                    AddBuildingEdges(building);
+                }
+                else
+                {
+                    DoorAccessController doorAccess =
+                        building.GetComponent<DoorAccessController>();
+                    if (doorAccess != null)
+                        AddDoorEdges(building, doorAccess);
+                }
             }
 
             if (building.Definition.passengerJourneyStationRole ==
@@ -465,6 +502,72 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
                 cell.y += i;
 
             AddBlockingEdge(new GridEdge(cell, building.EdgeDirection));
+        }
+    }
+
+    private void AddDoorEdges(
+        PlacedBuilding building,
+        DoorAccessController doorAccess)
+    {
+        int length = Mathf.Max(1, building.EdgeLength);
+
+        for (int i = 0; i < length; i++)
+        {
+            Vector2Int cell = building.Origin;
+            if (building.EdgeDirection == EdgeDirection.Horizontal)
+                cell.x += i;
+            else
+                cell.y += i;
+
+            GridEdge edge = new GridEdge(cell, building.EdgeDirection);
+
+            if (doorAccess.NoAccess)
+            {
+                AddBlockingEdge(edge);
+                continue;
+            }
+
+            if (!doorAccess.OneWay)
+                continue;
+
+            // Horizontal edges separate south/north cells; vertical edges
+            // separate west/east cells. Cache each crossing direction once.
+            Vector2Int positiveFrom;
+            Vector2Int positiveTo;
+            if (building.EdgeDirection == EdgeDirection.Horizontal)
+            {
+                positiveFrom = new Vector2Int(cell.x, cell.y - 1);
+                positiveTo = cell;
+            }
+            else
+            {
+                positiveFrom = new Vector2Int(cell.x - 1, cell.y);
+                positiveTo = cell;
+            }
+
+            bool positiveAllowed =
+                doorAccess.CanPassDirection(positiveFrom, positiveTo);
+            bool negativeAllowed =
+                doorAccess.CanPassDirection(positiveTo, positiveFrom);
+
+            if (building.EdgeDirection == EdgeDirection.Horizontal)
+            {
+                int edgeIndex = cell.y * gridWidth + cell.x;
+                if (edgeIndex < 0 || edgeIndex >= horizontalPositiveBlockedEdges.Length)
+                    continue;
+
+                horizontalPositiveBlockedEdges[edgeIndex] = !positiveAllowed;
+                horizontalNegativeBlockedEdges[edgeIndex] = !negativeAllowed;
+            }
+            else
+            {
+                int edgeIndex = cell.y * (gridWidth + 1) + cell.x;
+                if (edgeIndex < 0 || edgeIndex >= verticalPositiveBlockedEdges.Length)
+                    continue;
+
+                verticalPositiveBlockedEdges[edgeIndex] = !positiveAllowed;
+                verticalNegativeBlockedEdges[edgeIndex] = !negativeAllowed;
+            }
         }
     }
 
@@ -764,7 +867,8 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
             // repeated coordinate validation and repeated index calculations
             // for every visited cell.
             if (x + 1 < width &&
-                !verticalBlockingEdges[z * verticalStride + x + 1])
+                !verticalBlockingEdges[z * verticalStride + x + 1] &&
+                !verticalPositiveBlockedEdges[z * verticalStride + x + 1])
             {
                 int neighbor = index + 1;
                 if (!reached[neighbor])
@@ -775,7 +879,8 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
             }
 
             if (x > 0 &&
-                !verticalBlockingEdges[z * verticalStride + x])
+                !verticalBlockingEdges[z * verticalStride + x] &&
+                !verticalNegativeBlockedEdges[z * verticalStride + x])
             {
                 int neighbor = index - 1;
                 if (!reached[neighbor])
@@ -786,7 +891,8 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
             }
 
             if (z + 1 < height &&
-                !horizontalBlockingEdges[(z + 1) * width + x])
+                !horizontalBlockingEdges[(z + 1) * width + x] &&
+                !horizontalPositiveBlockedEdges[(z + 1) * width + x])
             {
                 int neighbor = index + width;
                 if (!reached[neighbor])
@@ -797,7 +903,8 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
             }
 
             if (z > 0 &&
-                !horizontalBlockingEdges[z * width + x])
+                !horizontalBlockingEdges[z * width + x] &&
+                !horizontalNegativeBlockedEdges[z * width + x])
             {
                 int neighbor = index - width;
                 if (!reached[neighbor])
