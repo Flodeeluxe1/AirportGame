@@ -999,6 +999,208 @@ public class PedestrianPathfinder : MonoBehaviour
             allowedStartFootprint, allowedTargetFootprint);
     }
 
+    /// <summary>
+    /// Returns the first concrete reason a live movement segment is rejected.
+    /// Call only from debug logging paths; this intentionally builds a string.
+    /// </summary>
+    public string GetMovementRejectionReason(
+        Vector3 fromWorld,
+        Vector3 toWorld,
+        Vector3 routeDestinationWorld,
+        PedestrianAccessProfile accessProfile = null,
+        PlacedBuilding allowedStartFootprint = null,
+        PlacedBuilding allowedTargetFootprint = null)
+    {
+        if (!HasValidReferences())
+            return "Pathfinder references are incomplete.";
+
+        Vector2Int from = gridManager.WorldToGrid(fromWorld);
+        Vector2Int to = gridManager.WorldToGrid(toWorld);
+        Vector2Int routeTarget = gridManager.WorldToGrid(routeDestinationWorld);
+
+        if (from == to)
+            return GetCellMovementRejectionReason(
+                to, from, routeTarget, to == routeTarget,
+                accessProfile, allowedStartFootprint, allowedTargetFootprint);
+
+        int deltaX = Mathf.Abs(to.x - from.x);
+        int deltaY = Mathf.Abs(to.y - from.y);
+        int stepX = from.x < to.x ? 1 : -1;
+        int stepY = from.y < to.y ? 1 : -1;
+        int error = deltaX - deltaY;
+        Vector2Int current = from;
+
+        while (current != to)
+        {
+            int doubledError = error * 2;
+            Vector2Int next = current;
+
+            if (doubledError > -deltaY)
+            {
+                error -= deltaY;
+                next.x += stepX;
+            }
+
+            if (doubledError < deltaX)
+            {
+                error += deltaX;
+                next.y += stepY;
+            }
+
+            string reason = GetCanMoveBetweenRejectionReason(
+                current, next, accessProfile, from, routeTarget,
+                next == routeTarget, allowedStartFootprint, allowedTargetFootprint);
+
+            if (reason != null)
+                return $"segment {current} -> {next}: {reason}";
+
+            current = next;
+        }
+
+        return "Movement validation returned false, but diagnostic checks found no blocking cell or edge.";
+    }
+
+    private string GetCanMoveBetweenRejectionReason(
+        Vector2Int from,
+        Vector2Int to,
+        PedestrianAccessProfile accessProfile,
+        Vector2Int routeStart,
+        Vector2Int routeTarget,
+        bool allowOccupiedDestination,
+        PlacedBuilding allowedStartFootprint,
+        PlacedBuilding allowedTargetFootprint)
+    {
+        string reason = GetCellMovementRejectionReason(
+            to, routeStart, routeTarget, allowOccupiedDestination,
+            accessProfile, allowedStartFootprint, allowedTargetFootprint);
+
+        if (reason != null)
+            return reason;
+
+        Vector2Int difference = to - from;
+        if (difference.x != 0 && difference.y != 0)
+        {
+            Vector2Int horizontal = from + new Vector2Int(difference.x, 0);
+            Vector2Int vertical = from + new Vector2Int(0, difference.y);
+
+            reason = GetCellMovementRejectionReason(
+                horizontal, routeStart, routeTarget, false,
+                accessProfile, allowedStartFootprint, allowedTargetFootprint);
+            if (reason != null)
+                return $"diagonal side cell {horizontal}: {reason}";
+
+            reason = GetCellMovementRejectionReason(
+                vertical, routeStart, routeTarget, false,
+                accessProfile, allowedStartFootprint, allowedTargetFootprint);
+            if (reason != null)
+                return $"diagonal side cell {vertical}: {reason}";
+
+            Vector2Int[] edgeFrom = { from, from, horizontal, vertical };
+            Vector2Int[] edgeTo = { horizontal, vertical, to, to };
+            for (int i = 0; i < edgeFrom.Length; i++)
+            {
+                reason = GetCardinalEdgeMovementRejectionReason(
+                    edgeFrom[i], edgeTo[i], accessProfile, routeStart);
+                if (reason != null)
+                    return reason;
+            }
+
+            return null;
+        }
+
+        return GetCardinalEdgeMovementRejectionReason(
+            from, to, accessProfile, routeStart);
+    }
+
+    private string GetCellMovementRejectionReason(
+        Vector2Int cell,
+        Vector2Int routeStart,
+        Vector2Int routeTarget,
+        bool allowOccupiedDestination,
+        PedestrianAccessProfile accessProfile,
+        PlacedBuilding allowedStartFootprint,
+        PlacedBuilding allowedTargetFootprint)
+    {
+        if (!IsSecurityAreaAccessible(cell, accessProfile, routeStart, true))
+        {
+            if (securityAreaClassifier != null &&
+                securityAreaClassifier.TryGetArea(cell, out SecurityArea area))
+                return $"security access denied in {area} area (cell {cell}).";
+            return $"security access denied at cell {cell}.";
+        }
+
+        if (!IsWalkableForRoute(
+                cell, routeStart, routeTarget, allowOccupiedDestination,
+                allowedStartFootprint, allowedTargetFootprint))
+        {
+            if (!gridManager.IsInsideGrid(cell))
+                return $"cell {cell} is outside the grid.";
+
+            BuildSurface surface = gridSurface.GetSurface(cell);
+            if (surface != BuildSurface.Grass &&
+                surface != BuildSurface.Foundation &&
+                surface != BuildSurface.Tarmac &&
+                surface != BuildSurface.PedestrianTarmac &&
+                surface != BuildSurface.Road)
+                return $"cell {cell} has non-walkable surface {surface}.";
+
+            if (gridSurface.IsObstacle(cell))
+                return $"cell {cell} is marked as an obstacle.";
+
+            if (gridOccupancy.TryGetOccupant(cell, out GameObject occupant) &&
+                occupant != null)
+            {
+                PlacedBuilding building = occupant.GetComponent<PlacedBuilding>();
+                if (building != null && building.Definition != null &&
+                    building.Definition.blocksPathfinding)
+                    return $"cell {cell} is occupied by blocking building '{occupant.name}'.";
+                return $"cell {cell} is occupied by '{occupant.name}' and is not an allowed endpoint.";
+            }
+
+            return $"cell {cell} failed walkability validation.";
+        }
+
+        return null;
+    }
+
+    private string GetCardinalEdgeMovementRejectionReason(
+        Vector2Int from,
+        Vector2Int to,
+        PedestrianAccessProfile accessProfile,
+        Vector2Int routeStart)
+    {
+        if (!IsSecurityAreaAccessible(to, accessProfile, routeStart, true))
+            return $"security access denied crossing into cell {to}.";
+
+        Vector2Int difference = to - from;
+        GridEdge crossedEdge;
+        if (difference == Vector2Int.right)
+            crossedEdge = new GridEdge(new Vector2Int(from.x + 1, from.y), EdgeDirection.Vertical);
+        else if (difference == Vector2Int.left)
+            crossedEdge = new GridEdge(new Vector2Int(from.x, from.y), EdgeDirection.Vertical);
+        else if (difference == Vector2Int.up)
+            crossedEdge = new GridEdge(new Vector2Int(from.x, from.y + 1), EdgeDirection.Horizontal);
+        else if (difference == Vector2Int.down)
+            crossedEdge = new GridEdge(new Vector2Int(from.x, from.y), EdgeDirection.Horizontal);
+        else
+            return $"invalid cardinal edge from {from} to {to}.";
+
+        if (!edgeOccupancy.TryGetOccupant(crossedEdge, out GameObject edgeOccupant))
+            return null;
+        if (edgeOccupant == null)
+            return $"edge {from} -> {to} has a null registered occupant.";
+
+        PlacedBuilding edgeBuilding = edgeOccupant.GetComponent<PlacedBuilding>();
+        if (edgeBuilding == null || edgeBuilding.Definition == null ||
+            edgeBuilding.Definition.category != BuildCategory.Door)
+            return $"edge {from} -> {to} is blocked by '{edgeOccupant.name}'.";
+
+        DoorAccessController doorAccess = edgeOccupant.GetComponent<DoorAccessController>();
+        return doorAccess != null && !doorAccess.CanPass(accessProfile)
+            ? $"door '{edgeOccupant.name}' denies access on edge {from} -> {to}."
+            : null;
+    }
+
     public bool TryFindPath(
         Vector2Int start,
         Vector2Int target,
