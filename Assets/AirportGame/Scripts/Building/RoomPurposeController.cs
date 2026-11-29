@@ -330,6 +330,11 @@ public class RoomPurposeController : MonoBehaviour
         if (buildController != null && buildController.IsBuilding)
             return;
 
+        // Door double-clicks are handled by DoorInfoPanelUIController and
+        // must not also open the room panel for the floor cell beneath them.
+        if (IsDoorAtScreenPosition(mousePosition))
+            return;
+
         if (!TryGetMouseCell(out Vector2Int cell))
             return;
 
@@ -365,6 +370,30 @@ public class RoomPurposeController : MonoBehaviour
         }
 
         infoPanel.OpenForRoom(room);
+    }
+
+    private bool IsDoorAtScreenPosition(Vector2 screenPosition)
+    {
+        if (mainCamera == null)
+            return false;
+
+        RaycastHit[] hits = Physics.RaycastAll(
+            mainCamera.ScreenPointToRay(screenPosition), 1000f);
+
+        System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+
+        for (int i = 0; i < hits.Length; i++)
+        {
+            PlacedBuilding building =
+                hits[i].collider.GetComponentInParent<PlacedBuilding>();
+
+            if (building == null || building.Definition == null)
+                continue;
+
+            return building.Definition.category == BuildCategory.Door;
+        }
+
+        return false;
     }
 
     private void ResolveReferences()
