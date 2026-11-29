@@ -134,8 +134,8 @@ public class PilotDepartureController : MonoBehaviour
         if (interactions != null)
             interactions.enabled = false;
 
-        PilotWanderingController wandering =
-            GetComponent<PilotWanderingController>();
+        PedestrianWanderingController wandering =
+            GetComponent<PedestrianWanderingController>();
         if (wandering != null)
             wandering.enabled = false;
     }
