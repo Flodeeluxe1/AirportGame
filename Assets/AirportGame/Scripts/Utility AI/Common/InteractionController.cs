@@ -445,7 +445,7 @@ public class InteractionController : MonoBehaviour
         if (queuedProvider != null)
         {
             UpdateQueueState();
-            return;
+            return true;
         }
 
         if (reservedProvider != null && !reservedProvider.isActiveAndEnabled)
@@ -690,7 +690,7 @@ public class InteractionController : MonoBehaviour
         if (!selected.Provider.TryReserve(this, selected.Definition))
         {
             currentStatus = "Interaction reservation unavailable";
-            return;
+            return false;
         }
 
         reservedProvider = selected.Provider;
@@ -700,7 +700,7 @@ public class InteractionController : MonoBehaviour
         if (!movement.MoveTo(selected.Provider))
         {
             CancelCurrentInteraction("Could not find a path to interaction");
-            return;
+            return false;
         }
 
         currentStatus = "Walking to " + currentInteractionName;
@@ -754,6 +754,16 @@ public class InteractionController : MonoBehaviour
         }
 
         return shortlist[shortlist.Count - 1];
+    }
+
+    private static bool IsSeatingInteraction(InteractionDefinition definition)
+    {
+        if (definition == null || string.IsNullOrEmpty(definition.InteractionId))
+            return false;
+
+        string id = definition.InteractionId;
+        return id.IndexOf("sit", StringComparison.OrdinalIgnoreCase) >= 0 ||
+               id.IndexOf("seat", StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
     private float CalculateUtility(InteractionDefinition definition, bool ignoreNeedThreshold = false)
