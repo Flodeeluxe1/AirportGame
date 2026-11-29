@@ -1185,8 +1185,6 @@ MonoBehaviour:
   passengerCarPrefab: {fileID: 2154428240389558112, guid: 9150906fb3da9b049807bba55795f99b, type: 3}
   checkInInteraction: {fileID: 11400000, guid: 8a6b3d1f5c2e49a7b4d0e8f1c3a62579, type: 2}
   checkInRetrySeconds: 5
-  publicTerminalWaitingArea: {fileID: 0}
-  waitingAreaRadiusCells: 8
   carSpawnIntervalGameSeconds: 1.5
   carExitOffset: 1.5
   trafficSpawner: {fileID: 2134991059}

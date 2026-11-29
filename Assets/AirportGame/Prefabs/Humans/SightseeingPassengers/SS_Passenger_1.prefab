@@ -150,6 +150,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PedestrianAccessProfile
   accessGroups:
   - {fileID: 11400000, guid: 31073482e2d74dc40a91460d1e7d9af5, type: 2}
+  isSecurityScreened: 0
+  canAccessCriticalArea: 0
+  canAccessUnsecureArea: 0
 --- !u!114 &1845506647296669846
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -179,6 +182,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PedestrianMovementController
   logToConsole: 0
   pathfinder: {fileID: 0}
+  blockedPathRecalculationInterval: 2
   movementSpeed: 1.5
   individualSpeedMultiplierRange: {x: 0.9, y: 1.1}
   acceleration: 5
