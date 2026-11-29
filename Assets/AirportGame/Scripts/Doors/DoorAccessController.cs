@@ -467,7 +467,7 @@ public class DoorAccessController : MonoBehaviour
             forward = -forward;
 
         Vector3 center = transform.position;
-        center.y += cachedCellSize * 0.012f;
+        center.y += cachedCellSize * 0.035f;
 
         if (noAccess)
         {
