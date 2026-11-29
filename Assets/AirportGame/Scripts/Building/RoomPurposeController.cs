@@ -398,6 +398,9 @@ public class RoomPurposeController : MonoBehaviour
             return;
         }
 
+        if (doorInfoPanel != null)
+            doorInfoPanel.ClosePanel();
+
         infoPanel.OpenForRoom(room);
     }
 
