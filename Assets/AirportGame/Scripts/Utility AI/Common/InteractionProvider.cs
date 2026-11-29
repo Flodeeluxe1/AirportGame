@@ -39,14 +39,15 @@ public class InteractionProvider : MonoBehaviour
         }
     }
 
-    private Transform FindBuildingMarker(string markerName)
+    private Transform FindProviderMarker(string markerName)
     {
         if (!markerTransformsResolved)
         {
             markerTransformsResolved = true;
-            PlacedBuilding building = GetComponentInParent<PlacedBuilding>();
-            Transform markerRoot = building != null ? building.transform : transform;
-            markerTransforms = markerRoot.GetComponentsInChildren<Transform>(true);
+            // Markers belong either directly to this provider root or to one
+            // of its own child groups. Never search the whole building:
+            // sibling providers may contain markers with identical names.
+            markerTransforms = transform.GetComponentsInChildren<Transform>(true);
         }
 
         if (markerTransforms == null)
@@ -72,11 +73,11 @@ public class InteractionProvider : MonoBehaviour
             {
                 interactionPointResolved = true;
                 if (interactionPoint == null)
-                    interactionPoint = FindBuildingMarker("InteractionPoint");
+                    interactionPoint = FindProviderMarker("InteractionPoint");
 
                 // Support existing prefabs until their child is renamed.
                 if (interactionPoint == null)
-                    interactionPoint = FindBuildingMarker("interactionPoint");
+                    interactionPoint = FindProviderMarker("interactionPoint");
             }
 
             return interactionPoint;
@@ -90,7 +91,7 @@ public class InteractionProvider : MonoBehaviour
             if (!animationPointResolved)
             {
                 animationPointResolved = true;
-                animationPoint = FindBuildingMarker("AnimationPoint");
+                animationPoint = FindProviderMarker("AnimationPoint");
             }
 
             return animationPoint;
@@ -104,9 +105,7 @@ public class InteractionProvider : MonoBehaviour
             if (!animationExitPointResolved)
             {
                 animationExitPointResolved = true;
-
-                // Markers may be siblings of the nested object holding this provider.
-                animationExitPoint = FindBuildingMarker("AnimationExitPoint");
+                animationExitPoint = FindProviderMarker("AnimationExitPoint");
             }
 
             return animationExitPoint;
