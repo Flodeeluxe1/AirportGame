@@ -70,7 +70,10 @@ public class AirlinePassengerWanderingController : MonoBehaviour
         CacheComponents();
         ResolveWorldReferences();
         if (movement != null)
+        {
+            movement.Arrived += HandleMovementArrived;
             movement.PathFailed += HandlePathFailed;
+        }
         waitingStateActive = false;
         currentStatus = "Idle";
     }
@@ -79,6 +82,7 @@ public class AirlinePassengerWanderingController : MonoBehaviour
     {
         if (movement != null)
         {
+            movement.Arrived -= HandleMovementArrived;
             movement.PathFailed -= HandlePathFailed;
             StopOwnWanderMovement();
         }
@@ -220,6 +224,15 @@ public class AirlinePassengerWanderingController : MonoBehaviour
         }
 
         currentStatus = "No reachable Foundation destination";
+    }
+
+    private void HandleMovementArrived()
+    {
+        if (!ownsCurrentMovement)
+            return;
+
+        ownsCurrentMovement = false;
+        currentStatus = "Paused while waiting for boarding";
     }
 
     private void HandlePathFailed()
