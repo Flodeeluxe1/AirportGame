@@ -839,6 +839,14 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
         int z,
         bool[] runwayReached)
     {
+        // With directional doors, the runway flood may legitimately reach
+        // the public perimeter by travelling in the permitted runway-to-public
+        // direction. Do not let that suppress the public flood's perimeter
+        // seeds: the reverse directional edge check will stop public flow
+        // from entering the runway side.
+        if (hasOneWayDoorEdges)
+            return true;
+
         if (!runwayReached[index])
             return true;
 
