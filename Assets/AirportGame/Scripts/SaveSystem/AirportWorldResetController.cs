@@ -802,25 +802,31 @@ public class AirportWorldResetController : MonoBehaviour
                         saved.supportingSurfaceInstanceId));
             }
 
-            if (saved.hasSavedDoorAccessSettings)
+            if (placedBuilding.Definition.category == BuildCategory.Door)
             {
-                List<AccessGroup> restoredAccessGroups =
-                    new List<AccessGroup>(saved.allowedDoorAccessGroupIds.Count);
-
-                foreach (string groupId in saved.allowedDoorAccessGroupIds)
-                    restoredAccessGroups.Add(accessGroupsById[groupId]);
-
                 DoorAccessController doorAccess =
                     placedObject.GetComponent<DoorAccessController>();
 
+                // Older saves and legacy door prefabs may not have had an
+                // access component. Add it so they receive Public two-way
+                // defaults and the floor direction indicator.
                 if (doorAccess == null)
                     doorAccess = placedObject.AddComponent<DoorAccessController>();
 
-                doorAccess.RestoreSettings(
-                    restoredAccessGroups,
-                    saved.doorHasNoAccess,
-                    saved.doorIsOneWay,
-                    saved.doorDirectionInverted);
+                if (saved.hasSavedDoorAccessSettings)
+                {
+                    List<AccessGroup> restoredAccessGroups =
+                        new List<AccessGroup>(saved.allowedDoorAccessGroupIds.Count);
+
+                    foreach (string groupId in saved.allowedDoorAccessGroupIds)
+                        restoredAccessGroups.Add(accessGroupsById[groupId]);
+
+                    doorAccess.RestoreSettings(
+                        restoredAccessGroups,
+                        saved.doorHasNoAccess,
+                        saved.doorIsOneWay,
+                        saved.doorDirectionInverted);
+                }
             }
 
             CargoTugLotSpawner cargoTugLot =
