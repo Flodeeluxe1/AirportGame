@@ -37,7 +37,10 @@ public class DoorInfoPanelUIController : MonoBehaviour
     private Toggle noAccessToggle;
     private Toggle oneWayToggle;
     private Toggle invertToggle;
-    private DropdownField accessGroupDropdown;
+    private Button accessGroupDropdownButton;
+    private VisualElement accessGroupOptions;
+    private Label allowedGroupsSummaryLabel;
+    private readonly List<Toggle> accessGroupToggles = new List<Toggle>();
     private readonly List<AccessGroup> accessGroups = new List<AccessGroup>();
     private DoorAccessController selectedDoor;
     private PlacedBuilding selectedBuilding;
@@ -169,8 +172,14 @@ public class DoorInfoPanelUIController : MonoBehaviour
         panel.style.borderLeftColor = new Color(1f, 1f, 1f, 0.12f);
         panel.style.display = DisplayStyle.None;
 
-        ScrollView scroll = new ScrollView();
+        panel.style.overflow = Overflow.Hidden;
+
+        ScrollView scroll = new ScrollView(ScrollViewMode.Vertical);
         scroll.style.flexGrow = 1;
+        scroll.style.minWidth = 0;
+        scroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+        scroll.verticalScrollerVisibility = ScrollerVisibility.Auto;
+        scroll.contentContainer.style.minWidth = 0;
         panel.Add(scroll);
 
         VisualElement header = new VisualElement();
@@ -215,61 +224,78 @@ public class DoorInfoPanelUIController : MonoBehaviour
         description.style.marginBottom = 8;
         scroll.Add(description);
 
-        List<string> accessGroupNames = new List<string>(accessGroups.Count);
+        accessGroupDropdownButton = new Button(ToggleAccessGroupOptions)
+        {
+            text = "Select allowed groups  ▾"
+        };
+        accessGroupDropdownButton.style.marginBottom = 4;
+        accessGroupDropdownButton.style.width = Length.Percent(100);
+        accessGroupDropdownButton.style.minWidth = 0;
+        accessGroupDropdownButton.style.whiteSpace = WhiteSpace.Normal;
+        scroll.Add(accessGroupDropdownButton);
+
+        accessGroupOptions = new VisualElement();
+        accessGroupOptions.style.display = DisplayStyle.None;
+        accessGroupOptions.style.marginBottom = 8;
+        accessGroupOptions.style.paddingLeft = 8;
+        accessGroupOptions.style.paddingTop = 4;
+        accessGroupOptions.style.paddingBottom = 4;
+        accessGroupOptions.style.backgroundColor = controlBackgroundColor;
+        accessGroupOptions.style.minWidth = 0;
+        scroll.Add(accessGroupOptions);
+
+        accessGroupToggles.Clear();
         for (int i = 0; i < accessGroups.Count; i++)
         {
-            if (accessGroups[i] != null)
-                accessGroupNames.Add(accessGroups[i].DisplayName);
+            AccessGroup group = accessGroups[i];
+            if (group == null)
+                continue;
+
+            Toggle groupToggle = new Toggle(group.DisplayName);
+            groupToggle.style.color = primaryTextColor;
+            groupToggle.style.minWidth = 0;
+            groupToggle.RegisterValueChangedCallback(evt =>
+            {
+                if (refreshingControls || selectedDoor == null)
+                    return;
+
+                ApplySelectedAccessGroups();
+            });
+            accessGroupToggles.Add(groupToggle);
+            accessGroupOptions.Add(groupToggle);
         }
 
-        accessGroupDropdown = new DropdownField(
-            "Allowed access group", accessGroupNames, 0);
-        accessGroupDropdown.style.marginBottom = 18;
-        accessGroupDropdown.style.color = primaryTextColor;
-        accessGroupDropdown.RegisterValueChangedCallback(evt =>
-        {
-            if (refreshingControls || selectedDoor == null)
-                return;
-
-            int selectedIndex = accessGroupDropdown.index;
-            if (selectedIndex < 0 || selectedIndex >= accessGroups.Count ||
-                accessGroups[selectedIndex] == null)
-                return;
-
-            selectedDoor.SetAllowedGroups(
-                new List<AccessGroup> { accessGroups[selectedIndex] });
-            RefreshPanel();
-        });
-        scroll.Add(accessGroupDropdown);
+        allowedGroupsSummaryLabel = CreateLabel("Allowed groups: Public", 12, true);
+        allowedGroupsSummaryLabel.style.color = new Color(1f, 0.82f, 0.12f, 1f);
+        allowedGroupsSummaryLabel.style.whiteSpace = WhiteSpace.Normal;
+        allowedGroupsSummaryLabel.style.marginBottom = 18;
+        allowedGroupsSummaryLabel.style.minWidth = 0;
+        scroll.Add(allowedGroupsSummaryLabel);
 
         AddSectionTitle(scroll, "Direction");
-        VisualElement directionRow = new VisualElement();
-        directionRow.style.flexDirection = FlexDirection.Row;
-        directionRow.style.alignItems = Align.Center;
-        directionRow.style.justifyContent = Justify.SpaceBetween;
-        directionRow.style.marginBottom = 8;
-        scroll.Add(directionRow);
-
         oneWayToggle = new Toggle("One-way door");
         oneWayToggle.style.color = primaryTextColor;
-        oneWayToggle.style.flexGrow = 1;
+        oneWayToggle.style.marginBottom = 6;
+        oneWayToggle.style.minWidth = 0;
         oneWayToggle.RegisterValueChangedCallback(evt =>
         {
             if (!refreshingControls && selectedDoor != null)
                 selectedDoor.SetOneWay(evt.newValue);
             RefreshPanel();
         });
-        directionRow.Add(oneWayToggle);
+        scroll.Add(oneWayToggle);
 
         invertToggle = new Toggle("Invert direction");
         invertToggle.style.color = primaryTextColor;
+        invertToggle.style.marginBottom = 10;
+        invertToggle.style.minWidth = 0;
         invertToggle.RegisterValueChangedCallback(evt =>
         {
             if (!refreshingControls && selectedDoor != null)
                 selectedDoor.SetDirectionInverted(evt.newValue);
             RefreshPanel();
         });
-        directionRow.Add(invertToggle);
+        scroll.Add(invertToggle);
 
         directionSummaryLabel = CreateLabel("", 12, false);
         directionSummaryLabel.style.color = secondaryTextColor;
@@ -285,6 +311,32 @@ public class DoorInfoPanelUIController : MonoBehaviour
         scroll.Add(indicatorNote);
 
         root.Add(panel);
+    }
+
+    private void ToggleAccessGroupOptions()
+    {
+        if (selectedDoor == null || selectedDoor.NoAccess || accessGroupOptions == null)
+            return;
+
+        accessGroupOptions.style.display =
+            accessGroupOptions.style.display == DisplayStyle.None
+                ? DisplayStyle.Flex
+                : DisplayStyle.None;
+    }
+
+    private void ApplySelectedAccessGroups()
+    {
+        List<AccessGroup> selected = new List<AccessGroup>();
+        for (int i = 0; i < accessGroups.Count; i++)
+        {
+            if (i < accessGroupToggles.Count &&
+                accessGroupToggles[i].value &&
+                accessGroups[i] != null)
+                selected.Add(accessGroups[i]);
+        }
+
+        selectedDoor.SetAllowedGroups(selected);
+        RefreshPanel();
     }
 
     private Label CreateLabel(string text, int fontSize, bool bold)
@@ -345,37 +397,43 @@ public class DoorInfoPanelUIController : MonoBehaviour
         oneWayToggle.SetValueWithoutNotify(selectedDoor.OneWay);
         invertToggle.SetValueWithoutNotify(selectedDoor.InvertDirection);
         invertToggle.SetEnabled(selectedDoor.OneWay);
-        accessGroupDropdown.SetEnabled(!selectedDoor.NoAccess);
+        accessGroupDropdownButton.SetEnabled(!selectedDoor.NoAccess);
+        accessGroupOptions.SetEnabled(!selectedDoor.NoAccess);
+        if (selectedDoor.NoAccess)
+            accessGroupOptions.style.display = DisplayStyle.None;
 
         IReadOnlyList<AccessGroup> allowed = selectedDoor.AllowedGroups;
-        int selectedGroupIndex = -1;
-        if (allowed != null && allowed.Count > 0)
+        int selectedCount = 0;
+        string selectedNames = "";
+        for (int i = 0; i < accessGroups.Count; i++)
         {
-            for (int i = 0; i < accessGroups.Count; i++)
+            AccessGroup group = accessGroups[i];
+            bool isSelected = false;
+            if (allowed != null)
             {
-                if (accessGroups[i] == allowed[0])
+                for (int j = 0; j < allowed.Count; j++)
                 {
-                    selectedGroupIndex = i;
-                    break;
+                    if (allowed[j] == group)
+                    {
+                        isSelected = true;
+                        break;
+                    }
                 }
             }
+
+            accessGroupToggles[i].SetValueWithoutNotify(isSelected);
+            if (!isSelected)
+                continue;
+
+            if (selectedCount > 0)
+                selectedNames += ", ";
+            selectedNames += group.DisplayName;
+            selectedCount++;
         }
 
-        if (selectedGroupIndex < 0)
-        {
-            for (int i = 0; i < accessGroups.Count; i++)
-            {
-                if (accessGroups[i] != null && accessGroups[i].IsPublic)
-                {
-                    selectedGroupIndex = i;
-                    break;
-                }
-            }
-        }
-
-        if (selectedGroupIndex >= 0)
-            accessGroupDropdown.SetValueWithoutNotify(
-                accessGroupDropdown.choices[selectedGroupIndex]);
+        if (selectedCount == 0)
+            selectedNames = "None";
+        allowedGroupsSummaryLabel.text = "Allowed groups: " + selectedNames";
 
         if (selectedDoor.NoAccess)
             directionSummaryLabel.text =
