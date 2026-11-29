@@ -482,6 +482,12 @@ public class SightseeingPassengerAgent : MonoBehaviour
         if (movement.IsMoving)
             movement.Stop();
 
+        if (!interactionController.CanWander)
+        {
+            nextSecurityRetry = GameTimeManager.SimulationTime + SecurityRetryInterval;
+            return;
+        }
+
         if (!PassengerJourneyController.TryFindNearestStation(
                 PassengerJourneyStationRole.BodySecurity,
                 transform.position,
