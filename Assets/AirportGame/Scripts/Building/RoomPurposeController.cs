@@ -153,7 +153,8 @@ public class RoomPurposeController : MonoBehaviour
             if (roomByCell.TryGetValue(currentCell, out var currentRoom) &&
                 currentRoom != null && GetAnchor(currentRoom) == anchor)
             {
-                profileCache[anchor] = true;
+                // Do not cache this positional exception: after leaving the
+                // room, the normal one-way entry check must run again.
                 return true;
             }
         }
