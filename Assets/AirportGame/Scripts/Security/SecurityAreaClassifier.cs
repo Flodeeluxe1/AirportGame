@@ -11,9 +11,9 @@ public enum SecurityArea
 }
 
 /// <summary>
-/// Classifies grid cells using the airport fence perimeter and virtual
-/// body-scanner boundaries. Rebuilds only when placed buildings or edge
-/// occupancy change; it does not poll every frame.
+/// Classifies grid cells using pedestrian reachability from the road traffic
+/// entrance and virtual body-scanner boundaries. Rebuilds only when placed
+/// buildings or edge occupancy change; it does not poll every frame.
 /// Attach this component to the GridManager GameObject.
 /// </summary>
 [DisallowMultipleComponent]
@@ -23,6 +23,7 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
     [SerializeField] private GridManager gridManager;
     [SerializeField] private EdgeOccupancy edgeOccupancy;
     [SerializeField] private GridSurface gridSurface;
+    [SerializeField] private Transform roadTrafficSpawner;
 
     [Header("Scanner Boundary Warnings")]
     [SerializeField, Tooltip("Logs door edge direction decisions and flood-fill reachability summaries when enabled.")]
@@ -85,6 +86,7 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
     // flattened indices so ordinary classification rebuilds avoid a full-grid scan.
     private readonly List<int> runwaySeedIndices = new List<int>();
     private bool runwaySeedCacheDirty = true;
+    private bool warnedMissingPublicSeed;
 
     private void OnEnable()
     {
@@ -151,6 +153,13 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
 
         if (gridSurface == null)
             gridSurface = FindAnyObjectByType<GridSurface>();
+
+        if (roadTrafficSpawner == null)
+        {
+            GameObject spawnerObject = GameObject.Find("RoadTrafficSpawner");
+            if (spawnerObject != null)
+                roadTrafficSpawner = spawnerObject.transform;
+        }
     }
 
     private void Subscribe()
@@ -283,9 +292,9 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
             edgeDataDirty = false;
         }
 
-        // First identify the runway-connected side. Its perimeter cells must
-        // not automatically become public seeds: the grid boundary acts as a
-        // virtual fence, allowing a fence that spans the map to divide the grid.
+        // First identify the runway-connected side. Public reachability is
+        // seeded independently from the RoadTrafficSpawner, so a one-way door
+        // cannot consume or suppress the public seed region.
         System.Array.Clear(criticalReachable, 0, criticalReachable.Length);
         floodVisitedCells = 0;
         long runwayFloodStartTicks = Stopwatch.GetTimestamp();
@@ -298,13 +307,13 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
         int runwayCellsVisited = floodVisitedCells;
         lastRunwaySeedCount = runwaySeedIndices.Count;
 
-        // Preserve the original separation principle: the runway flood starts
-        // at runway surfaces, while the public flood starts only at perimeter
-        // cells not already connected to the runway side.
+        // Public reachability starts at the actual road traffic entrance.
+        // It is independent of runway reachability; the public flood therefore
+        // follows only the directions an unscreened pedestrian can travel.
         floodVisitedCells = 0;
         long publicFloodStartTicks = Stopwatch.GetTimestamp();
         System.Array.Clear(enclosedRoomReachable, 0, enclosedRoomReachable.Length);
-        FloodFromGridPerimeter(enclosedRoomReachable, criticalReachable);
+        FloodFromRoadTrafficSpawner(enclosedRoomReachable);
         double publicFloodMs = TicksToMilliseconds(
             Stopwatch.GetTimestamp() - publicFloodStartTicks);
         int publicCellsVisited = floodVisitedCells;
@@ -769,62 +778,45 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
         return verticalBlockingEdges[z * (gridWidth + 1) + edgeX];
     }
 
-    private void FloodFromGridPerimeter(bool[] reached, bool[] runwayReached)
+    private void FloodFromRoadTrafficSpawner(bool[] reached)
     {
         int tail = 0;
-        int perimeterCellCount = 0;
-        int excludedRunwayConnectedCount = 0;
 
-        // Only perimeter cells outside the runway-connected region may seed
-        // public reachability. Never fall back to seeding the runway side:
-        // that would allow the public flood to spread through the runway.
-        for (int x = 0; x < gridWidth; x++)
+        if (roadTrafficSpawner == null)
         {
-            int bottomIndex = ToIndex(x, 0);
-            perimeterCellCount++;
-            if (!runwayReached[bottomIndex])
-                EnqueueIfNew(bottomIndex, reached, ref tail);
-            else
-                excludedRunwayConnectedCount++;
-
-            if (gridHeight > 1)
+            lastPublicSeedCount = 0;
+            if (!warnedMissingPublicSeed)
             {
-                int topZ = gridHeight - 1;
-                int topIndex = ToIndex(x, topZ);
-                perimeterCellCount++;
-                if (!runwayReached[topIndex])
-                    EnqueueIfNew(topIndex, reached, ref tail);
-                else
-                    excludedRunwayConnectedCount++;
+                Debug.LogWarning(
+                    "[SecurityFlood] RoadTrafficSpawner was not found. Public flood-fill has no seed.");
+                warnedMissingPublicSeed = true;
             }
+            return;
         }
 
-        for (int z = 1; z < gridHeight - 1; z++)
+        Vector2Int seedCell = gridManager.WorldToGrid(roadTrafficSpawner.position);
+        if (!gridManager.IsInsideGrid(seedCell))
         {
-            int leftIndex = ToIndex(0, z);
-            perimeterCellCount++;
-            if (!runwayReached[leftIndex])
-                EnqueueIfNew(leftIndex, reached, ref tail);
-            else
-                excludedRunwayConnectedCount++;
-
-            if (gridWidth > 1)
+            lastPublicSeedCount = 0;
+            if (!warnedMissingPublicSeed)
             {
-                int rightIndex = ToIndex(gridWidth - 1, z);
-                perimeterCellCount++;
-                if (!runwayReached[rightIndex])
-                    EnqueueIfNew(rightIndex, reached, ref tail);
-                else
-                    excludedRunwayConnectedCount++;
+                Debug.LogWarning(
+                    $"[SecurityFlood] RoadTrafficSpawner position {roadTrafficSpawner.position} " +
+                    $"maps to cell {seedCell}, which is outside the grid.");
+                warnedMissingPublicSeed = true;
             }
+            return;
         }
 
+        warnedMissingPublicSeed = false;
+        EnqueueIfNew(ToIndex(seedCell), reached, ref tail);
         lastPublicSeedCount = tail;
+
         if (logFloodFillDiagnostics)
         {
             Debug.Log(
-                $"[SecurityFlood] Public perimeter seed selection: perimeterCells={perimeterCellCount}, " +
-                $"excludedAsRunwayConnected={excludedRunwayConnectedCount}, publicSeeds={tail}.");
+                $"[SecurityFlood] Public seed from RoadTrafficSpawner: " +
+                $"position={roadTrafficSpawner.position}, cell={seedCell}, seeds={tail}.");
         }
 
         FloodQueueFromExisting(tail, reached);
