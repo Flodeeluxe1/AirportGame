@@ -31,6 +31,7 @@ public class RoomPurposeController : MonoBehaviour
     [SerializeField] private RoomDetectionController roomDetection;
     [SerializeField] private BuildController buildController;
     [SerializeField] private RoomInfoPanelUIController infoPanel;
+    [SerializeField] private DoorInfoPanelUIController doorInfoPanel;
 
     [Header("Flight School Rules")]
     [SerializeField, Min(1)] private int minimumFoundationCells = 20;
@@ -346,8 +347,10 @@ public class RoomPurposeController : MonoBehaviour
         Vector2 mousePosition = Mouse.current.position.ReadValue();
 
         // Do not interpret clicks on the information panel as world clicks.
-        if (infoPanel != null &&
-            infoPanel.IsPointerOverPanel(mousePosition))
+        if ((infoPanel != null &&
+             infoPanel.IsPointerOverPanel(mousePosition)) ||
+            (doorInfoPanel != null &&
+             doorInfoPanel.IsPointerOverPanel(mousePosition)))
         {
             return;
         }
@@ -443,6 +446,8 @@ public class RoomPurposeController : MonoBehaviour
 
         if (infoPanel == null)
             infoPanel = FindAnyObjectByType<RoomInfoPanelUIController>();
+        if (doorInfoPanel == null)
+            doorInfoPanel = FindAnyObjectByType<DoorInfoPanelUIController>();
     }
 
     private bool TryGetMouseCell(out Vector2Int cell)
