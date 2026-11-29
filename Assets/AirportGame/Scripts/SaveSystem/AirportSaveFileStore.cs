@@ -424,6 +424,14 @@ public static class AirportSaveFileStore
                 data.schemaVersion = 9;
             }
 
+            if (data.schemaVersion == 9 && CurrentSchemaVersion >= 10)
+            {
+                // Version 10 adds door no-access and one-way direction settings.
+                // Older doors retain their saved access groups and default to
+                // unrestricted two-way passage.
+                data.schemaVersion = 10;
+            }
+
             if (data.schemaVersion != CurrentSchemaVersion)
             {
                 error =
