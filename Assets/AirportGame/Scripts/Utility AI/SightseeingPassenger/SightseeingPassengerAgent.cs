@@ -77,6 +77,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
     private InteractionProvider restingSeatProvider;
     private InteractionDefinition restingSeatDefinition;
     private Coroutine seatRestRoutine;
+    private bool restingAtSeat;
     private bool securityScreeningActive;
     private bool bodySearchCompletedForVisit;
     private double nextSecurityRetry;
@@ -516,6 +517,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
 
         movement.AlignToAnimationPoint(restingSeatProvider);
         movement.Stop();
+        restingAtSeat = true;
         if (seatRestRoutine != null)
             StopCoroutine(seatRestRoutine);
         seatRestRoutine = StartCoroutine(CompleteSeatRestAfterDuration());
@@ -575,10 +577,15 @@ public class SightseeingPassengerAgent : MonoBehaviour
 
         if (provider != null && definition != null)
         {
-            if (movement != null && !movement.IsMoving)
+            if (movement != null && movement.IsMoving &&
+                Vector3.Distance(movement.Destination, provider.InteractionPosition) <= 0.25f)
+                movement.Stop();
+            else if (movement != null && restingAtSeat && !movement.IsMoving)
                 movement.AlignToInteractionPoint(provider);
+
             provider.ReleaseReservation(this, definition);
         }
+        restingAtSeat = false;
 
         if (interactionController != null && interactionController.IsExternallyControlled)
             interactionController.SetExternallyControlled(false);
