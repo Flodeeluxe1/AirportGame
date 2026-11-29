@@ -377,7 +377,8 @@ public class DoorInfoPanelUIController : MonoBehaviour
         }
 
         if (selectedDoor.NoAccess)
-            directionSummaryLabel.text = "Nobody can pass through this door.";
+            directionSummaryLabel.text =
+                "Nobody can pass. Group and direction settings are retained.";
         else if (!selectedDoor.OneWay)
             directionSummaryLabel.text = "Allowed groups may pass in both directions.";
         else
