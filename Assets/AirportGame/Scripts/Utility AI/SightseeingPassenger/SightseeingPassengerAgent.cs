@@ -62,6 +62,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
     private AirportSecurityManager airportSecurityManager;
     private int lastAirportSecurityValue = -1;
     private bool securityScreeningActive;
+    private bool bodySearchCompletedForVisit;
     private double nextSecurityRetry;
     private const float SecurityRetryInterval = 5f;
 
@@ -383,6 +384,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
             return;
 
         lastAirportSecurityValue = IsSecuritySearchRequired() ? 1 : 0;
+        bodySearchCompletedForVisit = false;
         // Until boarding starts, an unscreened sightseeing passenger stays
         // in public space even when airport screening is not required.
         accessProfile.ResetSecurityClearance();
@@ -404,7 +406,20 @@ public class SightseeingPassengerAgent : MonoBehaviour
     {
         int securityValue = IsSecuritySearchRequired() ? 1 : 0;
         if (securityValue == lastAirportSecurityValue)
+        {
+            // The movement controller clears clearance when a screened
+            // pedestrian returns to Unsecure. Require a fresh search before
+            // that passenger can enter Secure again.
+            if (securityValue == 1 &&
+                state == PassengerState.WaitingInTerminal &&
+                bodySearchCompletedForVisit &&
+                !accessProfile.IsSecurityScreened)
+            {
+                bodySearchCompletedForVisit = false;
+                BeginSecurityScreening();
+            }
             return;
+        }
 
         lastAirportSecurityValue = securityValue;
         securityScreeningActive = false;
@@ -417,6 +432,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
                 interactionController.SetExternallyControlled(false);
             }
 
+            bodySearchCompletedForVisit = false;
             accessProfile.SetSecurityScreened(true);
             accessProfile.SetCriticalAreaAccess(true);
             accessProfile.SetUnsecureAreaAccess(true);
@@ -426,15 +442,20 @@ public class SightseeingPassengerAgent : MonoBehaviour
             return;
         }
 
-        accessProfile.ResetSecurityClearance();
+        bodySearchCompletedForVisit = false;
 
-        if (state == PassengerState.WaitingInTerminal)
+        // Passengers already returning home or onboard do not need a new
+        // screening cycle. Preserve their current route clearance.
+        if (state == PassengerState.OnBoard ||
+            state == PassengerState.WalkingToCar ||
+            state == PassengerState.Completed)
+            return;
+
+        if (state == PassengerState.GatheringForBoarding ||
+            state == PassengerState.WalkingToAircraft)
         {
-            BeginSecurityScreening();
-        }
-        else if (state == PassengerState.GatheringForBoarding ||
-                 state == PassengerState.WalkingToAircraft)
-        {
+            // Keep the existing route clearance just long enough to reach the
+            // screening station; the completed search replaces that clearance.
             pendingBoardingAction = state == PassengerState.GatheringForBoarding
                 ? PendingBoardingAction.Gathering
                 : PendingBoardingAction.Boarding;
@@ -444,13 +465,18 @@ public class SightseeingPassengerAgent : MonoBehaviour
             if (movement.IsMoving)
                 movement.Stop();
             BeginSecurityScreening();
+            return;
         }
+
+        accessProfile.ResetSecurityClearance();
+        if (state == PassengerState.WaitingInTerminal)
+            BeginSecurityScreening();
     }
 
     private void BeginSecurityScreening()
     {
         if (!IsSecuritySearchRequired() || accessProfile == null ||
-            accessProfile.IsSecurityScreened ||
+            (bodySearchCompletedForVisit && accessProfile.IsSecurityScreened) ||
             state == PassengerState.OnBoard ||
             state == PassengerState.WalkingToCar ||
             state == PassengerState.Completed)
@@ -540,6 +566,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
         if (IsSecuritySearchRequired() && accessProfile != null &&
             accessProfile.IsSecurityScreened)
         {
+            bodySearchCompletedForVisit = true;
             state = PassengerState.WaitingInTerminal;
             if (pendingBoardingAction != PendingBoardingAction.None)
                 accessProfile.SetCriticalAreaAccess(true);
@@ -563,6 +590,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
             return;
 
         securityScreeningActive = false;
+        bodySearchCompletedForVisit = false;
         if (IsSecuritySearchRequired() && state != PassengerState.WalkingToCar)
         {
             state = PassengerState.SecurityScreening;
@@ -671,7 +699,8 @@ public class SightseeingPassengerAgent : MonoBehaviour
             return false;
 
         activeParkingSpot = parkingSpot;
-        if (IsSecuritySearchRequired() && !accessProfile.IsSecurityScreened)
+        if (IsSecuritySearchRequired() &&
+            (!bodySearchCompletedForVisit || !accessProfile.IsSecurityScreened))
         {
             pendingBoardingAction = PendingBoardingAction.Gathering;
             pendingBoardingPosition = gatheringPosition;
@@ -707,7 +736,8 @@ public class SightseeingPassengerAgent : MonoBehaviour
             return false;
 
         activeParkingSpot = parkingSpot;
-        if (IsSecuritySearchRequired() && !accessProfile.IsSecurityScreened)
+        if (IsSecuritySearchRequired() &&
+            (!bodySearchCompletedForVisit || !accessProfile.IsSecurityScreened))
         {
             pendingBoardingAction = PendingBoardingAction.Boarding;
             pendingBoardingPosition = boardingPoint.position;
