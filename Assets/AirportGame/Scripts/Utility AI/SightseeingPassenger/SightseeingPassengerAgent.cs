@@ -27,8 +27,6 @@ public class SightseeingPassengerAgent : MonoBehaviour
     private PedestrianMovementController movement;
     private UtilityNeeds needs;
     private InteractionController interactionController;
-    private PilotWanderingController pilotWanderingController;
-    private PedestrianPathfinder pathfinder;
     private InteractionProvider checkInProvider;
     private InteractionDefinition checkInDefinition;
     private InteractionQueue checkInQueue;
@@ -40,25 +38,6 @@ public class SightseeingPassengerAgent : MonoBehaviour
     private double nextQueueRefresh;
     private Vector3 lastRequestedQueuePosition;
     private bool hasRequestedQueuePosition;
-    private double nextWander;
-
-    private sealed class FoundationCache
-    {
-        public readonly List<Vector2Int> cells = new List<Vector2Int>();
-        public bool dirty = true;
-    }
-
-    private static readonly Dictionary<GridSurface, FoundationCache> FoundationCaches =
-        new Dictionary<GridSurface, FoundationCache>();
-
-    private GridManager gridManager;
-    private GridSurface gridSurface;
-    private FoundationCache foundationCache;
-    private GridSurface subscribedFoundationSurface;
-    private RoomPurposeController roomPurposeController;
-    private PedestrianAccessProfile accessProfile;
-    private double nextCarRetry;
-    private int carRetries;
 
     public PassengerState State => state;
     public bool HasTicket => hasTicket;
@@ -106,23 +85,17 @@ public class SightseeingPassengerAgent : MonoBehaviour
             interactionController = gameObject.AddComponent<InteractionController>();
         interactionController.enabled = false;
 
-        // Passenger roaming is constrained to the assigned public terminal
-        // area below; do not run the hobby-pilot's airport-wide wanderer.
-        pilotWanderingController = GetComponent<PilotWanderingController>();
-        if (pilotWanderingController != null)
-            pilotWanderingController.enabled = false;
-
-        pathfinder = FindAnyObjectByType<PedestrianPathfinder>();
-        ResolveFoundationReferences();
-        UpdateFoundationSurfaceSubscription();
+        wanderingController = GetComponent<PedestrianWanderingController>();
+        if (wanderingController == null)
+            wanderingController = gameObject.AddComponent<PedestrianWanderingController>();
+        wanderingController.enabled = true;
+        wanderingController.SetWanderArea(waitingArea, waitingRadius);
         renderers = GetComponentsInChildren<Renderer>(true);
         colliders = GetComponentsInChildren<Collider>(true);
 
         movement.Arrived += HandleArrived;
         movement.PathFailed += HandlePathFailed;
-        UpdateFoundationSurfaceSubscription();
         state = PassengerState.Initializing;
-        nextWander = GameTimeManager.SimulationTime + Random.Range(3f, 8f);
     }
 
     public bool BeginCheckIn(InteractionProvider provider, InteractionDefinition definition, int price)
@@ -180,7 +153,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
 
         if (state == PassengerState.WaitingInTerminal)
         {
-            UpdateWaiting();
+            // PedestrianWanderingController handles terminal roaming.
             return;
         }
 
@@ -294,129 +267,17 @@ public class SightseeingPassengerAgent : MonoBehaviour
         state = PassengerState.WaitingInTerminal;
         if (manager != null) manager.HandlePassengerCheckedIn(this, ticketPricePaid);
         if (interactionController != null) interactionController.enabled = true;
-        nextWander = GameTimeManager.SimulationTime + Random.Range(3f, 8f);
     }
 
-    private void UpdateWaiting()
-    {
-        if (movement == null || movement.IsMoving ||
-            interactionController == null || !interactionController.enabled ||
-            interactionController.DebugActivity != "None" ||
-            GameTimeManager.SimulationTime < nextWander || waitingArea == null || pathfinder == null)
-            return;
 
-        nextWander = GameTimeManager.SimulationTime + Random.Range(8f, 18f);
-        if (gridManager == null || gridSurface == null)
-        {
-            ResolveFoundationReferences();
-            if (gridManager == null || gridSurface == null) return;
-        }
 
-        UpdateFoundationSurfaceSubscription();
-        RefreshFoundationCacheIfNeeded();
-        if (foundationCache == null || foundationCache.cells.Count == 0) return;
 
-        Vector2Int centre = gridManager.WorldToGrid(waitingArea.position);
-        int candidateCount = foundationCache.cells.Count;
-        int attempts = Mathf.Min(12, candidateCount);
-        int startIndex = Random.Range(0, candidateCount);
 
-        // Reuse a shared, change-invalidated Foundation cache and inspect only
-        // a bounded number of candidates for each passenger wander.
-        for (int i = 0; i < attempts; i++)
-        {
-            Vector2Int candidate = foundationCache.cells[(startIndex + i) % candidateCount];
-            if (Mathf.Abs(candidate.x - centre.x) > waitingRadius ||
-                Mathf.Abs(candidate.y - centre.y) > waitingRadius)
-                continue;
 
-            if (!pathfinder.IsWalkable(candidate) ||
-                (roomPurposeController != null &&
-                 !roomPurposeController.IsCellAccessibleToPedestrian(candidate, accessProfile)))
-                continue;
 
-            Vector3 destination = gridManager.GridToWorldCenter(candidate);
-            destination.y = transform.position.y;
-            if (movement.TryMoveTo(destination)) return;
-        }
-    }
 
-    private void ResolveFoundationReferences()
-    {
-        if (gridManager == null)
-            gridManager = FindAnyObjectByType<GridManager>();
 
-        if (gridSurface == null)
-            gridSurface = gridManager != null
-                ? gridManager.GetComponent<GridSurface>()
-                : FindAnyObjectByType<GridSurface>();
 
-        if (roomPurposeController == null)
-            roomPurposeController = FindAnyObjectByType<RoomPurposeController>();
-
-        if (accessProfile == null)
-            accessProfile = GetComponent<PedestrianAccessProfile>();
-    }
-
-    private void UpdateFoundationSurfaceSubscription()
-    {
-        if (subscribedFoundationSurface == gridSurface)
-            return;
-
-        if (subscribedFoundationSurface != null)
-            subscribedFoundationSurface.FoundationSurfaceChanged -= HandleFoundationSurfaceChanged;
-
-        subscribedFoundationSurface = gridSurface;
-        foundationCache = null;
-
-        if (subscribedFoundationSurface == null)
-            return;
-
-        subscribedFoundationSurface.FoundationSurfaceChanged += HandleFoundationSurfaceChanged;
-
-        if (!FoundationCaches.TryGetValue(subscribedFoundationSurface, out foundationCache))
-        {
-            foundationCache = new FoundationCache();
-            FoundationCaches.Add(subscribedFoundationSurface, foundationCache);
-        }
-    }
-
-    private void HandleFoundationSurfaceChanged()
-    {
-        if (foundationCache != null)
-            foundationCache.dirty = true;
-    }
-
-    private void RefreshFoundationCacheIfNeeded()
-    {
-        if (gridManager == null || gridSurface == null)
-            return;
-
-        if (foundationCache == null)
-        {
-            if (!FoundationCaches.TryGetValue(gridSurface, out foundationCache))
-            {
-                foundationCache = new FoundationCache();
-                FoundationCaches.Add(gridSurface, foundationCache);
-            }
-        }
-
-        if (!foundationCache.dirty)
-            return;
-
-        foundationCache.cells.Clear();
-        for (int x = 0; x < gridManager.Width; x++)
-        {
-            for (int z = 0; z < gridManager.Height; z++)
-            {
-                Vector2Int cell = new Vector2Int(x, z);
-                if (gridSurface.GetSurface(cell) == BuildSurface.Foundation)
-                    foundationCache.cells.Add(cell);
-            }
-        }
-
-        foundationCache.dirty = false;
-    }
 
     public bool BeginGatheringForBoarding(
         Vector3 gatheringPosition,
@@ -631,9 +492,6 @@ public class SightseeingPassengerAgent : MonoBehaviour
     private void OnDestroy()
     {
         CancelCheckIn();
-        if (subscribedFoundationSurface != null)
-            subscribedFoundationSurface.FoundationSurfaceChanged -= HandleFoundationSurfaceChanged;
-        subscribedFoundationSurface = null;
         if (movement != null)
         {
             movement.Arrived -= HandleArrived;
