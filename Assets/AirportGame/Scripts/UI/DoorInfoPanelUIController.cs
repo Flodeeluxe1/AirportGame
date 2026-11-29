@@ -65,6 +65,9 @@ public class DoorInfoPanelUIController : MonoBehaviour
 
     private void Update()
     {
+        if (isOpen && selectedDoor == null)
+            ClosePanel();
+
         if (Mouse.current == null || !Mouse.current.leftButton.wasPressedThisFrame)
             return;
 
@@ -109,10 +112,16 @@ public class DoorInfoPanelUIController : MonoBehaviour
         accessGroups.Clear();
         AccessGroup[] loaded = Resources.LoadAll<AccessGroup>("AccessGroups");
         if (loaded != null) accessGroups.AddRange(loaded);
-        accessGroups.Sort((a, b) => string.Compare(
-            a != null ? a.DisplayName : "",
-            b != null ? b.DisplayName : "",
-            StringComparison.OrdinalIgnoreCase));
+        accessGroups.Sort((a, b) =>
+        {
+            if (a == null) return b == null ? 0 : 1;
+            if (b == null) return -1;
+            if (a.IsPublic != b.IsPublic)
+                return a.IsPublic ? -1 : 1;
+            return string.Compare(
+                a.DisplayName, b.DisplayName,
+                StringComparison.OrdinalIgnoreCase);
+        });
     }
 
     private DoorAccessController GetDoorAtMouse(Vector2 screenPosition)
