@@ -45,6 +45,9 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
     private bool[] horizontalNegativeBlockedEdges;
     private bool[] verticalPositiveBlockedEdges;
     private bool[] verticalNegativeBlockedEdges;
+    // The perimeter fallback is unsafe when a one-way door lets the runway
+    // flood reach the public perimeter in only one direction.
+    private bool hasOneWayDoorEdges;
     [SerializeField, Tooltip("Number of body scanners missing a wall endpoint.")]
     private int incompleteScannerBoundaryCount;
     [SerializeField, Tooltip("True when a secure flood reaches the outer grid boundary.")]
@@ -406,6 +409,7 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
         System.Array.Clear(verticalPositiveBlockedEdges, 0, verticalPositiveBlockedEdges.Length);
         System.Array.Clear(verticalNegativeBlockedEdges, 0, verticalNegativeBlockedEdges.Length);
         scannerSnapshots.Clear();
+        hasOneWayDoorEdges = false;
 
         IReadOnlyList<PlacedBuilding> buildings = PlacedBuilding.ActiveBuildings;
         for (int i = 0; i < buildings.Count; i++)
@@ -529,6 +533,8 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
 
             if (!doorAccess.OneWay)
                 continue;
+
+            hasOneWayDoorEdges = true;
 
             // Horizontal edges separate south/north cells; vertical edges
             // separate west/east cells. Cache each crossing direction once.
@@ -777,9 +783,11 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
         }
 
         // If every perimeter cell is runway-connected, there is no distinct
-        // public perimeter seed. Fall back to the original behavior rather
-        // than silently treating the whole map as secure.
-        if (tail == 0)
+        // public perimeter seed. The legacy fallback is safe for two-way
+        // layouts, but with a one-way door it can seed the public flood on the
+        // runway side and make it cross in the permitted runway-to-public
+        // direction. Keep the public flood empty in that case instead.
+        if (tail == 0 && !hasOneWayDoorEdges)
         {
             for (int x = 0; x < gridWidth; x++)
             {
