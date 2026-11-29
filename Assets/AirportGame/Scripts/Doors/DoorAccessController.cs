@@ -34,6 +34,8 @@ public class DoorAccessController : MonoBehaviour
     private int cachedDoorLength = 1;
     private float cachedCellSize = 1f;
     private GridManager cachedGridManager;
+    private BoxCollider rootCollider;
+    private float lastIndicatorFloorY = float.NaN;
 
     private static Material indicatorMaterial;
 
@@ -44,6 +46,7 @@ public class DoorAccessController : MonoBehaviour
 
     private void Awake()
     {
+        rootCollider = GetComponent<BoxCollider>();
         EnsureDefaultAccessGroup();
     }
 
@@ -61,7 +64,9 @@ public class DoorAccessController : MonoBehaviour
 
     private void LateUpdate()
     {
+        float currentFloorY = GetIndicatorFloorY();
         if (transform.position != lastIndicatorPosition ||
+            !Mathf.Approximately(currentFloorY, lastIndicatorFloorY) ||
             transform.rotation != lastIndicatorRotation ||
             noAccess != lastIndicatorNoAccess ||
             oneWay != lastIndicatorOneWay ||
@@ -469,10 +474,7 @@ public class DoorAccessController : MonoBehaviour
         // Anchor the indicator to the actual bottom of the root collider.
         // Prefabs use different root origins, so transform.position alone can
         // place the arrow above the floor on some doors.
-        BoxCollider rootCollider = GetComponent<BoxCollider>();
-        float floorY = rootCollider != null
-            ? rootCollider.bounds.min.y
-            : transform.position.y;
+        float floorY = GetIndicatorFloorY();
 
         Vector3 center = transform.position;
         center.y = floorY + cachedCellSize * 0.035f;
@@ -510,6 +512,7 @@ public class DoorAccessController : MonoBehaviour
                 reverseArrow, center - forward * arrowOffset, -forward);
         }
 
+        lastIndicatorFloorY = floorY;
         lastIndicatorPosition = transform.position;
         lastIndicatorRotation = transform.rotation;
         lastIndicatorNoAccess = noAccess;
@@ -526,6 +529,13 @@ public class DoorAccessController : MonoBehaviour
         line.positionCount = 2;
         line.SetPosition(0, start);
         line.SetPosition(1, end);
+    }
+
+    private float GetIndicatorFloorY()
+    {
+        return rootCollider != null
+            ? rootCollider.bounds.min.y
+            : transform.position.y;
     }
 
     private void UpdateArrowObject(GameObject arrow, Vector3 position, Vector3 direction)
