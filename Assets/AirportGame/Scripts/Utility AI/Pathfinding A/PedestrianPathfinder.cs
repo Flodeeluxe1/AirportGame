@@ -121,7 +121,8 @@ public class PedestrianPathfinder : MonoBehaviour
         PedestrianAccessProfile accessProfile = null,
         bool allowOccupiedEndpoints = false,
         PlacedBuilding allowedStartFootprint = null,
-        PlacedBuilding allowedTargetFootprint = null)
+        PlacedBuilding allowedTargetFootprint = null,
+        bool allowExternalTargetFootprint = false)
     {
         long performanceTimingStart = System.Diagnostics.Stopwatch.GetTimestamp();
         try
@@ -129,7 +130,8 @@ public class PedestrianPathfinder : MonoBehaviour
         // A target footprint is only an allowed traversal area when the
         // destination cell is actually inside that building. Callers may pass
         // an associated building even when their approach point is outside it.
-        if (allowedTargetFootprint != null &&
+        if (!allowExternalTargetFootprint &&
+            allowedTargetFootprint != null &&
             !IsInsideFootprint(target, allowedTargetFootprint))
         {
             allowedTargetFootprint = null;
@@ -490,7 +492,8 @@ public class PedestrianPathfinder : MonoBehaviour
         PedestrianAccessProfile accessProfile = null,
         bool allowOccupiedEndpoints = false,
         PlacedBuilding allowedStartFootprint = null,
-        PlacedBuilding allowedTargetFootprint = null)
+        PlacedBuilding allowedTargetFootprint = null,
+        bool allowExternalTargetFootprint = false)
     {
         List<Vector3> worldPath = new List<Vector3>();
 
@@ -509,8 +512,11 @@ public class PedestrianPathfinder : MonoBehaviour
                 allowedTargetFootprint = GetFootprintAtWorldPosition(targetWorld);
         }
 
-        allowedTargetFootprint =
-            GetAllowedTargetFootprint(targetWorld, allowedTargetFootprint);
+        if (!allowExternalTargetFootprint)
+        {
+            allowedTargetFootprint =
+                GetAllowedTargetFootprint(targetWorld, allowedTargetFootprint);
+        }
 
         List<Vector2Int> gridPath = FindPath(
             gridManager.WorldToGrid(startWorld),
@@ -539,7 +545,8 @@ public class PedestrianPathfinder : MonoBehaviour
         out List<Vector3> worldPath,
         bool logFailure = true,
         PedestrianAccessProfile accessProfile = null,
-        bool logDiagnostics = false)
+        bool logDiagnostics = false,
+        bool allowExternalTargetFootprint = false)
     {
         long performanceTimingStart = System.Diagnostics.Stopwatch.GetTimestamp();
         try
@@ -560,7 +567,8 @@ public class PedestrianPathfinder : MonoBehaviour
 
         worldPath = FindWorldPath(
             startWorld, preferredWorld, accessProfile, true,
-            startFootprint, allowedTargetFootprint);
+            startFootprint, allowedTargetFootprint,
+            allowExternalTargetFootprint);
 
         // Preserve existing behaviour whenever the preferred point is reachable.
         if (worldPath.Count > 0)
@@ -608,7 +616,8 @@ public class PedestrianPathfinder : MonoBehaviour
             Vector2Int candidate = approachCells[i];
             List<Vector2Int> candidatePath = FindPath(
                 startCell, candidate, accessProfile, true,
-                startFootprint, allowedTargetFootprint);
+                startFootprint, allowedTargetFootprint,
+                allowExternalTargetFootprint);
 
             if (candidatePath.Count == 0)
                 continue;
