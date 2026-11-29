@@ -11,6 +11,7 @@ public class CargoTugLotShopUIController : MonoBehaviour
     [SerializeField] private UIDocument uiDocument;
     [SerializeField] private Camera mainCamera;
     [SerializeField] private BuildController buildController;
+    [SerializeField] private DoorInfoPanelUIController doorInfoPanel;
 
     [Header("Double Click")]
     [SerializeField, Min(0.1f)]
@@ -102,7 +103,9 @@ public class CargoTugLotShopUIController : MonoBehaviour
         Vector2 mousePosition =
             Mouse.current.position.ReadValue();
 
-        if (IsPointerOverPanel(mousePosition))
+        if (IsPointerOverPanel(mousePosition) ||
+            (doorInfoPanel != null &&
+             doorInfoPanel.IsPointerOverPanel(mousePosition)))
             return;
 
         if (buildController != null && buildController.IsBuilding)
@@ -141,6 +144,8 @@ public class CargoTugLotShopUIController : MonoBehaviour
 
         if (buildController == null)
             buildController = FindAnyObjectByType<BuildController>();
+        if (doorInfoPanel == null)
+            doorInfoPanel = FindAnyObjectByType<DoorInfoPanelUIController>();
 
         if (economyManager == null)
         {
