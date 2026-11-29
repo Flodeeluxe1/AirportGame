@@ -17,6 +17,7 @@ public class BuildingSelectionController : MonoBehaviour
     [SerializeField] private CellBuildingMoveController moveController;
     [SerializeField] private FloorFinishPainter floorFinishPainter;
     [SerializeField] private WallFinishPainter wallFinishPainter;
+    [SerializeField] private DoorInfoPanelUIController doorInfoPanel;
 
     [Header("Foundation Selection")]
     [SerializeField] private FoundationTilemapController foundationTilemapController;
@@ -142,6 +143,8 @@ public class BuildingSelectionController : MonoBehaviour
 
         if (pipelinePrefabRuleManager == null)
             pipelinePrefabRuleManager = FindAnyObjectByType<PipelinePrefabRuleManager>();
+        if (doorInfoPanel == null)
+            doorInfoPanel = FindAnyObjectByType<DoorInfoPanelUIController>();
 
         CreateHighlightMaterial();
         CreateSelectionBoxMaterial();
@@ -195,6 +198,21 @@ public class BuildingSelectionController : MonoBehaviour
 
         if (keyboard == null || mouse == null)
             return;
+
+        if (doorInfoPanel != null &&
+            doorInfoPanel.IsPointerOverPanel(mouse.position.ReadValue()))
+        {
+            if (mouse.leftButton.wasPressedThisFrame ||
+                mouse.leftButton.wasReleasedThisFrame)
+            {
+                isDragging = false;
+                hasValidDragStart = false;
+                mouseDownOnCellBuilding = false;
+                HideSelectionVisuals();
+            }
+
+            return;
+        }
 
         // Do not let a mouse drag that began during build mode become a
         // selection drag on the frame wall/build placement is cancelled.
