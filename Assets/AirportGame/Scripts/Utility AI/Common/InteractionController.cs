@@ -445,7 +445,7 @@ public class InteractionController : MonoBehaviour
         if (queuedProvider != null)
         {
             UpdateQueueState();
-            return true;
+            return;
         }
 
         if (reservedProvider != null && !reservedProvider.isActiveAndEnabled)
