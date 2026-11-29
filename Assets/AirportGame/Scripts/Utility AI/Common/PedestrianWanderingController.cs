@@ -382,11 +382,8 @@ public class PedestrianWanderingController : MonoBehaviour
 
     private void HandleMovementArrived()
     {
-        if (!ownsCurrentMovement)
-            return;
-
-        Vector3 currentDestination = movement != null ? movement.Destination : wanderingDestination;
-        if ((currentDestination - wanderingDestination).sqrMagnitude > 0.01f)
+        if (!ownsCurrentMovement ||
+            (currentStatus != "Wandering" && currentStatus != "Entering foundation"))
             return;
 
         ownsCurrentMovement = false;
@@ -512,7 +509,7 @@ public class PedestrianWanderingController : MonoBehaviour
         foundationCache.dirty = false;
     }
 
-    private void OnValidate()
+    protected virtual void OnValidate()
     {
         minimumRadiusCells = Mathf.Max(1, minimumRadiusCells);
         maximumRadiusCells = Mathf.Max(minimumRadiusCells, maximumRadiusCells);
