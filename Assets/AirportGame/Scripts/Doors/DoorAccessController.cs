@@ -193,44 +193,67 @@ public class DoorAccessController : MonoBehaviour
         long performanceTimingStart = System.Diagnostics.Stopwatch.GetTimestamp();
         try
         {
-            if (noAccess || !HasGroupAccess(pedestrian))
-                return false;
-
-            if (!oneWay)
-                return true;
-
-            Vector2 difference = new Vector2(
-                toCell.x - fromCell.x,
-                toCell.y - fromCell.y);
-
-            if (difference.sqrMagnitude < 0.001f)
-                return false;
-
-            Vector3 crossingVector = cachedGridManager != null
-                ? cachedGridManager.GridToWorldCenter(toCell) -
-                  cachedGridManager.GridToWorldCenter(fromCell)
-                : new Vector3(difference.x, 0f, difference.y);
-            crossingVector.y = 0f;
-            if (crossingVector.sqrMagnitude < 0.001f)
-                return false;
-            Vector3 crossingDirection = crossingVector.normalized;
-
-            Vector3 permittedDirection = transform.forward;
-            permittedDirection.y = 0f;
-            if (permittedDirection.sqrMagnitude < 0.001f)
-                return false;
-
-            permittedDirection.Normalize();
-            if (invertDirection)
-                permittedDirection = -permittedDirection;
-
-            return Vector3.Dot(crossingDirection, permittedDirection) > 0.5f;
+            return !noAccess &&
+                   HasGroupAccess(pedestrian) &&
+                   (!oneWay || IsDirectionAllowed(fromCell, toCell));
         }
         finally
         {
             PerformanceMonitoringManager.RecordTrackedMethod(
                 "DoorAccessController.CanPass", performanceTimingStart);
         }
+    }
+
+    /// <summary>
+    /// Returns a concise reason when a pedestrian cannot cross this door.
+    /// Intended for diagnostics; normal pathfinding uses the allocation-free
+    /// boolean CanPass overload.
+    /// </summary>
+    public string GetPassageRejectionReason(
+        PedestrianAccessProfile pedestrian,
+        Vector2Int fromCell,
+        Vector2Int toCell)
+    {
+        if (noAccess)
+            return "No access is enabled.";
+
+        if (!HasGroupAccess(pedestrian))
+            return "Access group denied.";
+
+        if (oneWay && !IsDirectionAllowed(fromCell, toCell))
+            return "Wrong direction for this one-way door.";
+
+        return null;
+    }
+
+    private bool IsDirectionAllowed(Vector2Int fromCell, Vector2Int toCell)
+    {
+        Vector2 difference = new Vector2(
+            toCell.x - fromCell.x,
+            toCell.y - fromCell.y);
+
+        if (difference.sqrMagnitude < 0.001f)
+            return false;
+
+        Vector3 crossingVector = cachedGridManager != null
+            ? cachedGridManager.GridToWorldCenter(toCell) -
+              cachedGridManager.GridToWorldCenter(fromCell)
+            : new Vector3(difference.x, 0f, difference.y);
+        crossingVector.y = 0f;
+        if (crossingVector.sqrMagnitude < 0.001f)
+            return false;
+
+        Vector3 crossingDirection = crossingVector.normalized;
+        Vector3 permittedDirection = transform.forward;
+        permittedDirection.y = 0f;
+        if (permittedDirection.sqrMagnitude < 0.001f)
+            return false;
+
+        permittedDirection.Normalize();
+        if (invertDirection)
+            permittedDirection = -permittedDirection;
+
+        return Vector3.Dot(crossingDirection, permittedDirection) > 0.5f;
     }
 
     private bool HasGroupAccess(PedestrianAccessProfile pedestrian)
