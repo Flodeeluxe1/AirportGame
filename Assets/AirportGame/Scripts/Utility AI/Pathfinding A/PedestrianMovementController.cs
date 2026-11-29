@@ -17,6 +17,9 @@ public class PedestrianMovementController : MonoBehaviour
 
     [Header("Pathfinding")]
     [SerializeField] private PedestrianPathfinder pathfinder;
+    [Tooltip("How long a pedestrian may remain blocked before its current route is recalculated.")]
+    [Min(0.1f)]
+    [SerializeField] private float blockedPathRecalculationInterval = 2f;
     private PedestrianAccessProfile accessProfile;
 
     private PedestrianAccessProfile AccessProfile
@@ -93,6 +96,7 @@ public class PedestrianMovementController : MonoBehaviour
     private float individualSpeedMultiplier = 1f;
     private float currentSpeed;
     private float pendingMovementTime;
+    private float blockedMovementTime;
     private Vector3 currentAvoidanceOffset;
     private Collider[] alignmentColliders;
     private Renderer[] alignmentRenderers;
@@ -865,14 +869,45 @@ public class PedestrianMovementController : MonoBehaviour
     /// </summary>
     public bool RecalculatePath()
     {
-        if (movementStatus == "Idle" ||
+        if (!isMoving ||
+            movementStatus == "Idle" ||
             movementStatus == "Stopped" ||
             movementStatus == "Arrived")
         {
             return false;
         }
 
-        return MoveTo(destination);
+        if (pathfinder == null)
+            ResolvePathfinder();
+
+        if (pathfinder == null)
+            return false;
+
+        Vector3 currentPosition = transform.position;
+        Vector3 currentDestination = destination;
+        currentDestination.y = currentPosition.y;
+
+        PlacedBuilding currentStartFootprint =
+            pathfinder.GetFootprintAtWorldPosition(currentPosition);
+
+        List<Vector3> recalculatedPath = pathfinder.FindWorldPath(
+            currentPosition,
+            currentDestination,
+            AccessProfile,
+            true,
+            currentStartFootprint,
+            allowedTargetFootprint);
+
+        if (recalculatedPath == null || recalculatedPath.Count == 0)
+        {
+            movementStatus = "Blocked - no replacement path found";
+            return false;
+        }
+
+        allowedStartFootprint = currentStartFootprint;
+        blockedMovementTime = 0f;
+        StartMovement(currentDestination, recalculatedPath);
+        return true;
     }
 
     public bool CanAccessSecurityAreaAtWorldPosition(Vector3 worldPosition)
@@ -917,9 +952,18 @@ public class PedestrianMovementController : MonoBehaviour
                 // Do not bank time while blocked; otherwise the pedestrian
                 // could make a large catch-up move when the route clears.
                 pendingMovementTime = 0f;
+                blockedMovementTime += step;
+
+                if (blockedMovementTime >= blockedPathRecalculationInterval)
+                {
+                    blockedMovementTime = 0f;
+                    RecalculatePath();
+                }
+
                 return;
             }
 
+            blockedMovementTime = 0f;
             movementSteps++;
 
             SkipReachedWaypoints();
@@ -1144,6 +1188,7 @@ public class PedestrianMovementController : MonoBehaviour
     {
         isMoving = false;
         pendingMovementTime = 0f;
+        blockedMovementTime = 0f;
         currentSpeed = 0f;
         currentAvoidanceOffset = Vector3.zero;
         currentWaypointIndex = movementPath.Count;
@@ -1155,6 +1200,7 @@ public class PedestrianMovementController : MonoBehaviour
     {
         isMoving = false;
         pendingMovementTime = 0f;
+        blockedMovementTime = 0f;
         currentSpeed = 0f;
         currentAvoidanceOffset = Vector3.zero;
         movementPath.Clear();
@@ -1172,6 +1218,8 @@ public class PedestrianMovementController : MonoBehaviour
 
     private void OnValidate()
     {
+        blockedPathRecalculationInterval =
+            Mathf.Max(0.1f, blockedPathRecalculationInterval);
         movementSpeed = Mathf.Max(0.1f, movementSpeed);
         individualSpeedMultiplierRange.x = Mathf.Max(0.5f, individualSpeedMultiplierRange.x);
         individualSpeedMultiplierRange.y = Mathf.Max(
