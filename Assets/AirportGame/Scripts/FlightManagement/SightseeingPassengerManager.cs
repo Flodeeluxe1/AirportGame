@@ -22,10 +22,6 @@ public class SightseeingPassengerManager : MonoBehaviour
     [SerializeField] private InteractionDefinition checkInInteraction;
     [Min(0.1f)] [SerializeField] private float checkInRetrySeconds = 5f;
 
-    [Header("Public Terminal Waiting Area")]
-    [SerializeField] private Transform publicTerminalWaitingArea;
-    [Min(1)] [SerializeField] private int waitingAreaRadiusCells = 8;
-
     [Header("Road Arrival")]
     [Min(0f)] [SerializeField] private float carSpawnIntervalGameSeconds = 1.5f;
     [Min(0.1f)] [SerializeField] private float carExitOffset = 1.5f;
@@ -360,23 +356,6 @@ public class SightseeingPassengerManager : MonoBehaviour
         }
     }
 
-    private Transform GetWaitingAreaAnchor()
-    {
-        if (publicTerminalWaitingArea != null)
-            return publicTerminalWaitingArea;
-
-        IReadOnlyList<PlacedBuilding> buildings = PlacedBuilding.ActiveBuildings;
-        for (int i = 0; i < buildings.Count; i++)
-        {
-            PlacedBuilding building = buildings[i];
-            if (building != null && building.Definition != null &&
-                building.Definition.id == DeskDefinitionId)
-                return building.transform;
-        }
-
-        return transform;
-    }
-
     private void HandleAircraftSpawned(AircraftFlightIdentity identity, AircraftSSTurnaroundController turnaround)
     {
         long flightSlot = identity != null
@@ -459,7 +438,7 @@ public class SightseeingPassengerManager : MonoBehaviour
         if (agent == null) agent = passengerObject.AddComponent<SightseeingPassengerAgent>();
         record.agent = agent;
 
-        agent.Initialize(this, car, GetWaitingAreaAnchor(), waitingAreaRadiusCells);
+        agent.Initialize(this, car);
         agent.SetDepartureUrgency(CalculateDepartureUrgency(
             group != null ? group.scheduledBoardingGameSecond - GetAbsoluteGameSecond() : 0L));
 
