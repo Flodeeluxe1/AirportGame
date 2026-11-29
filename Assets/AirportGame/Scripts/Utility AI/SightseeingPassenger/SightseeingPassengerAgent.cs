@@ -462,6 +462,8 @@ public class SightseeingPassengerAgent : MonoBehaviour
             pendingBoardingPosition = movement.Destination;
             pendingParkingSpot = activeParkingSpot;
             state = PassengerState.SecurityScreening;
+            if (interactionController != null)
+                interactionController.enabled = true;
             if (movement.IsMoving)
                 movement.Stop();
             BeginSecurityScreening();
