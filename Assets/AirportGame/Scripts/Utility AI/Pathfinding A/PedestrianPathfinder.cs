@@ -953,7 +953,7 @@ public class PedestrianPathfinder : MonoBehaviour
 
             if (!CanMoveBetween(
                 current, next, accessProfile,
-                allowOccupiedDestination && next == to,
+                allowOccupiedDestination && next == routeTarget,
                 routeStart, routeTarget,
                 allowedStartFootprint, allowedTargetFootprint))
                 return false;
@@ -972,6 +972,7 @@ public class PedestrianPathfinder : MonoBehaviour
     public bool CanMoveBetweenWorldPositions(
         Vector3 fromWorld,
         Vector3 toWorld,
+        Vector3 routeDestinationWorld,
         PedestrianAccessProfile accessProfile = null,
         PlacedBuilding allowedStartFootprint = null,
         PlacedBuilding allowedTargetFootprint = null)
@@ -981,18 +982,20 @@ public class PedestrianPathfinder : MonoBehaviour
 
         Vector2Int from = gridManager.WorldToGrid(fromWorld);
         Vector2Int to = gridManager.WorldToGrid(toWorld);
+        Vector2Int routeTarget = gridManager.WorldToGrid(routeDestinationWorld);
+        bool movingIntoFinalCell = to == routeTarget;
 
         if (from == to)
         {
             return IsSecurityAreaAccessible(to, accessProfile, from, true) &&
                    IsWalkableForRoute(
-                       to, from, to, false,
+                       to, from, routeTarget, movingIntoFinalCell,
                        allowedStartFootprint, allowedTargetFootprint);
         }
 
         return HasClearLineOfSight(
-            from, to, accessProfile, false,
-            from, to,
+            from, to, accessProfile, true,
+            from, routeTarget,
             allowedStartFootprint, allowedTargetFootprint);
     }
 
