@@ -141,9 +141,6 @@ public class RoomPurposeController : MonoBehaviour
             roomAccessCache.Add(profileId, profileCache);
         }
 
-        if (profileCache.TryGetValue(anchor, out bool cachedAccess))
-            return cachedAccess;
-
         // A pedestrian already inside this room does not need to re-enter
         // through its door merely to use another position in the same room.
         if (pedestrian != null)
@@ -158,6 +155,9 @@ public class RoomPurposeController : MonoBehaviour
                 return true;
             }
         }
+
+        if (profileCache.TryGetValue(anchor, out bool cachedAccess))
+            return cachedAccess;
 
         bool canAccess = CanAccessRoomThroughAnyDoor(room, pedestrian);
         profileCache[anchor] = canAccess;
