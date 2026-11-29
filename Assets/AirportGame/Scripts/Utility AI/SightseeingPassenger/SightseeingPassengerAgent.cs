@@ -12,7 +12,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
     public enum PassengerState
     {
         Initializing, QueuedForCheckIn, WalkingToCheckIn, CheckingIn,
-        WaitingInTerminal, GatheringForBoarding, WalkingToAircraft, OnBoard, WalkingToCar, Completed
+        WaitingInTerminal, SecurityScreening, GatheringForBoarding, WalkingToAircraft, OnBoard, WalkingToCar, Completed
     }
 
     [Header("Runtime")]
@@ -59,6 +59,17 @@ public class SightseeingPassengerAgent : MonoBehaviour
     private PedestrianAccessProfile accessProfile;
     private double nextCarRetry;
     private int carRetries;
+    private AirportSecurityManager airportSecurityManager;
+    private int lastAirportSecurityValue = -1;
+    private bool securityScreeningActive;
+    private double nextSecurityRetry;
+    private const float SecurityRetryInterval = 5f;
+
+    private enum PendingBoardingAction { None, Gathering, Boarding }
+    private PendingBoardingAction pendingBoardingAction;
+    private Vector3 pendingBoardingPosition;
+    private SightseeingAircraftParkingSpot pendingParkingSpot;
+    private SightseeingAircraftParkingSpot activeParkingSpot;
 
     public PassengerState State => state;
     public bool HasTicket => hasTicket;
@@ -100,11 +111,18 @@ public class SightseeingPassengerAgent : MonoBehaviour
         if (accessProfile == null)
             accessProfile = gameObject.AddComponent<PedestrianAccessProfile>();
         accessProfile.enabled = true;
+        this.accessProfile = accessProfile;
+        airportSecurityManager = FindAnyObjectByType<AirportSecurityManager>();
+        ApplyInitialSecurityPolicy();
 
         interactionController = GetComponent<InteractionController>();
         if (interactionController == null)
             interactionController = gameObject.AddComponent<InteractionController>();
         interactionController.enabled = false;
+        interactionController.MandatoryInteractionCompleted -= HandleMandatoryInteractionCompleted;
+        interactionController.MandatoryInteractionCompleted += HandleMandatoryInteractionCompleted;
+        interactionController.MandatoryInteractionFailed -= HandleMandatoryInteractionFailed;
+        interactionController.MandatoryInteractionFailed += HandleMandatoryInteractionFailed;
 
         // Passenger roaming is constrained to the assigned public terminal
         // area below; do not run the hobby-pilot's airport-wide wanderer.
@@ -172,6 +190,16 @@ public class SightseeingPassengerAgent : MonoBehaviour
 
     private void Update()
     {
+        RefreshSecurityPolicy();
+
+        if (state == PassengerState.SecurityScreening)
+        {
+            if (!securityScreeningActive &&
+                GameTimeManager.SimulationTime >= nextSecurityRetry)
+                TryBeginBodySecuritySearch();
+            return;
+        }
+
         if (state == PassengerState.QueuedForCheckIn)
         {
             UpdateQueue();
@@ -295,6 +323,8 @@ public class SightseeingPassengerAgent : MonoBehaviour
         if (manager != null) manager.HandlePassengerCheckedIn(this, ticketPricePaid);
         if (interactionController != null) interactionController.enabled = true;
         nextWander = GameTimeManager.SimulationTime + Random.Range(3f, 8f);
+        if (IsSecuritySearchRequired())
+            BeginSecurityScreening();
     }
 
     private void UpdateWaiting()
@@ -339,6 +369,198 @@ public class SightseeingPassengerAgent : MonoBehaviour
             destination.y = transform.position.y;
             if (movement.TryMoveTo(destination)) return;
         }
+    }
+
+    private bool IsSecuritySearchRequired()
+    {
+        if (airportSecurityManager == null)
+            airportSecurityManager = FindAnyObjectByType<AirportSecurityManager>();
+
+        return airportSecurityManager != null &&
+               airportSecurityManager.GetAirportSecurity() == 1;
+    }
+
+    private void ApplyInitialSecurityPolicy()
+    {
+        if (accessProfile == null)
+            return;
+
+        lastAirportSecurityValue = IsSecuritySearchRequired() ? 1 : 0;
+        if (lastAirportSecurityValue == 0)
+        {
+            accessProfile.SetSecurityScreened(true);
+            accessProfile.SetCriticalAreaAccess(true);
+            accessProfile.SetUnsecureAreaAccess(true);
+        }
+        else
+        {
+            accessProfile.ResetSecurityClearance();
+        }
+    }
+
+    private void RefreshSecurityPolicy()
+    {
+        int securityValue = IsSecuritySearchRequired() ? 1 : 0;
+        if (securityValue == lastAirportSecurityValue)
+            return;
+
+        lastAirportSecurityValue = securityValue;
+        securityScreeningActive = false;
+
+        if (securityValue == 0)
+        {
+            if (interactionController != null && interactionController.isActiveAndEnabled)
+            {
+                interactionController.SetExternallyControlled(true);
+                interactionController.SetExternallyControlled(false);
+            }
+
+            accessProfile.SetSecurityScreened(true);
+            accessProfile.SetCriticalAreaAccess(true);
+            accessProfile.SetUnsecureAreaAccess(true);
+            pendingBoardingAction = PendingBoardingAction.None;
+            if (state == PassengerState.SecurityScreening)
+                state = PassengerState.WaitingInTerminal;
+            return;
+        }
+
+        accessProfile.ResetSecurityClearance();
+
+        if (state == PassengerState.WaitingInTerminal)
+        {
+            BeginSecurityScreening();
+        }
+        else if (state == PassengerState.GatheringForBoarding ||
+                 state == PassengerState.WalkingToAircraft)
+        {
+            pendingBoardingAction = state == PassengerState.GatheringForBoarding
+                ? PendingBoardingAction.Gathering
+                : PendingBoardingAction.Boarding;
+            pendingBoardingPosition = movement.Destination;
+            pendingParkingSpot = activeParkingSpot;
+            if (movement.IsMoving)
+                movement.Stop();
+            BeginSecurityScreening();
+        }
+    }
+
+    private void BeginSecurityScreening()
+    {
+        if (!IsSecuritySearchRequired() || accessProfile == null ||
+            accessProfile.IsSecurityScreened ||
+            state == PassengerState.OnBoard ||
+            state == PassengerState.WalkingToCar ||
+            state == PassengerState.Completed)
+            return;
+
+        state = PassengerState.SecurityScreening;
+        nextSecurityRetry = GameTimeManager.SimulationTime;
+        TryBeginBodySecuritySearch();
+    }
+
+    private void TryBeginBodySecuritySearch()
+    {
+        if (securityScreeningActive || !IsSecuritySearchRequired() ||
+            interactionController == null || !interactionController.isActiveAndEnabled ||
+            movement == null || movement.IsMoving ||
+            !interactionController.CanWander)
+        {
+            nextSecurityRetry = GameTimeManager.SimulationTime + SecurityRetryInterval;
+            return;
+        }
+
+        if (!PassengerJourneyController.TryFindNearestStation(
+                PassengerJourneyStationRole.BodySecurity,
+                transform.position,
+                out InteractionProvider provider,
+                out PlacedBuilding building))
+        {
+            nextSecurityRetry = GameTimeManager.SimulationTime + SecurityRetryInterval;
+            return;
+        }
+
+        InteractionDefinition definition = null;
+        IReadOnlyList<InteractionDefinition> definitions = provider.Interactions;
+        for (int i = 0; i < definitions.Count; i++)
+        {
+            if (definitions[i] != null && provider.CanOffer(definitions[i]))
+            {
+                definition = definitions[i];
+                break;
+            }
+        }
+
+        if (definition == null)
+        {
+            nextSecurityRetry = GameTimeManager.SimulationTime + SecurityRetryInterval;
+            return;
+        }
+
+        securityScreeningActive = true;
+        if (!interactionController.BeginMandatoryInteraction(
+                provider, definition, null, building))
+        {
+            securityScreeningActive = false;
+            nextSecurityRetry = GameTimeManager.SimulationTime + SecurityRetryInterval;
+        }
+    }
+
+    private void HandleMandatoryInteractionCompleted(
+        InteractionProvider provider,
+        InteractionDefinition definition)
+    {
+        PlacedBuilding building = provider != null
+            ? provider.GetComponentInParent<PlacedBuilding>()
+            : null;
+        if (building == null || building.Definition == null ||
+            building.Definition.passengerJourneyStationRole !=
+                PassengerJourneyStationRole.BodySecurity)
+            return;
+
+        securityScreeningActive = false;
+        if (IsSecuritySearchRequired() && accessProfile != null &&
+            accessProfile.IsSecurityScreened)
+        {
+            state = PassengerState.WaitingInTerminal;
+            ResumePendingBoardingAction();
+            nextWander = GameTimeManager.SimulationTime + Random.Range(3f, 8f);
+        }
+    }
+
+    private void HandleMandatoryInteractionFailed(
+        InteractionProvider provider,
+        InteractionDefinition definition,
+        string reason)
+    {
+        if (provider == null)
+            return;
+
+        PlacedBuilding building = provider.GetComponentInParent<PlacedBuilding>();
+        if (building == null || building.Definition == null ||
+            building.Definition.passengerJourneyStationRole !=
+                PassengerJourneyStationRole.BodySecurity)
+            return;
+
+        securityScreeningActive = false;
+        if (IsSecuritySearchRequired() && state != PassengerState.WalkingToCar)
+        {
+            state = PassengerState.SecurityScreening;
+            nextSecurityRetry = GameTimeManager.SimulationTime + SecurityRetryInterval;
+        }
+    }
+
+    private void ResumePendingBoardingAction()
+    {
+        PendingBoardingAction action = pendingBoardingAction;
+        Vector3 destination = pendingBoardingPosition;
+        SightseeingAircraftParkingSpot parkingSpot = pendingParkingSpot;
+        pendingBoardingAction = PendingBoardingAction.None;
+        pendingParkingSpot = null;
+
+        if (action == PendingBoardingAction.Gathering && parkingSpot != null)
+            BeginGatheringForBoarding(destination, parkingSpot);
+        else if (action == PendingBoardingAction.Boarding && parkingSpot != null)
+            StartBoardingRoute(destination, parkingSpot);
     }
 
     private void ResolveFoundationReferences()
@@ -427,6 +649,19 @@ public class SightseeingPassengerAgent : MonoBehaviour
             movement == null)
             return false;
 
+        activeParkingSpot = parkingSpot;
+        if (IsSecuritySearchRequired() && !accessProfile.IsSecurityScreened)
+        {
+            pendingBoardingAction = PendingBoardingAction.Gathering;
+            pendingBoardingPosition = gatheringPosition;
+            pendingParkingSpot = parkingSpot;
+            BeginSecurityScreening();
+            return true;
+        }
+
+        if (IsSecuritySearchRequired())
+            accessProfile.SetCriticalAreaAccess(true);
+
         CancelCheckIn();
         if (interactionController != null) interactionController.enabled = false;
         movement.enabled = true;
@@ -448,13 +683,36 @@ public class SightseeingPassengerAgent : MonoBehaviour
             state == PassengerState.OnBoard || state == PassengerState.Completed)
             return false;
 
+        activeParkingSpot = parkingSpot;
+        if (IsSecuritySearchRequired() && !accessProfile.IsSecurityScreened)
+        {
+            pendingBoardingAction = PendingBoardingAction.Boarding;
+            pendingBoardingPosition = boardingPoint.position;
+            pendingParkingSpot = parkingSpot;
+            BeginSecurityScreening();
+            return true;
+        }
+
+        if (IsSecuritySearchRequired())
+            accessProfile.SetCriticalAreaAccess(true);
+
+        return StartBoardingRoute(boardingPoint.position, parkingSpot);
+    }
+
+    private bool StartBoardingRoute(
+        Vector3 boardingPosition,
+        SightseeingAircraftParkingSpot parkingSpot)
+    {
+        if (parkingSpot == null || movement == null)
+            return false;
+
         CancelCheckIn();
         if (interactionController != null) interactionController.enabled = false;
         movement.enabled = true;
         state = PassengerState.WalkingToAircraft;
 
         bool started = movement.TryMoveToNearby(
-            boardingPoint.position,
+            boardingPosition,
             parkingSpot.transform.position,
             parkingSpot.GetComponent<PlacedBuilding>());
         if (!started) state = PassengerState.WaitingInTerminal;
@@ -504,6 +762,8 @@ public class SightseeingPassengerAgent : MonoBehaviour
         }
 
         CancelCheckIn();
+        if (accessProfile != null && accessProfile.IsSecurityScreened)
+            accessProfile.SetUnsecureAreaAccess(true);
         if (interactionController != null) interactionController.enabled = false;
         movement.enabled = true;
         SetVisible(true);
@@ -638,6 +898,11 @@ public class SightseeingPassengerAgent : MonoBehaviour
         {
             movement.Arrived -= HandleArrived;
             movement.PathFailed -= HandlePathFailed;
+        }
+        if (interactionController != null)
+        {
+            interactionController.MandatoryInteractionCompleted -= HandleMandatoryInteractionCompleted;
+            interactionController.MandatoryInteractionFailed -= HandleMandatoryInteractionFailed;
         }
     }
 }
