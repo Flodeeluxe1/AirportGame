@@ -17,7 +17,7 @@ public class PedestrianWanderingController : MonoBehaviour
     [Min(1)]
     [SerializeField] private int maximumRadiusCells = 6;
     [Min(1)]
-    [SerializeField] private int destinationSearchAttempts = 40;
+    [SerializeField] private int destinationSearchAttempts = 12;
     [Tooltip("Maximum candidate paths tested when a pilot needs to enter Foundation from outside it.")]
     [Min(1)]
     [SerializeField] private int maximumFoundationPathAttempts = 12;
@@ -146,6 +146,7 @@ public class PedestrianWanderingController : MonoBehaviour
         wanderAreaAnchor = areaAnchor;
         wanderAreaRadius = Mathf.Max(1, radiusCells);
         hasRestrictedWanderArea = areaAnchor != null;
+        destinationSearchAttempts = 12;
 
         minimumInitialDelaySeconds = Mathf.Max(0f, initialDelayMin);
         maximumInitialDelaySeconds = Mathf.Max(minimumInitialDelaySeconds, initialDelayMax);
