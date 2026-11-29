@@ -328,6 +328,9 @@ public class CargoTugLotShopUIController : MonoBehaviour
 
         ResolveReferences();
 
+        if (doorInfoPanel != null)
+            doorInfoPanel.ClosePanel();
+
         selectedLot = lot;
         isOpen = true;
 
