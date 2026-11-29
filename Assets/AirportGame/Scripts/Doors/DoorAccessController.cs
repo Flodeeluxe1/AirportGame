@@ -48,11 +48,6 @@ public class DoorAccessController : MonoBehaviour
         RefreshDirectionIndicator();
     }
 
-    private void OnDestroy()
-    {
-        AccessRulesChanged = AccessRulesChanged;
-    }
-
     private void LateUpdate()
     {
         if (transform.position != lastIndicatorPosition ||
@@ -217,8 +212,7 @@ public class DoorAccessController : MonoBehaviour
             if (publicGroup != null)
                 return pedestrian == null || pedestrian.HasAccessGroup(publicGroup);
 
-            return pedestrian == null || pedestrian.HasAnyAccessGroup(
-                new List<AccessGroup>());
+            return true;
         }
 
         if (pedestrian == null)
@@ -300,6 +294,11 @@ public class DoorAccessController : MonoBehaviour
         line.numCapVertices = 2;
         line.numCornerVertices = 2;
         line.sharedMaterial = GetIndicatorMaterial();
+        Color indicatorColor = objectName.Contains("Blocked")
+            ? new Color(1f, 0.25f, 0.2f, 1f)
+            : new Color(0.2f, 0.95f, 0.45f, 1f);
+        line.startColor = indicatorColor;
+        line.endColor = indicatorColor;
         line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         line.receiveShadows = false;
         return line;
@@ -358,9 +357,8 @@ public class DoorAccessController : MonoBehaviour
         {
             blockedCrossA.enabled = false;
             blockedCrossB.enabled = false;
-            SetLine(forwardArrow, start, end);
             forwardArrow.enabled = true;
-            SetArrowHead(forwardArrow, end, forward, side, headLength);
+            SetArrowHead(forwardArrow, start, end, forward, side, headLength);
 
             if (oneWay)
             {
@@ -370,9 +368,8 @@ public class DoorAccessController : MonoBehaviour
             {
                 Vector3 reverseStart = end;
                 Vector3 reverseEnd = start;
-                SetLine(reverseArrow, reverseStart, reverseEnd);
                 reverseArrow.enabled = true;
-                SetArrowHead(reverseArrow, reverseEnd, -forward, side, headLength);
+                SetArrowHead(reverseArrow, reverseStart, reverseEnd, -forward, side, headLength);
             }
         }
 
@@ -396,16 +393,18 @@ public class DoorAccessController : MonoBehaviour
 
     private static void SetArrowHead(
         LineRenderer line,
+        Vector3 start,
         Vector3 tip,
         Vector3 direction,
         Vector3 side,
         float headLength)
     {
-        // A three-point line forms the arrow shaft and its two head strokes.
-        line.positionCount = 4;
-        line.SetPosition(0, tip - direction * headLength + side * headLength * 0.65f);
+        // A single polyline draws the shaft and both arrowhead strokes.
+        line.positionCount = 5;
+        line.SetPosition(0, start);
         line.SetPosition(1, tip);
-        line.SetPosition(2, tip - direction * headLength - side * headLength * 0.65f);
+        line.SetPosition(2, tip - direction * headLength + side * headLength * 0.65f);
         line.SetPosition(3, tip);
+        line.SetPosition(4, tip - direction * headLength - side * headLength * 0.65f);
     }
 }
