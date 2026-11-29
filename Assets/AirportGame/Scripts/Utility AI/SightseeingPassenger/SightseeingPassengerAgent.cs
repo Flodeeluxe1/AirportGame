@@ -386,16 +386,21 @@ public class SightseeingPassengerAgent : MonoBehaviour
             return;
 
         lastAirportSecurityValue = IsSecuritySearchRequired() ? 1 : 0;
-        if (lastAirportSecurityValue == 0)
-        {
-            accessProfile.SetSecurityScreened(true);
-            accessProfile.SetCriticalAreaAccess(true);
-            accessProfile.SetUnsecureAreaAccess(true);
-        }
-        else
-        {
-            accessProfile.ResetSecurityClearance();
-        }
+        // Until boarding starts, an unscreened sightseeing passenger stays
+        // in public space even when airport screening is not required.
+        accessProfile.ResetSecurityClearance();
+    }
+
+    private void ApplyNoScreeningBoardingAccess()
+    {
+        if (accessProfile == null)
+            return;
+
+        // Airport security is disabled, so grant the apron access needed for
+        // sightseeing boarding without requiring a body-search interaction.
+        accessProfile.SetSecurityScreened(true);
+        accessProfile.SetCriticalAreaAccess(true);
+        accessProfile.SetUnsecureAreaAccess(true);
     }
 
     private void RefreshSecurityPolicy()
@@ -673,6 +678,8 @@ public class SightseeingPassengerAgent : MonoBehaviour
 
         if (IsSecuritySearchRequired())
             accessProfile.SetCriticalAreaAccess(true);
+        else
+            ApplyNoScreeningBoardingAccess();
 
         CancelCheckIn();
         if (interactionController != null) interactionController.enabled = false;
@@ -707,6 +714,8 @@ public class SightseeingPassengerAgent : MonoBehaviour
 
         if (IsSecuritySearchRequired())
             accessProfile.SetCriticalAreaAccess(true);
+        else
+            ApplyNoScreeningBoardingAccess();
 
         return StartBoardingRoute(boardingPoint.position, parkingSpot);
     }
