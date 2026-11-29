@@ -52,6 +52,18 @@ public class SightseeingPassengerAgent : MonoBehaviour
     private static readonly HashSet<SightseeingPassengerAgent> ActivePassengers =
         new HashSet<SightseeingPassengerAgent>();
 
+    private struct SeatOption
+    {
+        public InteractionProvider Provider;
+        public InteractionDefinition Definition;
+    }
+
+    private static readonly List<InteractionProvider> NearbySeatProviders =
+        new List<InteractionProvider>(64);
+    private static readonly List<SeatOption> AvailableSeatOptions =
+        new List<SeatOption>(32);
+    private const double SeatRestDurationGameSeconds = 600d;
+
     private GridManager gridManager;
     private GridSurface gridSurface;
     private FoundationCache foundationCache;
@@ -62,6 +74,9 @@ public class SightseeingPassengerAgent : MonoBehaviour
     private int carRetries;
     private AirportSecurityManager airportSecurityManager;
     private int lastAirportSecurityValue = -1;
+    private InteractionProvider restingSeatProvider;
+    private InteractionDefinition restingSeatDefinition;
+    private Coroutine seatRestRoutine;
     private bool securityScreeningActive;
     private bool bodySearchCompletedForVisit;
     private double nextSecurityRetry;
@@ -190,6 +205,9 @@ public class SightseeingPassengerAgent : MonoBehaviour
     private void Update()
     {
         RefreshSecurityPolicy();
+
+        if (restingSeatProvider != null && state != PassengerState.WaitingInTerminal)
+            CancelSeatRest();
 
         if (state == PassengerState.SecurityScreening)
         {
@@ -335,6 +353,14 @@ public class SightseeingPassengerAgent : MonoBehaviour
             return;
 
         nextWander = GameTimeManager.SimulationTime + Random.Range(8f, 18f);
+
+        float activityRoll = Random.value;
+        if (activityRoll < 0.10f && TryBeginSeatRest())
+            return;
+        if (activityRoll >= 0.10f && activityRoll < 0.11f &&
+            interactionController.TryStartRandomNeedInteraction())
+            return;
+
         if (gridManager == null || gridSurface == null)
         {
             ResolveFoundationReferences();
@@ -403,6 +429,160 @@ public class SightseeingPassengerAgent : MonoBehaviour
             destination.y = transform.position.y;
             movement.TryMoveTo(destination);
         }
+    }
+
+    private bool TryBeginSeatRest()
+    {
+        if (movement == null || movement.IsMoving || interactionController == null ||
+            !interactionController.CanWander || accessProfile == null)
+            return false;
+
+        UtilityAISpatialRegistry<InteractionProvider>.GetNearby(
+            transform.position, 100f, NearbySeatProviders);
+        AvailableSeatOptions.Clear();
+
+        for (int i = 0; i < NearbySeatProviders.Count; i++)
+        {
+            InteractionProvider provider = NearbySeatProviders[i];
+            if (provider == null || !provider.InteractionsEnabled ||
+                !movement.CanAccessSecurityAreaAtWorldPosition(provider.InteractionPosition) ||
+                (roomPurposeController != null &&
+                 !roomPurposeController.IsPositionAccessibleToPedestrian(
+                     provider.InteractionPosition, accessProfile)))
+                continue;
+
+            IReadOnlyList<InteractionDefinition> definitions = provider.Interactions;
+            for (int j = 0; j < definitions.Count; j++)
+            {
+                InteractionDefinition definition = definitions[j];
+                if (definition == null || !IsSeatInteraction(definition) ||
+                    !provider.CanOffer(definition))
+                    continue;
+
+                float travelTime = movement.EstimateTravelTime(provider);
+                if (float.IsInfinity(travelTime) || float.IsNaN(travelTime))
+                    continue;
+
+                AvailableSeatOptions.Add(new SeatOption
+                {
+                    Provider = provider,
+                    Definition = definition
+                });
+                break;
+            }
+        }
+
+        if (AvailableSeatOptions.Count == 0)
+            return false;
+
+        int startIndex = Random.Range(0, AvailableSeatOptions.Count);
+        for (int i = 0; i < AvailableSeatOptions.Count; i++)
+        {
+            SeatOption option = AvailableSeatOptions[(startIndex + i) % AvailableSeatOptions.Count];
+            if (option.Provider == null ||
+                !option.Provider.TryReserve(this, option.Definition))
+                continue;
+
+            restingSeatProvider = option.Provider;
+            restingSeatDefinition = option.Definition;
+            interactionController.SetExternallyControlled(true);
+
+            if (movement.MoveTo(restingSeatProvider))
+                return true;
+
+            CancelSeatRest();
+        }
+
+        return false;
+    }
+
+    private static bool IsSeatInteraction(InteractionDefinition definition)
+    {
+        if (definition == null || string.IsNullOrEmpty(definition.InteractionId))
+            return false;
+
+        string id = definition.InteractionId;
+        return id.IndexOf("sit", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+               id.IndexOf("seat", System.StringComparison.OrdinalIgnoreCase) >= 0;
+    }
+
+    private void BeginSeatRest()
+    {
+        if (restingSeatProvider == null || !restingSeatProvider.InteractionsEnabled)
+        {
+            CancelSeatRest();
+            return;
+        }
+
+        movement.AlignToAnimationPoint(restingSeatProvider);
+        movement.Stop();
+        if (seatRestRoutine != null)
+            StopCoroutine(seatRestRoutine);
+        seatRestRoutine = StartCoroutine(CompleteSeatRestAfterDuration());
+    }
+
+    private IEnumerator CompleteSeatRestAfterDuration()
+    {
+        double endTime = GameTimeManager.SimulationTime + SeatRestDurationGameSeconds;
+        while (GameTimeManager.SimulationTime < endTime)
+        {
+            if (state != PassengerState.WaitingInTerminal ||
+                restingSeatProvider == null ||
+                !restingSeatProvider.InteractionsEnabled ||
+                !movement.CanAccessSecurityAreaAtWorldPosition(
+                    restingSeatProvider.InteractionPosition))
+            {
+                CancelSeatRest();
+                yield break;
+            }
+
+            yield return null;
+        }
+
+        if (needs != null && restingSeatDefinition != null)
+        {
+            IReadOnlyList<InteractionDefinition.NeedEffect> effects =
+                restingSeatDefinition.NeedEffects;
+            for (int i = 0; i < effects.Count; i++)
+            {
+                InteractionDefinition.NeedEffect effect = effects[i];
+                if (effect != null && effect.satisfactionAmount > 0f)
+                    needs.SatisfyNeed(effect.need, effect.satisfactionAmount);
+            }
+        }
+
+        ReleaseSeatRest();
+        nextWander = GameTimeManager.SimulationTime + Random.Range(8f, 18f);
+    }
+
+    private void CancelSeatRest()
+    {
+        if (seatRestRoutine != null)
+        {
+            StopCoroutine(seatRestRoutine);
+            seatRestRoutine = null;
+        }
+
+        ReleaseSeatRest();
+    }
+
+    private void ReleaseSeatRest()
+    {
+        InteractionProvider provider = restingSeatProvider;
+        InteractionDefinition definition = restingSeatDefinition;
+        restingSeatProvider = null;
+        restingSeatDefinition = null;
+
+        if (provider != null && definition != null)
+        {
+            if (movement != null && !movement.IsMoving)
+                movement.AlignToInteractionPoint(provider);
+            provider.ReleaseReservation(this, definition);
+        }
+
+        if (interactionController != null && interactionController.IsExternallyControlled)
+            interactionController.SetExternallyControlled(false);
+        seatRestRoutine = null;
     }
 
     private bool IsSecuritySearchRequired()
@@ -510,6 +690,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
 
     private void BeginSecurityScreening()
     {
+        CancelSeatRest();
         if (!IsSecuritySearchRequired() || accessProfile == null ||
             (bodySearchCompletedForVisit && accessProfile.IsSecurityScreened) ||
             state == PassengerState.OnBoard ||
@@ -893,6 +1074,12 @@ public class SightseeingPassengerAgent : MonoBehaviour
 
     private void HandleArrived()
     {
+        if (restingSeatProvider != null)
+        {
+            BeginSeatRest();
+            return;
+        }
+
         if (state == PassengerState.WalkingToCheckIn)
         {
             if (checkInQueue != null && checkInQueue.QueueEnabled &&
@@ -921,6 +1108,12 @@ public class SightseeingPassengerAgent : MonoBehaviour
 
     private void HandlePathFailed()
     {
+        if (restingSeatProvider != null)
+        {
+            CancelSeatRest();
+            return;
+        }
+
         if (state == PassengerState.WalkingToCar)
         {
             nextCarRetry = GameTimeManager.SimulationTime + 1f;
@@ -980,6 +1173,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
 
     private void OnDestroy()
     {
+        CancelSeatRest();
         ActivePassengers.Remove(this);
         CancelCheckIn();
         if (subscribedFoundationSurface != null)
