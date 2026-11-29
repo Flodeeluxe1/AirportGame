@@ -752,18 +752,21 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
     {
         int tail = 0;
 
-        // The runway-connected perimeter belongs to the airport side of the
-        // virtual boundary, not the public side.
+        // Prefer perimeter cells outside the runway flood. A one-way door
+        // can let the runway flood reach the public-side perimeter in its
+        // permitted direction; foundation perimeter cells must still seed
+        // the public flood so that side remains classified as Unsecure.
         for (int x = 0; x < gridWidth; x++)
         {
             int bottomIndex = ToIndex(x, 0);
-            if (!runwayReached[bottomIndex])
+            if (IsPublicPerimeterSeed(bottomIndex, x, 0, runwayReached))
                 EnqueueIfNew(bottomIndex, reached, ref tail);
 
             if (gridHeight > 1)
             {
-                int topIndex = ToIndex(x, gridHeight - 1);
-                if (!runwayReached[topIndex])
+                int topZ = gridHeight - 1;
+                int topIndex = ToIndex(x, topZ);
+                if (IsPublicPerimeterSeed(topIndex, x, topZ, runwayReached))
                     EnqueueIfNew(topIndex, reached, ref tail);
             }
         }
@@ -771,13 +774,14 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
         for (int z = 1; z < gridHeight - 1; z++)
         {
             int leftIndex = ToIndex(0, z);
-            if (!runwayReached[leftIndex])
+            if (IsPublicPerimeterSeed(leftIndex, 0, z, runwayReached))
                 EnqueueIfNew(leftIndex, reached, ref tail);
 
             if (gridWidth > 1)
             {
-                int rightIndex = ToIndex(gridWidth - 1, z);
-                if (!runwayReached[rightIndex])
+                int rightX = gridWidth - 1;
+                int rightIndex = ToIndex(rightX, z);
+                if (IsPublicPerimeterSeed(rightIndex, rightX, z, runwayReached))
                     EnqueueIfNew(rightIndex, reached, ref tail);
             }
         }
@@ -805,6 +809,19 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
         }
 
         FloodQueueFromExisting(tail, reached);
+    }
+
+    private bool IsPublicPerimeterSeed(
+        int index,
+        int x,
+        int z,
+        bool[] runwayReached)
+    {
+        if (!runwayReached[index])
+            return true;
+
+        return gridSurface.GetSurface(new Vector2Int(x, z)) ==
+               BuildSurface.Foundation;
     }
 
     // Queue every runway cell as a seed before traversing. This is equivalent
