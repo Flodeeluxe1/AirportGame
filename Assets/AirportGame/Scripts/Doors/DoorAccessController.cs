@@ -30,6 +30,8 @@ public class DoorAccessController : MonoBehaviour
     private bool lastIndicatorInvert;
     private int lastIndicatorLength = -1;
     private int cachedDoorLength = 1;
+    private float cachedCellSize = 1f;
+    private GridManager cachedGridManager;
 
     private static Material indicatorMaterial;
 
@@ -47,8 +49,12 @@ public class DoorAccessController : MonoBehaviour
     {
         PlacedBuilding placed = GetComponent<PlacedBuilding>();
         cachedDoorLength = placed != null ? Mathf.Max(1, placed.EdgeLength) : 1;
+        cachedGridManager = FindAnyObjectByType<GridManager>();
+        if (cachedGridManager != null)
+            cachedCellSize = Mathf.Max(0.01f, cachedGridManager.CellSize);
         CreateDirectionIndicator();
         RefreshDirectionIndicator();
+        AccessRulesChanged?.Invoke();
     }
 
     private void LateUpdate()
@@ -200,8 +206,14 @@ public class DoorAccessController : MonoBehaviour
             if (difference.sqrMagnitude < 0.001f)
                 return false;
 
-            Vector3 crossingDirection = new Vector3(
-                difference.x, 0f, difference.y).normalized;
+            Vector3 crossingVector = cachedGridManager != null
+                ? cachedGridManager.GridToWorldCenter(toCell) -
+                  cachedGridManager.GridToWorldCenter(fromCell)
+                : new Vector3(difference.x, 0f, difference.y);
+            crossingVector.y = 0f;
+            if (crossingVector.sqrMagnitude < 0.001f)
+                return false;
+            Vector3 crossingDirection = crossingVector.normalized;
 
             Vector3 permittedDirection = transform.forward;
             permittedDirection.y = 0f;
@@ -306,8 +318,8 @@ public class DoorAccessController : MonoBehaviour
         LineRenderer line = lineObject.AddComponent<LineRenderer>();
         line.useWorldSpace = true;
         line.positionCount = 2;
-        line.startWidth = 0.055f;
-        line.endWidth = 0.055f;
+        line.startWidth = 0.055f * cachedCellSize;
+        line.endWidth = 0.055f * cachedCellSize;
         line.numCapVertices = 2;
         line.numCornerVertices = 2;
         line.sharedMaterial = GetIndicatorMaterial();
@@ -353,18 +365,21 @@ public class DoorAccessController : MonoBehaviour
         Vector3 center = transform.position;
         center.y += 0.045f;
 
-        float length = Mathf.Max(0.55f, GetDoorLength() * 0.55f);
+        float length = Mathf.Max(
+            cachedCellSize * 0.55f,
+            GetDoorLength() * cachedCellSize * 0.55f);
         Vector3 start = center - forward * (length * 0.5f);
         Vector3 end = center + forward * (length * 0.5f);
         Vector3 side = Vector3.Cross(Vector3.up, forward).normalized;
-        float headLength = Mathf.Min(0.22f, length * 0.3f);
+        float headLength = Mathf.Min(cachedCellSize * 0.22f, length * 0.3f);
 
         if (noAccess)
         {
-            SetLine(blockedCrossA, center - side * 0.22f - forward * 0.22f,
-                center + side * 0.22f + forward * 0.22f);
-            SetLine(blockedCrossB, center - side * 0.22f + forward * 0.22f,
-                center + side * 0.22f - forward * 0.22f);
+            float crossSize = cachedCellSize * 0.22f;
+            SetLine(blockedCrossA, center - side * crossSize - forward * crossSize,
+                center + side * crossSize + forward * crossSize);
+            SetLine(blockedCrossB, center - side * crossSize + forward * crossSize,
+                center + side * crossSize - forward * crossSize);
             forwardArrow.enabled = false;
             reverseArrow.enabled = false;
             blockedCrossA.enabled = true;
