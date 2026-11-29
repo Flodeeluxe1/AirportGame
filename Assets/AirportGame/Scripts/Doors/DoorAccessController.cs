@@ -9,6 +9,7 @@ using UnityEngine;
 public class DoorAccessController : MonoBehaviour
 {
     public static event System.Action AccessRulesChanged;
+    private static bool doorSettingsWindowOpen;
 
     [SerializeField] private List<AccessGroup> allowedGroups =
         new List<AccessGroup>();
@@ -35,11 +36,17 @@ public class DoorAccessController : MonoBehaviour
     private float cachedCellSize = 1f;
     private GridManager cachedGridManager;
     private BoxCollider rootCollider;
+    private BuildController cachedBuildController;
     private float lastIndicatorFloorY = float.NaN;
 
     private static Material indicatorMaterial;
 
     public IReadOnlyList<AccessGroup> AllowedGroups => allowedGroups;
+
+    public static void SetDoorSettingsWindowOpen(bool isOpen)
+    {
+        doorSettingsWindowOpen = isOpen;
+    }
     public bool NoAccess => noAccess;
     public bool OneWay => oneWay;
     public bool InvertDirection => invertDirection;
@@ -55,15 +62,18 @@ public class DoorAccessController : MonoBehaviour
         PlacedBuilding placed = GetComponent<PlacedBuilding>();
         cachedDoorLength = placed != null ? Mathf.Max(1, placed.EdgeLength) : 1;
         cachedGridManager = FindAnyObjectByType<GridManager>();
+        cachedBuildController = FindAnyObjectByType<BuildController>();
         if (cachedGridManager != null)
             cachedCellSize = Mathf.Max(0.01f, cachedGridManager.CellSize);
         CreateDirectionIndicator();
         RefreshDirectionIndicator();
+        UpdateIndicatorVisibility();
         AccessRulesChanged?.Invoke();
     }
 
     private void LateUpdate()
     {
+        UpdateIndicatorVisibility();
         float currentFloorY = GetIndicatorFloorY();
         if (transform.position != lastIndicatorPosition ||
             !Mathf.Approximately(currentFloorY, lastIndicatorFloorY) ||
@@ -529,6 +539,17 @@ public class DoorAccessController : MonoBehaviour
         line.positionCount = 2;
         line.SetPosition(0, start);
         line.SetPosition(1, end);
+    }
+
+    private void UpdateIndicatorVisibility()
+    {
+        bool shouldBeVisible = doorSettingsWindowOpen ||
+            (cachedBuildController != null && cachedBuildController.IsBuilding);
+
+        if (forwardArrow != null && forwardArrow.activeSelf != shouldBeVisible)
+            forwardArrow.SetActive(shouldBeVisible);
+        if (reverseArrow != null && reverseArrow.activeSelf != shouldBeVisible)
+            reverseArrow.SetActive(shouldBeVisible && !oneWay);
     }
 
     private float GetIndicatorFloorY()
