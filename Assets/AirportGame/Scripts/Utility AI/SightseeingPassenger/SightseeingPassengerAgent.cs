@@ -51,6 +51,9 @@ public class SightseeingPassengerAgent : MonoBehaviour
     private static readonly Dictionary<GridSurface, FoundationCache> FoundationCaches =
         new Dictionary<GridSurface, FoundationCache>();
 
+    private static readonly HashSet<SightseeingPassengerAgent> ActivePassengers =
+        new HashSet<SightseeingPassengerAgent>();
+
     private GridManager gridManager;
     private GridSurface gridSurface;
     private FoundationCache foundationCache;
@@ -97,6 +100,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
     {
         manager = owner;
         vehicle = assignedVehicle;
+        ActivePassengers.Add(this);
         waitingArea = waitingAreaAnchor;
         waitingRadius = Mathf.Max(1, waitingAreaRadius);
 
@@ -349,26 +353,60 @@ public class SightseeingPassengerAgent : MonoBehaviour
 
         Vector2Int centre = gridManager.WorldToGrid(waitingArea.position);
         int candidateCount = foundationCache.cells.Count;
-        int attempts = Mathf.Min(12, candidateCount);
-        int startIndex = Random.Range(0, candidateCount);
+        int attempts = Mathf.Min(48, candidateCount);
+        Vector2Int bestCandidate = default;
+        float bestSeparation = -1f;
+        bool foundCandidate = false;
 
-        // Reuse a shared, change-invalidated Foundation cache and inspect only
-        // a bounded number of candidates for each passenger wander.
+        // Sample across the whole shared cache instead of a short contiguous
+        // slice. Prefer cells that keep this passenger separated from others'
+        // current positions and active wander destinations.
         for (int i = 0; i < attempts; i++)
         {
-            Vector2Int candidate = foundationCache.cells[(startIndex + i) % candidateCount];
+            Vector2Int candidate = foundationCache.cells[Random.Range(0, candidateCount)];
             if (Mathf.Abs(candidate.x - centre.x) > waitingRadius ||
-                Mathf.Abs(candidate.y - centre.y) > waitingRadius)
-                continue;
-
-            if (!pathfinder.IsWalkable(candidate) ||
+                Mathf.Abs(candidate.y - centre.y) > waitingRadius ||
+                !pathfinder.IsWalkable(candidate) ||
                 (roomPurposeController != null &&
                  !roomPurposeController.IsCellAccessibleToPedestrian(candidate, accessProfile)))
                 continue;
 
             Vector3 destination = gridManager.GridToWorldCenter(candidate);
             destination.y = transform.position.y;
-            if (movement.TryMoveTo(destination)) return;
+            float nearestPassengerDistance = float.MaxValue;
+
+            foreach (SightseeingPassengerAgent other in ActivePassengers)
+            {
+                if (other == null || other == this ||
+                    other.state != PassengerState.WaitingInTerminal)
+                    continue;
+
+                float distance = Vector3.Distance(destination, other.transform.position);
+                if (other.movement != null && other.movement.IsMoving)
+                    distance = Mathf.Min(distance,
+                        Vector3.Distance(destination, other.movement.Destination));
+
+                nearestPassengerDistance = Mathf.Min(nearestPassengerDistance, distance);
+            }
+
+            // With no nearby passengers, prefer a point away from this agent's
+            // current position so it actually explores the assigned area.
+            if (nearestPassengerDistance == float.MaxValue)
+                nearestPassengerDistance = Vector3.Distance(destination, transform.position);
+
+            if (nearestPassengerDistance > bestSeparation)
+            {
+                bestSeparation = nearestPassengerDistance;
+                bestCandidate = candidate;
+                foundCandidate = true;
+            }
+        }
+
+        if (foundCandidate)
+        {
+            Vector3 destination = gridManager.GridToWorldCenter(bestCandidate);
+            destination.y = transform.position.y;
+            movement.TryMoveTo(destination);
         }
     }
 
@@ -947,6 +985,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
 
     private void OnDestroy()
     {
+        ActivePassengers.Remove(this);
         CancelCheckIn();
         if (subscribedFoundationSurface != null)
             subscribedFoundationSurface.FoundationSurfaceChanged -= HandleFoundationSurfaceChanged;
