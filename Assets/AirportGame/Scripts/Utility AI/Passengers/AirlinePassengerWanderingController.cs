@@ -218,13 +218,10 @@ public class AirlinePassengerWanderingController : MonoBehaviour
             if (!movement.CanAccessSecurityAreaAtWorldPosition(interactionPosition))
                 continue;
 
-            if (roomPurposeController != null && gridManager != null)
-            {
-                Vector2Int interactionCell = gridManager.WorldToGrid(interactionPosition);
-                if (!roomPurposeController.IsCellAccessibleToPedestrian(
-                    interactionCell, accessProfile))
-                    continue;
-            }
+            if (roomPurposeController != null &&
+                !roomPurposeController.IsPositionAccessibleToPedestrian(
+                    interactionPosition, accessProfile))
+                continue;
 
             IReadOnlyList<InteractionDefinition> definitions = provider.Interactions;
             for (int definitionIndex = 0; definitionIndex < definitions.Count; definitionIndex++)
