@@ -509,8 +509,13 @@ public class SightseeingPassengerAgent : MonoBehaviour
 
     private void BeginSeatRest()
     {
-        if (restingSeatProvider == null || !restingSeatProvider.InteractionsEnabled)
+        if (restingSeatProvider == null ||
+            !restingSeatProvider.InteractionsEnabled ||
+            movement == null ||
+            !movement.IsAtInteractionApproach(restingSeatProvider))
         {
+            // Arrived can be raised by another movement request. Never snap to
+            // a chair unless this passenger actually reached its approach point.
             CancelSeatRest();
             return;
         }
