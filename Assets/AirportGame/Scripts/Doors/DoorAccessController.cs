@@ -469,39 +469,37 @@ public class DoorAccessController : MonoBehaviour
         Vector3 center = transform.position;
         center.y += cachedCellSize * 0.035f;
 
-        if (noAccess)
+        // Green indicates an accessible door; red indicates a locked door.
+        Color arrowColor = noAccess
+            ? new Color(1f, 0.18f, 0.14f, 1f)
+            : new Color(0.2f, 0.95f, 0.35f, 1f);
+        if (arrowMaterial != null)
         {
-            float crossSize = cachedCellSize * 0.22f;
-            Vector3 side = Vector3.Cross(Vector3.up, forward).normalized;
-            SetLine(blockedCrossA, center - side * crossSize - forward * crossSize,
-                center + side * crossSize + forward * crossSize);
-            SetLine(blockedCrossB, center - side * crossSize + forward * crossSize,
-                center + side * crossSize - forward * crossSize);
-            if (forwardArrow != null) forwardArrow.SetActive(false);
+            if (arrowMaterial.HasProperty("_BaseColor"))
+                arrowMaterial.SetColor("_BaseColor", arrowColor);
+            else if (arrowMaterial.HasProperty("_Color"))
+                arrowMaterial.SetColor("_Color", arrowColor);
+        }
+
+        // Use the same arrow shape for locked doors, but render it red instead
+        // of replacing it with a cross.
+        if (blockedCrossA != null) blockedCrossA.enabled = false;
+        if (blockedCrossB != null) blockedCrossB.enabled = false;
+
+        if (oneWay)
+        {
+            UpdateArrowObject(forwardArrow, center, forward);
             if (reverseArrow != null) reverseArrow.SetActive(false);
-            blockedCrossA.enabled = true;
-            blockedCrossB.enabled = true;
         }
         else
         {
-            blockedCrossA.enabled = false;
-            blockedCrossB.enabled = false;
-            UpdateArrowObject(forwardArrow, center, forward);
-
-            if (oneWay)
-            {
-                if (reverseArrow != null) reverseArrow.SetActive(false);
-            }
-            else
-            {
-                // Place each arrow on its own half so the opposing meshes form
-                // one clear double-headed indicator instead of overlapping.
-                float arrowOffset = cachedCellSize * 0.58f;
-                UpdateArrowObject(
-                    forwardArrow, center + forward * arrowOffset, forward);
-                UpdateArrowObject(
-                    reverseArrow, center - forward * arrowOffset, -forward);
-            }
+            // Place each arrow on its own half so the opposing meshes form
+            // one clear double-headed indicator instead of overlapping.
+            float arrowOffset = cachedCellSize * 0.58f;
+            UpdateArrowObject(
+                forwardArrow, center + forward * arrowOffset, forward);
+            UpdateArrowObject(
+                reverseArrow, center - forward * arrowOffset, -forward);
         }
 
         lastIndicatorPosition = transform.position;
