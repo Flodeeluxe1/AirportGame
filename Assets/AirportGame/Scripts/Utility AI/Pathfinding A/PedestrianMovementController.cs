@@ -1122,6 +1122,7 @@ public class PedestrianMovementController : MonoBehaviour
             !pathfinder.CanMoveBetweenWorldPositions(
                 transform.position,
                 nextPosition,
+                destination,
                 AccessProfile,
                 allowedStartFootprint,
                 allowedTargetFootprint))
@@ -1138,6 +1139,7 @@ public class PedestrianMovementController : MonoBehaviour
             if (!pathfinder.CanMoveBetweenWorldPositions(
                     transform.position,
                     nextPosition,
+                    destination,
                     AccessProfile,
                     allowedStartFootprint,
                     allowedTargetFootprint))
