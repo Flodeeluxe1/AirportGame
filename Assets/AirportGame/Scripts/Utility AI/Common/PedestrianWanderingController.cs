@@ -285,6 +285,7 @@ public class PedestrianWanderingController : MonoBehaviour
         if (hasRestrictedWanderArea && wanderAreaAnchor == null)
         {
             currentStatus = "Wandering unavailable: assigned area missing";
+            nextWanderTime = GameTimeManager.SimulationTime + 30d;
             return;
         }
 
