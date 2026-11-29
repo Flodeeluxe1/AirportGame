@@ -466,8 +466,16 @@ public class DoorAccessController : MonoBehaviour
         if (invertDirection)
             forward = -forward;
 
+        // Anchor the indicator to the actual bottom of the root collider.
+        // Prefabs use different root origins, so transform.position alone can
+        // place the arrow above the floor on some doors.
+        BoxCollider rootCollider = GetComponent<BoxCollider>();
+        float floorY = rootCollider != null
+            ? rootCollider.bounds.min.y
+            : transform.position.y;
+
         Vector3 center = transform.position;
-        center.y += cachedCellSize * 0.035f;
+        center.y = floorY + cachedCellSize * 0.035f;
 
         // Green indicates an accessible door; red indicates a locked door.
         Color arrowColor = noAccess
