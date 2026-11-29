@@ -253,6 +253,15 @@ public class DoorAccessController : MonoBehaviour
         return null;
     }
 
+    /// <summary>
+    /// Checks only physical passage rules for security-area flood fills.
+    /// Access-group membership is intentionally ignored.
+    /// </summary>
+    public bool CanPassDirection(Vector2Int fromCell, Vector2Int toCell)
+    {
+        return !noAccess && (!oneWay || IsDirectionAllowed(fromCell, toCell));
+    }
+
     private bool IsDirectionAllowed(Vector2Int fromCell, Vector2Int toCell)
     {
         Vector2 difference = new Vector2(
