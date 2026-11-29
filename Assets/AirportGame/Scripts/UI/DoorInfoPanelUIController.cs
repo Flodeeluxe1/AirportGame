@@ -433,7 +433,7 @@ public class DoorInfoPanelUIController : MonoBehaviour
 
         if (selectedCount == 0)
             selectedNames = "None";
-        allowedGroupsSummaryLabel.text = "Allowed groups: " + selectedNames";
+        allowedGroupsSummaryLabel.text = "Allowed groups: " + selectedNames;
 
         if (selectedDoor.NoAccess)
             directionSummaryLabel.text =
