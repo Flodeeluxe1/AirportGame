@@ -373,9 +373,6 @@ public class SightseeingPassengerAgent : MonoBehaviour
 
     private bool IsSecuritySearchRequired()
     {
-        if (airportSecurityManager == null)
-            airportSecurityManager = FindAnyObjectByType<AirportSecurityManager>();
-
         return airportSecurityManager != null &&
                airportSecurityManager.GetAirportSecurity() == 1;
     }
@@ -443,6 +440,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
                 : PendingBoardingAction.Boarding;
             pendingBoardingPosition = movement.Destination;
             pendingParkingSpot = activeParkingSpot;
+            state = PassengerState.SecurityScreening;
             if (movement.IsMoving)
                 movement.Stop();
             BeginSecurityScreening();
