@@ -356,9 +356,9 @@ public class SightseeingPassengerAgent : MonoBehaviour
         nextWander = GameTimeManager.SimulationTime + Random.Range(8f, 18f);
 
         float activityRoll = Random.value;
-        if (activityRoll < 0.10f && TryBeginSeatRest())
+        if (activityRoll < 0.95f && TryBeginSeatRest())
             return;
-        if (activityRoll >= 0.10f && activityRoll < 0.11f &&
+        if (activityRoll >= 0.95f && activityRoll < 0.96f &&
             interactionController.TryStartRandomNeedInteraction())
             return;
 
