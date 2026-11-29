@@ -6,7 +6,7 @@ using UnityEngine;
 [Serializable]
 public class AirportSaveData
 {
-    public const int CurrentSchemaVersion = 9;
+    public const int CurrentSchemaVersion = 10;
 
     public int schemaVersion = CurrentSchemaVersion;
     public string saveName = "";
@@ -158,6 +158,9 @@ public class PlacedBuildingSaveData
     // older saves and distinguishes an intentionally unrestricted door.
     public bool hasSavedDoorAccessSettings;
     public List<string> allowedDoorAccessGroupIds = new List<string>();
+    public bool doorHasNoAccess;
+    public bool doorIsOneWay;
+    public bool doorDirectionInverted;
 
     // Purchased cargo trailer parking slots for CargoTugLotSpawner.
     public List<int> purchasedCargoTrailerSlots = new List<int>();
