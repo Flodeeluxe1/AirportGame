@@ -146,6 +146,7 @@ public class PedestrianWanderingController : MonoBehaviour
         wanderAreaAnchor = areaAnchor;
         wanderAreaRadius = Mathf.Max(1, radiusCells);
         hasRestrictedWanderArea = true;
+        preferPilotsLounge = false;
         destinationSearchAttempts = 12;
 
         minimumInitialDelaySeconds = Mathf.Max(0f, initialDelayMin);
