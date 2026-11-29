@@ -225,6 +225,18 @@ public class PedestrianWanderingController : MonoBehaviour
 
     private bool CanWander()
     {
+        // Passenger agents use the shared pedestrian interaction system even
+        // when their prefab also contains the legacy pilot interaction system.
+        if (sightseeingPassenger != null || airlinePassenger != null)
+        {
+            return pedestrianInteractions != null &&
+                pedestrianInteractions.enabled &&
+                !pedestrianInteractions.IsExternallyControlled &&
+                !pedestrianInteractions.IsHandlingInteraction &&
+                pedestrianInteractions.DebugActivity == "None" &&
+                pedestrianInteractions.CanWander;
+        }
+
         if (pilotInteractions != null)
             return pilotInteractions.enabled && pilotInteractions.CanWander;
 
@@ -238,6 +250,10 @@ public class PedestrianWanderingController : MonoBehaviour
 
     private bool HasSuitableAvailableInteraction()
     {
+        if ((sightseeingPassenger != null || airlinePassenger != null) &&
+            pedestrianInteractions != null)
+            return pedestrianInteractions.HasSuitableAvailableInteraction();
+
         if (pilotInteractions != null)
             return pilotInteractions.HasSuitableAvailableInteraction();
 
