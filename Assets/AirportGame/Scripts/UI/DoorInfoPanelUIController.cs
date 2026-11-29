@@ -128,7 +128,11 @@ public class DoorInfoPanelUIController : MonoBehaviour
             if (building == null || building.Definition == null ||
                 building.Definition.category != BuildCategory.Door)
                 continue;
-            return building.GetComponent<DoorAccessController>();
+            DoorAccessController access =
+                building.GetComponent<DoorAccessController>();
+            if (access == null)
+                access = building.gameObject.AddComponent<DoorAccessController>();
+            return access;
         }
 
         return null;
