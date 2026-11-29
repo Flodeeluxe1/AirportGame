@@ -481,6 +481,9 @@ public class AirportWorldResetController : MonoBehaviour
             if (doorAccess != null)
             {
                 savedBuilding.hasSavedDoorAccessSettings = true;
+                savedBuilding.doorHasNoAccess = doorAccess.NoAccess;
+                savedBuilding.doorIsOneWay = doorAccess.OneWay;
+                savedBuilding.doorDirectionInverted = doorAccess.InvertDirection;
 
                 IReadOnlyList<AccessGroup> allowedGroups =
                     doorAccess.AllowedGroups;
@@ -813,7 +816,11 @@ public class AirportWorldResetController : MonoBehaviour
                 if (doorAccess == null)
                     doorAccess = placedObject.AddComponent<DoorAccessController>();
 
-                doorAccess.RestoreAllowedGroups(restoredAccessGroups);
+                doorAccess.RestoreSettings(
+                    restoredAccessGroups,
+                    saved.doorHasNoAccess,
+                    saved.doorIsOneWay,
+                    saved.doorDirectionInverted);
             }
 
             CargoTugLotSpawner cargoTugLot =
