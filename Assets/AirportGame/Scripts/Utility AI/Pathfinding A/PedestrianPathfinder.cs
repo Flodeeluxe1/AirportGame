@@ -1206,8 +1206,15 @@ public class PedestrianPathfinder : MonoBehaviour
             return $"edge {from} -> {to} is blocked by '{edgeOccupant.name}'.";
 
         DoorAccessController doorAccess = edgeOccupant.GetComponent<DoorAccessController>();
-        return doorAccess != null && !doorAccess.CanPass(accessProfile, from, to)
-            ? $"door '{edgeOccupant.name}' denies access or crossing direction on edge {from} -> {to}."
+        if (doorAccess == null)
+            return null;
+
+        string doorRejection =
+            doorAccess.GetPassageRejectionReason(accessProfile, from, to);
+
+        return doorRejection != null
+            ? $"door '{edgeOccupant.name}' denied passage: {doorRejection} " +
+              $"(edge {from} -> {to})."
             : null;
     }
 
