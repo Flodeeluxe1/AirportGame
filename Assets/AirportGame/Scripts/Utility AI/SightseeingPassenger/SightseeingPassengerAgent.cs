@@ -348,6 +348,13 @@ public class SightseeingPassengerAgent : MonoBehaviour
 
     private void UpdateWaiting()
     {
+        // A reserved seat owns this passenger until the full rest timer ends.
+        // Without this guard, the normal 8–18 second wander decision can run
+        // during the rest, start another activity, and release/snap from the
+        // current chair long before the 10-minute timer completes.
+        if (restingSeatProvider != null || restingAtSeat)
+            return;
+
         if (movement == null || movement.IsMoving ||
             interactionController == null || !interactionController.enabled ||
             interactionController.DebugActivity != "None" ||
