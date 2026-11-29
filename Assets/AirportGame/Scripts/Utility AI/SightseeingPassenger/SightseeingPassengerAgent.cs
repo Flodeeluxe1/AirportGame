@@ -76,6 +76,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
     private int lastAirportSecurityValue = -1;
     private InteractionProvider restingSeatProvider;
     private InteractionDefinition restingSeatDefinition;
+    private Vector3 seatRouteStartPosition;
     private Coroutine seatRestRoutine;
     private bool restingAtSeat;
     private bool securityScreeningActive;
@@ -486,6 +487,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
 
             restingSeatProvider = option.Provider;
             restingSeatDefinition = option.Definition;
+            seatRouteStartPosition = transform.position;
             interactionController.SetExternallyControlled(true);
 
             if (movement.MoveTo(restingSeatProvider))
@@ -516,6 +518,18 @@ public class SightseeingPassengerAgent : MonoBehaviour
         {
             // Arrived can be raised by another movement request. Never snap to
             // a chair unless this passenger actually reached its approach point.
+            CancelSeatRest();
+            return;
+        }
+
+        Vector3 actualTravel = transform.position - seatRouteStartPosition;
+        actualTravel.y = 0f;
+        if (actualTravel.sqrMagnitude < 0.25f * 0.25f)
+        {
+            // A* can consider the current grid cell a valid approach even when
+            // the authored InteractionPoint is elsewhere in that cell. In that
+            // case movement completes immediately; do not teleport to the
+            // chair's AnimationPoint from across the room.
             CancelSeatRest();
             return;
         }
