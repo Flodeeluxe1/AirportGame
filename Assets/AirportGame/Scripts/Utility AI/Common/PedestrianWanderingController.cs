@@ -255,15 +255,13 @@ public class PedestrianWanderingController : MonoBehaviour
 
     private bool HasSuitableAvailableInteraction()
     {
-        if ((sightseeingPassenger != null || airlinePassenger != null) &&
-            pedestrianInteractions != null)
-            return pedestrianInteractions.HasSuitableAvailableInteraction();
-
-        if (pilotInteractions != null)
-            return pilotInteractions.HasSuitableAvailableInteraction();
-
-        return pedestrianInteractions != null &&
-            pedestrianInteractions.HasSuitableAvailableInteraction();
+        // The standard InteractionController already claims need-driven
+        // activities itself. Avoid repeating its provider scan and route
+        // estimates here; CanWander/DebugActivity tells us when it owns one.
+        return pilotInteractions != null &&
+            sightseeingPassenger == null &&
+            airlinePassenger == null &&
+            pilotInteractions.HasSuitableAvailableInteraction();
     }
 
     private bool IsOnFoundation()
