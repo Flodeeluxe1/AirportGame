@@ -298,10 +298,9 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
         int runwayCellsVisited = floodVisitedCells;
         lastRunwaySeedCount = runwaySeedIndices.Count;
 
-        // Seed public reachability only from perimeter cells outside the
-        // runway-connected region. If none exist, retain the previous
-        // all-perimeter behavior as a fail-safe for layouts without a
-        // separable public side.
+        // Preserve the original separation principle: the runway flood starts
+        // at runway surfaces, while the public flood starts only at perimeter
+        // cells not already connected to the runway side.
         floodVisitedCells = 0;
         long publicFloodStartTicks = Stopwatch.GetTimestamp();
         System.Array.Clear(enclosedRoomReachable, 0, enclosedRoomReachable.Length);
@@ -350,7 +349,10 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
         IsReady = true;
 
         if (logFloodFillDiagnostics)
+        {
+            LogDoorFloodDiagnostics();
             LogFloodFillSummary(runwayCellsVisited, publicCellsVisited);
+        }
 
         double classificationMs = TicksToMilliseconds(
             Stopwatch.GetTimestamp() - classificationStartTicks);
@@ -770,88 +772,62 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
     private void FloodFromGridPerimeter(bool[] reached, bool[] runwayReached)
     {
         int tail = 0;
+        int perimeterCellCount = 0;
+        int excludedRunwayConnectedCount = 0;
 
-        // Prefer perimeter cells outside the runway flood. A one-way door
-        // can let the runway flood reach the public-side perimeter in its
-        // permitted direction; foundation perimeter cells must still seed
-        // the public flood so that side remains classified as Unsecure.
+        // Only perimeter cells outside the runway-connected region may seed
+        // public reachability. Never fall back to seeding the runway side:
+        // that would allow the public flood to spread through the runway.
         for (int x = 0; x < gridWidth; x++)
         {
             int bottomIndex = ToIndex(x, 0);
-            if (IsPublicPerimeterSeed(bottomIndex, x, 0, runwayReached))
+            perimeterCellCount++;
+            if (!runwayReached[bottomIndex])
                 EnqueueIfNew(bottomIndex, reached, ref tail);
+            else
+                excludedRunwayConnectedCount++;
 
             if (gridHeight > 1)
             {
                 int topZ = gridHeight - 1;
                 int topIndex = ToIndex(x, topZ);
-                if (IsPublicPerimeterSeed(topIndex, x, topZ, runwayReached))
+                perimeterCellCount++;
+                if (!runwayReached[topIndex])
                     EnqueueIfNew(topIndex, reached, ref tail);
+                else
+                    excludedRunwayConnectedCount++;
             }
         }
 
         for (int z = 1; z < gridHeight - 1; z++)
         {
             int leftIndex = ToIndex(0, z);
-            if (IsPublicPerimeterSeed(leftIndex, 0, z, runwayReached))
+            perimeterCellCount++;
+            if (!runwayReached[leftIndex])
                 EnqueueIfNew(leftIndex, reached, ref tail);
+            else
+                excludedRunwayConnectedCount++;
 
             if (gridWidth > 1)
             {
-                int rightX = gridWidth - 1;
-                int rightIndex = ToIndex(rightX, z);
-                if (IsPublicPerimeterSeed(rightIndex, rightX, z, runwayReached))
+                int rightIndex = ToIndex(gridWidth - 1, z);
+                perimeterCellCount++;
+                if (!runwayReached[rightIndex])
                     EnqueueIfNew(rightIndex, reached, ref tail);
+                else
+                    excludedRunwayConnectedCount++;
             }
         }
 
         lastPublicSeedCount = tail;
-
-        // If every perimeter cell is runway-connected, there is no distinct
-        // public perimeter seed. The legacy fallback is safe for two-way
-        // layouts, but with a one-way door it can seed the public flood on the
-        // runway side and make it cross in the permitted runway-to-public
-        // direction. Keep the public flood empty in that case instead.
-        if (tail == 0 && !hasOneWayDoorEdges)
+        if (logFloodFillDiagnostics)
         {
-            for (int x = 0; x < gridWidth; x++)
-            {
-                EnqueueIfNew(ToIndex(x, 0), reached, ref tail);
-                if (gridHeight > 1)
-                    EnqueueIfNew(ToIndex(x, gridHeight - 1), reached, ref tail);
-            }
-
-            for (int z = 1; z < gridHeight - 1; z++)
-            {
-                EnqueueIfNew(ToIndex(0, z), reached, ref tail);
-                if (gridWidth > 1)
-                    EnqueueIfNew(ToIndex(gridWidth - 1, z), reached, ref tail);
-            }
+            Debug.Log(
+                $"[SecurityFlood] Public perimeter seed selection: perimeterCells={perimeterCellCount}, " +
+                $"excludedAsRunwayConnected={excludedRunwayConnectedCount}, publicSeeds={tail}.");
         }
 
-        lastPublicSeedCount = tail;
         FloodQueueFromExisting(tail, reached);
-    }
-
-    private bool IsPublicPerimeterSeed(
-        int index,
-        int x,
-        int z,
-        bool[] runwayReached)
-    {
-        // With directional doors, the runway flood may legitimately reach
-        // the public perimeter by travelling in the permitted runway-to-public
-        // direction. Do not let that suppress the public flood's perimeter
-        // seeds: the reverse directional edge check will stop public flow
-        // from entering the runway side.
-        if (hasOneWayDoorEdges)
-            return true;
-
-        if (!runwayReached[index])
-            return true;
-
-        return gridSurface.GetSurface(new Vector2Int(x, z)) ==
-               BuildSurface.Foundation;
     }
 
     // Queue every runway cell as a seed before traversing. This is equivalent
@@ -1010,6 +986,73 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
             $"publicReached={publicReachedCount} (visited={publicCellsVisited}), " +
             $"foundation={foundationCount}, publicFoundation={publicFoundationCount}, " +
             $"runwayFoundation={runwayFoundationCount}.");
+    }
+
+    private void LogDoorFloodDiagnostics()
+    {
+        IReadOnlyList<PlacedBuilding> buildings = PlacedBuilding.ActiveBuildings;
+        for (int i = 0; i < buildings.Count; i++)
+        {
+            PlacedBuilding building = buildings[i];
+            if (building == null || !building.IsEdgeBuilding)
+                continue;
+
+            DoorAccessController door = building.GetComponent<DoorAccessController>();
+            if (door == null || (!door.OneWay && !door.NoAccess))
+                continue;
+
+            int length = Mathf.Max(1, building.EdgeLength);
+            for (int segment = 0; segment < length; segment++)
+            {
+                Vector2Int edgeCell = building.Origin;
+                if (building.EdgeDirection == EdgeDirection.Horizontal)
+                    edgeCell.x += segment;
+                else
+                    edgeCell.y += segment;
+
+                Vector2Int positiveFrom;
+                Vector2Int positiveTo;
+                int edgeIndex;
+                bool positiveBlocked;
+                bool negativeBlocked;
+                if (building.EdgeDirection == EdgeDirection.Horizontal)
+                {
+                    positiveFrom = new Vector2Int(edgeCell.x, edgeCell.y - 1);
+                    positiveTo = edgeCell;
+                    edgeIndex = edgeCell.y * gridWidth + edgeCell.x;
+                    if (edgeIndex < 0 || edgeIndex >= horizontalPositiveBlockedEdges.Length)
+                        continue;
+                    positiveBlocked = horizontalPositiveBlockedEdges[edgeIndex];
+                    negativeBlocked = horizontalNegativeBlockedEdges[edgeIndex];
+                }
+                else
+                {
+                    positiveFrom = new Vector2Int(edgeCell.x - 1, edgeCell.y);
+                    positiveTo = edgeCell;
+                    edgeIndex = edgeCell.y * (gridWidth + 1) + edgeCell.x;
+                    if (edgeIndex < 0 || edgeIndex >= verticalPositiveBlockedEdges.Length)
+                        continue;
+                    positiveBlocked = verticalPositiveBlockedEdges[edgeIndex];
+                    negativeBlocked = verticalNegativeBlockedEdges[edgeIndex];
+                }
+
+                bool fromInGrid = gridManager.IsInsideGrid(positiveFrom);
+                bool toInGrid = gridManager.IsInsideGrid(positiveTo);
+                string fromState = fromInGrid
+                    ? $"runway={criticalReachable[ToIndex(positiveFrom)]}, public={enclosedRoomReachable[ToIndex(positiveFrom)]}, surface={gridSurface.GetSurface(positiveFrom)}"
+                    : "outside-grid";
+                string toState = toInGrid
+                    ? $"runway={criticalReachable[ToIndex(positiveTo)]}, public={enclosedRoomReachable[ToIndex(positiveTo)]}, surface={gridSurface.GetSurface(positiveTo)}"
+                    : "outside-grid";
+
+                Debug.Log(
+                    $"[SecurityFlood] Door-side result '{building.name}' segment {segment + 1}/{length}, " +
+                    $"edge={building.EdgeDirection} cell={edgeCell}, noAccess={door.NoAccess}, oneWay={door.OneWay}, " +
+                    $"{positiveFrom}->{positiveTo}: blocked={positiveBlocked}, [{fromState}] -> [{toState}]; " +
+                    $"{positiveTo}->{positiveFrom}: blocked={negativeBlocked}, [{toState}] -> [{fromState}].",
+                    building);
+            }
+        }
     }
 
     private bool IsSecure(int x, int z)
