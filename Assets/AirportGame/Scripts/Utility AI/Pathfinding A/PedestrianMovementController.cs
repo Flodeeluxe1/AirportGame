@@ -959,7 +959,11 @@ public class PedestrianMovementController : MonoBehaviour
                 if (blockedMovementTime >= blockedPathRecalculationInterval)
                 {
                     blockedMovementTime = 0f;
-                    RecalculatePath();
+                    bool recalculated = RecalculatePath();
+                    Log(
+                        $"[PedestrianMovementController] Path retry for '{name}'. " +
+                        $"destination={destination}; result={(recalculated ? "new path found" : movementStatus)}.",
+                        this);
                 }
 
                 return;
