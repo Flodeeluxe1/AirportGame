@@ -143,6 +143,20 @@ public class RoomPurposeController : MonoBehaviour
         if (profileCache.TryGetValue(anchor, out bool cachedAccess))
             return cachedAccess;
 
+        // A pedestrian already inside this room does not need to re-enter
+        // through its door merely to use another position in the same room.
+        if (pedestrian != null)
+        {
+            Vector2Int currentCell =
+                gridManager.WorldToGrid(pedestrian.transform.position);
+            if (roomByCell.TryGetValue(currentCell, out var currentRoom) &&
+                currentRoom != null && GetAnchor(currentRoom) == anchor)
+            {
+                profileCache[anchor] = true;
+                return true;
+            }
+        }
+
         bool canAccess = CanAccessRoomThroughAnyDoor(room, pedestrian);
         profileCache[anchor] = canAccess;
         return canAccess;
@@ -179,16 +193,16 @@ public class RoomPurposeController : MonoBehaviour
         foreach (Vector2Int cell in room.cells)
         {
             if (CanPassThroughDoorAtEdge(
-                    new GridEdge(cell, EdgeDirection.Horizontal), pedestrian,
+                    new GridEdge(cell, EdgeDirection.Horizontal), cell, pedestrian,
                     ref foundDoor) ||
                 CanPassThroughDoorAtEdge(
-                    new GridEdge(cell + Vector2Int.up, EdgeDirection.Horizontal), pedestrian,
+                    new GridEdge(cell + Vector2Int.up, EdgeDirection.Horizontal), cell, pedestrian,
                     ref foundDoor) ||
                 CanPassThroughDoorAtEdge(
-                    new GridEdge(cell, EdgeDirection.Vertical), pedestrian,
+                    new GridEdge(cell, EdgeDirection.Vertical), cell, pedestrian,
                     ref foundDoor) ||
                 CanPassThroughDoorAtEdge(
-                    new GridEdge(cell + Vector2Int.right, EdgeDirection.Vertical), pedestrian,
+                    new GridEdge(cell + Vector2Int.right, EdgeDirection.Vertical), cell, pedestrian,
                     ref foundDoor))
             {
                 return true;
@@ -201,6 +215,7 @@ public class RoomPurposeController : MonoBehaviour
 
     private bool CanPassThroughDoorAtEdge(
         GridEdge edge,
+        Vector2Int roomCell,
         PedestrianAccessProfile pedestrian,
         ref bool foundDoor)
     {
@@ -222,8 +237,18 @@ public class RoomPurposeController : MonoBehaviour
         DoorAccessController access =
             boundaryObject.GetComponent<DoorAccessController>();
 
-        // Legacy doors without an access controller remain unrestricted.
-        return access == null || access.CanPass(pedestrian);
+        // Evaluate this as an entry crossing from outside into the room.
+        // The pathfinder independently checks the exact direction for every
+        // movement edge, including exits and routes that start inside.
+        if (access == null)
+            return true;
+
+        Vector2Int firstSide = edge.cell;
+        Vector2Int secondSide = edge.direction == EdgeDirection.Horizontal
+            ? edge.cell + Vector2Int.down
+            : edge.cell + Vector2Int.left;
+        Vector2Int outsideCell = firstSide == roomCell ? secondSide : firstSide;
+        return access.CanPass(pedestrian, outsideCell, roomCell);
     }
 
     public float ApplyRoomEnvironmentEffect(Vector3 worldPosition, float score)
