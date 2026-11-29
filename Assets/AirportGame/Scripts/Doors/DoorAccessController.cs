@@ -494,7 +494,13 @@ public class DoorAccessController : MonoBehaviour
             }
             else
             {
-                UpdateArrowObject(reverseArrow, center, -forward);
+                // Place each arrow on its own half so the opposing meshes form
+                // one clear double-headed indicator instead of overlapping.
+                float arrowOffset = cachedCellSize * 0.58f;
+                UpdateArrowObject(
+                    forwardArrow, center + forward * arrowOffset, forward);
+                UpdateArrowObject(
+                    reverseArrow, center - forward * arrowOffset, -forward);
             }
         }
 
