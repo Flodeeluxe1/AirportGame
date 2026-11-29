@@ -1206,8 +1206,8 @@ public class PedestrianPathfinder : MonoBehaviour
             return $"edge {from} -> {to} is blocked by '{edgeOccupant.name}'.";
 
         DoorAccessController doorAccess = edgeOccupant.GetComponent<DoorAccessController>();
-        return doorAccess != null && !doorAccess.CanPass(accessProfile)
-            ? $"door '{edgeOccupant.name}' denies access on edge {from} -> {to}."
+        return doorAccess != null && !doorAccess.CanPass(accessProfile, from, to)
+            ? $"door '{edgeOccupant.name}' denies access or crossing direction on edge {from} -> {to}."
             : null;
     }
 
@@ -1502,7 +1502,7 @@ public class PedestrianPathfinder : MonoBehaviour
             edgeOccupant.GetComponent<DoorAccessController>();
 
         // Existing doors without a controller remain unrestricted.
-        return doorAccess == null || doorAccess.CanPass(accessProfile);
+        return doorAccess == null || doorAccess.CanPass(accessProfile, from, to);
     }
 
     private bool HasValidReferences()
