@@ -19,8 +19,10 @@ public class DoorAccessController : MonoBehaviour
     private static AccessGroup cachedPublicGroup;
     private static bool publicGroupLoaded;
 
-    private LineRenderer forwardArrow;
-    private LineRenderer reverseArrow;
+    private GameObject forwardArrow;
+    private GameObject reverseArrow;
+    private Mesh arrowMesh;
+    private Material arrowMaterial;
     private LineRenderer blockedCrossA;
     private LineRenderer blockedCrossB;
     private Vector3 lastIndicatorPosition;
@@ -68,6 +70,16 @@ public class DoorAccessController : MonoBehaviour
         {
             RefreshDirectionIndicator();
         }
+    }
+
+    private void OnDestroy()
+    {
+        if (forwardArrow != null) Destroy(forwardArrow);
+        if (reverseArrow != null) Destroy(reverseArrow);
+        if (blockedCrossA != null) Destroy(blockedCrossA.gameObject);
+        if (blockedCrossB != null) Destroy(blockedCrossB.gameObject);
+        if (arrowMesh != null) Destroy(arrowMesh);
+        if (arrowMaterial != null) Destroy(arrowMaterial);
     }
 
     private void OnValidate()
@@ -333,10 +345,73 @@ public class DoorAccessController : MonoBehaviour
         if (forwardArrow != null)
             return;
 
-        forwardArrow = CreateLine("DoorDirectionForward");
-        reverseArrow = CreateLine("DoorDirectionReverse");
+        CreateArrowAssets();
+        forwardArrow = CreateArrowObject("DoorDirectionForward");
+        reverseArrow = CreateArrowObject("DoorDirectionReverse");
         blockedCrossA = CreateLine("DoorBlockedCrossA");
         blockedCrossB = CreateLine("DoorBlockedCrossB");
+    }
+
+    private void CreateArrowAssets()
+    {
+        Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
+        if (shader == null)
+            shader = Shader.Find("Unlit/Color");
+        if (shader == null)
+            return;
+
+        arrowMaterial = new Material(shader)
+        {
+            name = "Runtime_DoorDirectionArrow_Material",
+            enableInstancing = true
+        };
+
+        if (arrowMaterial.HasProperty("_BaseColor"))
+            arrowMaterial.SetColor("_BaseColor", Color.white);
+        else if (arrowMaterial.HasProperty("_Color"))
+            arrowMaterial.SetColor("_Color", Color.white);
+        if (arrowMaterial.HasProperty("_Cull"))
+            arrowMaterial.SetFloat("_Cull", 0f);
+
+        Vector3[] vertices =
+        {
+            Vector3.zero,
+            new Vector3(-0.11f, 0f, -0.58f),
+            new Vector3( 0.11f, 0f, -0.58f),
+            new Vector3( 0.11f, 0f,  0.02f),
+            new Vector3( 0.32f, 0f,  0.02f),
+            new Vector3( 0f,    0f,  0.62f),
+            new Vector3(-0.32f, 0f,  0.02f),
+            new Vector3(-0.11f, 0f,  0.02f)
+        };
+        int[] triangles =
+        {
+            0, 2, 1, 0, 3, 2, 0, 4, 3, 0, 5, 4,
+            0, 6, 5, 0, 7, 6, 0, 1, 7
+        };
+
+        arrowMesh = new Mesh { name = "DoorDirectionArrow" };
+        arrowMesh.vertices = vertices;
+        arrowMesh.triangles = triangles;
+        arrowMesh.RecalculateNormals();
+        arrowMesh.RecalculateBounds();
+    }
+
+    private GameObject CreateArrowObject(string objectName)
+    {
+        if (arrowMesh == null || arrowMaterial == null)
+            return null;
+
+        GameObject arrow = new GameObject(objectName);
+        MeshFilter filter = arrow.AddComponent<MeshFilter>();
+        filter.sharedMesh = arrowMesh;
+        MeshRenderer renderer = arrow.AddComponent<MeshRenderer>();
+        renderer.sharedMaterial = arrowMaterial;
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+        renderer.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+        renderer.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+        return arrow;
     }
 
     private LineRenderer CreateLine(string objectName)
@@ -392,25 +467,18 @@ public class DoorAccessController : MonoBehaviour
             forward = -forward;
 
         Vector3 center = transform.position;
-        center.y += 0.045f;
-
-        float length = Mathf.Max(
-            cachedCellSize * 0.55f,
-            GetDoorLength() * cachedCellSize * 0.55f);
-        Vector3 start = center - forward * (length * 0.5f);
-        Vector3 end = center + forward * (length * 0.5f);
-        Vector3 side = Vector3.Cross(Vector3.up, forward).normalized;
-        float headLength = Mathf.Min(cachedCellSize * 0.22f, length * 0.3f);
+        center.y += cachedCellSize * 0.012f;
 
         if (noAccess)
         {
             float crossSize = cachedCellSize * 0.22f;
+            Vector3 side = Vector3.Cross(Vector3.up, forward).normalized;
             SetLine(blockedCrossA, center - side * crossSize - forward * crossSize,
                 center + side * crossSize + forward * crossSize);
             SetLine(blockedCrossB, center - side * crossSize + forward * crossSize,
                 center + side * crossSize - forward * crossSize);
-            forwardArrow.enabled = false;
-            reverseArrow.enabled = false;
+            if (forwardArrow != null) forwardArrow.SetActive(false);
+            if (reverseArrow != null) reverseArrow.SetActive(false);
             blockedCrossA.enabled = true;
             blockedCrossB.enabled = true;
         }
@@ -418,19 +486,15 @@ public class DoorAccessController : MonoBehaviour
         {
             blockedCrossA.enabled = false;
             blockedCrossB.enabled = false;
-            forwardArrow.enabled = true;
-            SetArrowHead(forwardArrow, start, end, forward, side, headLength);
+            UpdateArrowObject(forwardArrow, center, forward);
 
             if (oneWay)
             {
-                reverseArrow.enabled = false;
+                if (reverseArrow != null) reverseArrow.SetActive(false);
             }
             else
             {
-                Vector3 reverseStart = end;
-                Vector3 reverseEnd = start;
-                reverseArrow.enabled = true;
-                SetArrowHead(reverseArrow, reverseStart, reverseEnd, -forward, side, headLength);
+                UpdateArrowObject(reverseArrow, center, -forward);
             }
         }
 
@@ -452,20 +516,15 @@ public class DoorAccessController : MonoBehaviour
         line.SetPosition(1, end);
     }
 
-    private static void SetArrowHead(
-        LineRenderer line,
-        Vector3 start,
-        Vector3 tip,
-        Vector3 direction,
-        Vector3 side,
-        float headLength)
+    private void UpdateArrowObject(GameObject arrow, Vector3 position, Vector3 direction)
     {
-        // A single polyline draws the shaft and both arrowhead strokes.
-        line.positionCount = 5;
-        line.SetPosition(0, start);
-        line.SetPosition(1, tip);
-        line.SetPosition(2, tip - direction * headLength + side * headLength * 0.65f);
-        line.SetPosition(3, tip);
-        line.SetPosition(4, tip - direction * headLength - side * headLength * 0.65f);
+        if (arrow == null)
+            return;
+
+        arrow.SetActive(true);
+        arrow.transform.SetPositionAndRotation(
+            position,
+            Quaternion.LookRotation(direction, Vector3.up));
+        arrow.transform.localScale = Vector3.one * cachedCellSize;
     }
 }
