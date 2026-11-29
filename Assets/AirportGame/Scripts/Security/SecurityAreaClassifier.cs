@@ -25,6 +25,8 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
     [SerializeField] private GridSurface gridSurface;
 
     [Header("Scanner Boundary Warnings")]
+    [SerializeField, Tooltip("Logs door edge direction decisions and flood-fill reachability summaries when enabled.")]
+    private bool logFloodFillDiagnostics;
     [Min(1), SerializeField, Tooltip("Maximum allowed distance from a body scanner to either wall endpoint, measured in grid cells.")]
     private int maxScannerToWallDistance = 8;
 
@@ -60,6 +62,8 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
     private int gridWidth;
     private int gridHeight;
     private int floodVisitedCells;
+    private int lastPublicSeedCount;
+    private int lastRunwaySeedCount;
     private bool rebuildRequested;
     private bool edgeDataDirty = true;
     private int cachedGridWidth;
@@ -292,6 +296,7 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
         double runwayFloodMs = TicksToMilliseconds(
             Stopwatch.GetTimestamp() - runwayFloodStartTicks);
         int runwayCellsVisited = floodVisitedCells;
+        lastRunwaySeedCount = runwaySeedIndices.Count;
 
         // Seed public reachability only from perimeter cells outside the
         // runway-connected region. If none exist, retain the previous
@@ -343,6 +348,9 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
         }
 
         IsReady = true;
+
+        if (logFloodFillDiagnostics)
+            LogFloodFillSummary(runwayCellsVisited, publicCellsVisited);
 
         double classificationMs = TicksToMilliseconds(
             Stopwatch.GetTimestamp() - classificationStartTicks);
@@ -555,6 +563,17 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
                 doorAccess.CanPassDirection(positiveFrom, positiveTo);
             bool negativeAllowed =
                 doorAccess.CanPassDirection(positiveTo, positiveFrom);
+
+            if (logFloodFillDiagnostics)
+            {
+                Debug.Log(
+                    $"[SecurityFlood] Door '{building.name}' segment {i + 1}/{length}, " +
+                    $"edge={building.EdgeDirection} cell={cell}, " +
+                    $"forward={doorAccess.transform.forward}, inverted={doorAccess.InvertDirection}, " +
+                    $"{positiveFrom}->{positiveTo} allowed={positiveAllowed}, " +
+                    $"{positiveTo}->{positiveFrom} allowed={negativeAllowed}.",
+                    building);
+            }
 
             if (building.EdgeDirection == EdgeDirection.Horizontal)
             {
@@ -786,6 +805,8 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
             }
         }
 
+        lastPublicSeedCount = tail;
+
         // If every perimeter cell is runway-connected, there is no distinct
         // public perimeter seed. The legacy fallback is safe for two-way
         // layouts, but with a one-way door it can seed the public flood on the
@@ -808,6 +829,7 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
             }
         }
 
+        lastPublicSeedCount = tail;
         FloodQueueFromExisting(tail, reached);
     }
 
@@ -939,6 +961,47 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
                 }
             }
         }
+    }
+
+    private void LogFloodFillSummary(
+        int runwayCellsVisited,
+        int publicCellsVisited)
+    {
+        int runwayReachedCount = 0;
+        int publicReachedCount = 0;
+        int foundationCount = 0;
+        int publicFoundationCount = 0;
+        int runwayFoundationCount = 0;
+
+        for (int z = 0; z < gridHeight; z++)
+        {
+            for (int x = 0; x < gridWidth; x++)
+            {
+                int index = ToIndex(x, z);
+                if (criticalReachable[index])
+                    runwayReachedCount++;
+                if (enclosedRoomReachable[index])
+                    publicReachedCount++;
+
+                if (gridSurface.GetSurface(new Vector2Int(x, z)) ==
+                    BuildSurface.Foundation)
+                {
+                    foundationCount++;
+                    if (enclosedRoomReachable[index])
+                        publicFoundationCount++;
+                    if (criticalReachable[index])
+                        runwayFoundationCount++;
+                }
+            }
+        }
+
+        Debug.Log(
+            $"[SecurityFlood] Grid={gridWidth}x{gridHeight}, oneWayDoorEdges={hasOneWayDoorEdges}, " +
+            $"runwaySeeds={lastRunwaySeedCount}, runwayReached={runwayReachedCount} " +
+            $"(visited={runwayCellsVisited}), publicSeeds={lastPublicSeedCount}, " +
+            $"publicReached={publicReachedCount} (visited={publicCellsVisited}), " +
+            $"foundation={foundationCount}, publicFoundation={publicFoundationCount}, " +
+            $"runwayFoundation={runwayFoundationCount}.");
     }
 
     private bool IsSecure(int x, int z)
