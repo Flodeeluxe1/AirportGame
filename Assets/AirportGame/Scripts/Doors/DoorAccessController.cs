@@ -265,6 +265,12 @@ public class DoorAccessController : MonoBehaviour
         if (allowedGroups == null)
             allowedGroups = new List<AccessGroup>();
 
+        for (int i = allowedGroups.Count - 1; i >= 0; i--)
+        {
+            if (allowedGroups[i] == null)
+                allowedGroups.RemoveAt(i);
+        }
+
         if (allowedGroups.Count == 0)
             AddDefaultPublicGroup();
     }
