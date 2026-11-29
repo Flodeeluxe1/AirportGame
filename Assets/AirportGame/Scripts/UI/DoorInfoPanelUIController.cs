@@ -208,7 +208,7 @@ public class DoorInfoPanelUIController : MonoBehaviour
         scroll.Add(noAccessToggle);
 
         Label description = CreateLabel(
-            "Allowed access groups. Public is selected by default.", 12, false);
+            "Any selected group may pass. Public is selected by default and allows everyone.", 12, false);
         description.style.color = secondaryTextColor;
         description.style.whiteSpace = WhiteSpace.Normal;
         description.style.marginBottom = 8;
