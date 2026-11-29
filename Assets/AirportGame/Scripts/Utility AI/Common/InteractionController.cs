@@ -462,7 +462,7 @@ public class InteractionController : MonoBehaviour
             return;
 
         nextDecisionTime = GameTimeManager.SimulationTime + decisionInterval;
-        TryStartSelectedInteraction();
+        TryStartSelectedInteraction(false);
     }
 
     /// <summary>
@@ -534,7 +534,18 @@ public class InteractionController : MonoBehaviour
         (seatingController == null || !seatingController.IsBusy) &&
         (groupController == null || !groupController.IsBusy);
 
-    private void TryStartSelectedInteraction()
+    /// <summary>Starts a random need-improving interaction even when its need is already satisfied.</summary>
+    public bool TryStartRandomNeedInteraction()
+    {
+        if (!isActiveAndEnabled || externallyControlled || !CanWander ||
+            movement == null || movement.IsMoving)
+            return false;
+
+        nextDecisionTime = GameTimeManager.SimulationTime + decisionInterval;
+        return TryStartSelectedInteraction(true);
+    }
+
+    private bool TryStartSelectedInteraction(bool ignoreNeedThreshold)
     {
         long performanceTimingStart = System.Diagnostics.Stopwatch.GetTimestamp();
         try
@@ -564,7 +575,10 @@ public class InteractionController : MonoBehaviour
                 if (definition == null || !provider.CanOffer(definition))
                     continue;
 
-                float utility = CalculateUtility(definition);
+                if (ignoreNeedThreshold && IsSeatingInteraction(definition))
+                    continue;
+
+                float utility = CalculateUtility(definition, ignoreNeedThreshold);
                 if (utility <= 0f)
                     continue;
 
@@ -621,7 +635,7 @@ public class InteractionController : MonoBehaviour
         if (shortlist.Count == 0)
         {
             currentStatus = "No suitable available interactions";
-            return;
+            return false;
         }
 
         foreach (InteractionCandidate candidate in shortlist)
@@ -650,7 +664,7 @@ public class InteractionController : MonoBehaviour
         if (selected.Provider == null || selected.Definition == null)
         {
             currentStatus = "Selected interaction became unavailable";
-            return;
+            return false;
         }
 
         if (selected.Provider.Queue != null &&
@@ -662,7 +676,7 @@ public class InteractionController : MonoBehaviour
                     selected.TravelTime))
             {
                 currentStatus = "Could not join interaction queue";
-                return;
+                return false;
             }
 
             queuedProvider = selected.Provider;
@@ -690,6 +704,7 @@ public class InteractionController : MonoBehaviour
         }
 
         currentStatus = "Walking to " + currentInteractionName;
+        return true;
     
         }
         finally
@@ -741,7 +756,7 @@ public class InteractionController : MonoBehaviour
         return shortlist[shortlist.Count - 1];
     }
 
-    private float CalculateUtility(InteractionDefinition definition)
+    private float CalculateUtility(InteractionDefinition definition, bool ignoreNeedThreshold = false)
     {
         float score = 0f;
 
@@ -752,11 +767,15 @@ public class InteractionController : MonoBehaviour
 
             float currentNeedValue = needs.GetValue(effect.need);
 
-            if (currentNeedValue >= effect.maximumNeedValueToConsider)
+            if (!ignoreNeedThreshold && currentNeedValue >= effect.maximumNeedValueToConsider)
                 continue;
 
-            float urgency = needs.GetUrgency(effect.need);
-            float utilityWeight = needs.GetUtilityWeight(effect.need);
+            float urgency = ignoreNeedThreshold
+                ? Mathf.Max(1f, needs.GetUrgency(effect.need))
+                : needs.GetUrgency(effect.need);
+            float utilityWeight = ignoreNeedThreshold
+                ? Mathf.Max(0.1f, needs.GetUtilityWeight(effect.need))
+                : needs.GetUtilityWeight(effect.need);
             float potentialSatisfaction = Mathf.Min(100f, effect.satisfactionAmount);
             score += urgency * utilityWeight * potentialSatisfaction / 100f;
         }
