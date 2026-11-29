@@ -98,6 +98,8 @@ public class PedestrianMovementController : MonoBehaviour
     private float pendingMovementTime;
     private float blockedMovementTime;
     private InteractionProvider pendingInteractionRetryProvider;
+    private Vector3 pendingWorldRetryDestination;
+    private bool hasPendingWorldRetry;
     private float pendingInteractionRetryTime;
     private Vector3 currentAvoidanceOffset;
     private Collider[] alignmentColliders;
@@ -155,10 +157,11 @@ public class PedestrianMovementController : MonoBehaviour
 
     private void UpdatePendingInteractionRetry()
     {
-        if (pendingInteractionRetryProvider == null)
+        if (pendingInteractionRetryProvider == null && !hasPendingWorldRetry)
             return;
 
-        if (!pendingInteractionRetryProvider.isActiveAndEnabled)
+        if (pendingInteractionRetryProvider != null &&
+            !pendingInteractionRetryProvider.isActiveAndEnabled)
         {
             pendingInteractionRetryProvider = null;
             pendingInteractionRetryTime = 0f;
@@ -169,14 +172,28 @@ public class PedestrianMovementController : MonoBehaviour
         if (pendingInteractionRetryTime < blockedPathRecalculationInterval)
             return;
 
-        InteractionProvider provider = pendingInteractionRetryProvider;
-        pendingInteractionRetryProvider = null;
         pendingInteractionRetryTime = 0f;
 
-        bool retryStarted = MoveToInteraction(provider, false);
+        if (hasPendingWorldRetry)
+        {
+            Vector3 retryDestination = pendingWorldRetryDestination;
+            hasPendingWorldRetry = false;
+            bool retryStarted = MoveToWorldPosition(
+                retryDestination, false, true,
+                retryOnImmediateFailure: true);
+            Log(
+                $"[PedestrianMovementController] Queue/destination path retry for '{name}'. " +
+                $"destination={retryDestination}; result={(retryStarted && isMoving ? "path found" : movementStatus)}.",
+                this);
+            return;
+        }
+
+        InteractionProvider provider = pendingInteractionRetryProvider;
+        pendingInteractionRetryProvider = null;
+        bool interactionRetryStarted = MoveToInteraction(provider, false);
         Log(
             $"[PedestrianMovementController] Initial path retry for '{name}'. " +
-            $"provider={provider.name}; result={(retryStarted && isMoving ? "path found" : movementStatus)}.",
+            $"provider={provider.name}; result={(interactionRetryStarted && isMoving ? "path found" : movementStatus)}.",
             this);
     }
 
@@ -597,12 +614,25 @@ public class PedestrianMovementController : MonoBehaviour
         return MoveToWorldPosition(worldDestination, false, true);
     }
 
+    /// <summary>
+    /// Starts a route, or keeps the destination pending and retries if no
+    /// initial route is available. Intended for queue positions that may
+    /// become reachable as nearby pedestrians move.
+    /// </summary>
+    public bool MoveToWithRetry(Vector3 worldDestination)
+    {
+        return MoveToWorldPosition(
+            worldDestination, false, true,
+            retryOnImmediateFailure: true);
+    }
+
     private bool MoveToWorldPosition(
         Vector3 worldDestination,
         bool notifyOnImmediateFailure,
         bool allowOccupiedEndpoints,
         PlacedBuilding allowedStartFootprint = null,
-        PlacedBuilding allowedTargetFootprint = null)
+        PlacedBuilding allowedTargetFootprint = null,
+        bool retryOnImmediateFailure = false)
     {
         StopInternal("Calculating route");
         lastApproachProvider = null;
@@ -654,6 +684,15 @@ public class PedestrianMovementController : MonoBehaviour
         if (calculatedPath == null || calculatedPath.Count == 0)
         {
             movementStatus = "No path found";
+            if (retryOnImmediateFailure)
+            {
+                pendingWorldRetryDestination = target;
+                hasPendingWorldRetry = true;
+                pendingInteractionRetryProvider = null;
+                pendingInteractionRetryTime = 0f;
+                return true;
+            }
+
             if (notifyOnImmediateFailure)
                 PathFailed?.Invoke();
             return false;
@@ -1249,6 +1288,8 @@ public class PedestrianMovementController : MonoBehaviour
         pendingMovementTime = 0f;
         blockedMovementTime = 0f;
         pendingInteractionRetryProvider = null;
+        hasPendingWorldRetry = false;
+        pendingWorldRetryDestination = Vector3.zero;
         pendingInteractionRetryTime = 0f;
         currentSpeed = 0f;
         currentAvoidanceOffset = Vector3.zero;
