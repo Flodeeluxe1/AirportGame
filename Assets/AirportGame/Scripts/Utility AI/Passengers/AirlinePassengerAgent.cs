@@ -42,7 +42,6 @@ public class AirlinePassengerAgent : MonoBehaviour
     private EnvironmentScoreMonitor environmentMonitor;
     private AirportVisitorExperience visitorExperience;
     private PassengerJourneyController passengerJourney;
-    private PedestrianWanderingController wanderingController;
     private Vector3 departureGatePosition;
     private PlacedBuilding departureGateFootprint;
     private double nextDepartureStationRetryTime;
@@ -332,13 +331,6 @@ public class AirlinePassengerAgent : MonoBehaviour
             visitorExperience = GetComponent<AirportVisitorExperience>();
         if (passengerJourney == null)
             passengerJourney = GetComponent<PassengerJourneyController>();
-
-        if (wanderingController == null)
-        {
-            wanderingController = GetComponent<PedestrianWanderingController>();
-            if (wanderingController == null)
-                wanderingController = gameObject.AddComponent<PedestrianWanderingController>();
-        }
 
         if (passengerRenderers == null)
         {
