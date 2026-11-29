@@ -231,8 +231,8 @@ public class DoorPlacementHandler : IPlacementHandler
                 Quaternion.Euler(0f, 90f, 0f);
         }
 
-        // First place the root at floor height, then measure the actual
-        // collider/visual bottom relative to that root position.
+        // First place the root at floor height, then measure the root
+        // BoxCollider's bottom boundary relative to that position.
         target.transform.position = position;
 
         float bottomY = GetDoorBottomY(target);
@@ -246,20 +246,17 @@ public class DoorPlacementHandler : IPlacementHandler
 
     private float GetDoorBottomY(GameObject target)
     {
-        // Colliders are gameplay volumes and are not authored consistently
-        // as visual ground anchors across door prefabs. Use the visible model.
-        Renderer[] renderers =
-            target.GetComponentsInChildren<Renderer>(true);
-
-        if (renderers.Length == 0)
+        // Door placement is anchored to the BoxCollider on the prefab root.
+        // Child colliders and renderer bounds are intentionally ignored.
+        BoxCollider boxCollider = target.GetComponent<BoxCollider>();
+        if (boxCollider == null)
             return float.NaN;
 
-        float bottomY = renderers[0].bounds.min.y;
+        Vector3 localBottomCenter =
+            boxCollider.center -
+            Vector3.up * (boxCollider.size.y * 0.5f);
 
-        for (int i = 1; i < renderers.Length; i++)
-            bottomY = Mathf.Min(bottomY, renderers[i].bounds.min.y);
-
-        return bottomY;
+        return target.transform.TransformPoint(localBottomCenter).y;
     }
 
     private bool AreAllPreviewEdgesValid()
