@@ -449,6 +449,12 @@ public class InteractionController : MonoBehaviour
             (groupController != null && groupController.IsBusy))
             return;
 
+        // Keep the queue reservation while an interaction is being performed
+        // or while its post-interaction exit route is active. Queue maintenance
+        // must not replace that route with the old queue-slot destination.
+        if (interactionRoutine != null || exitingInteraction)
+            return;
+
         if (queuedProvider != null)
         {
             UpdateQueueState();
@@ -1154,6 +1160,12 @@ public class InteractionController : MonoBehaviour
 
     private void HandlePathFailed()
     {
+        if (exitingInteraction)
+        {
+            CancelCurrentInteraction("Path through interaction exit failed");
+            return;
+        }
+
         if (queuedProvider != null)
             CancelQueuedInteraction("Path to queue position failed");
         else if (reservedInteraction != null)
