@@ -141,6 +141,7 @@ public class PedestrianMovementController : MonoBehaviour
         if (pathfinder != null)
             pathfinder.CancelQueuedRequest(this);
         pathRequestVersion++;
+        hasQueuedPathRequest = false;
         UtilityAISpatialRegistry<PedestrianMovementController>.Unregister(this);
     }
 
