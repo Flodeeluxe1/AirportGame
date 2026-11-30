@@ -77,6 +77,37 @@ public class AirlinePassengerWanderingController : MonoBehaviour
     private double nextWanderTime;
 
     public string CurrentStatus => currentStatus;
+    public float DebugSecondsUntilDecision =>
+        waitingStateActive
+            ? Mathf.Max(0f, (float)(nextWanderTime - GameTimeManager.SimulationTime))
+            : -1f;
+
+    public string DebugDecision
+    {
+        get
+        {
+            if (!isActiveAndEnabled) return "Wandering controller disabled";
+            if (passenger == null) return "Waiting for AirlinePassengerAgent reference";
+            if (passenger.State != AirlinePassengerAgent.JourneyState.WaitingForBoarding)
+                return "Inactive: passenger state is " + passenger.State;
+            if (!waitingStateActive) return "Waiting to initialize boarding-area wandering";
+            if (restingSeatProvider != null || restingAtSeat)
+                return "Paused: passenger owns a seat-rest reservation";
+            if (movement == null) return "Blocked: PedestrianMovementController missing";
+            if (movement.IsPathPending) return "Waiting: route is pending in shared A* queue";
+            if (movement.IsMoving) return "Waiting: passenger is following an active route";
+            if (interactions == null) return "Blocked: InteractionController missing";
+            if (!interactions.enabled) return "Blocked: InteractionController disabled";
+            if (interactions.IsExternallyControlled) return "Paused: another system controls movement";
+            if (interactions.IsHandlingInteraction) return "Paused: mandatory/journey interaction has priority";
+            if (!interactions.CanWander) return "Paused: interaction, queue, social or seating reservation is active";
+            if (interactions.DebugActivity != "None")
+                return "Paused: interaction activity is " + interactions.DebugActivity;
+            if (GameTimeManager.SimulationTime < nextWanderTime)
+                return "Waiting for next decision interval";
+            return "Eligible: next Update will choose seat-rest, random need or wander";
+        }
+    }
 
     private void Awake()
     {
