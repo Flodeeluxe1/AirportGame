@@ -219,11 +219,10 @@ public sealed class AutomaticFenceGate : MonoBehaviour
             : VehicleAccessProfile.IsPublicAllowed(allowedVehicleGroups);
     }
 
-    internal bool IsVehicleAtStopLine(Transform vehicle)
+    internal bool IsVehicleInApproachZone(Transform vehicle)
     {
         return vehicle != null &&
-               TryGetVehicleApproachDistance(vehicle, out float distance) &&
-               Mathf.Abs(distance - vehicleStoppingDistance) <= 0.9f;
+               TryGetVehicleApproachDistance(vehicle, out _);
     }
 
     private bool TryGetVehicleApproachDistance(
@@ -269,9 +268,9 @@ public sealed class AutomaticFenceGate : MonoBehaviour
         foreach (TrafficFollowing vehicle in TrafficFollowing.ActiveVehiclesForGate)
         {
             if (vehicle == null || !vehicle.isActiveAndEnabled ||
-                vehicle.CurrentSpeed > 0.05f ||
+                !vehicle.IsStationaryForGate ||
                 !gate.IsVehicleAuthorized(vehicle.AccessProfile) ||
-                !gate.IsVehicleAtStopLine(vehicle.transform))
+                !gate.IsVehicleInApproachZone(vehicle.transform))
             {
                 continue;
             }
