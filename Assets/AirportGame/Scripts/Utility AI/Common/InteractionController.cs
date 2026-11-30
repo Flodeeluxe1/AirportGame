@@ -293,6 +293,11 @@ public class InteractionController : MonoBehaviour
         }
     }
 
+    private PedestrianPathfinder.PathRequestPriority CurrentInteractionPathPriority =>
+        mandatoryInteractionActive
+            ? PedestrianPathfinder.PathRequestPriority.Mandatory
+            : PedestrianPathfinder.PathRequestPriority.Optional;
+
     public string CurrentInteractionName => currentInteractionName;
     public IReadOnlyList<DebugCandidateSnapshot> DebugCandidates => debugCandidates;
 
@@ -855,7 +860,7 @@ public class InteractionController : MonoBehaviour
                 nextQueuePositionRefresh = GameTimeManager.SimulationTime + queuePositionRefreshInterval;
                 lastQueueDestination = queuedProvider.InteractionPosition;
 
-                if (!movement.MoveToQueued(queuedProvider, PedestrianPathfinder.PathRequestPriority.Mandatory))
+                if (!movement.MoveToQueued(queuedProvider, CurrentInteractionPathPriority))
                     CancelQueuedInteraction("Could not reach interaction");
                 else
                     currentStatus = "Walking to " + currentInteractionName;
@@ -880,7 +885,7 @@ public class InteractionController : MonoBehaviour
         {
             lastQueueDestination = queuePosition;
 
-            if (!movement.MoveToWithRetryQueued(queuePosition, PedestrianPathfinder.PathRequestPriority.Mandatory))
+            if (!movement.MoveToWithRetryQueued(queuePosition, CurrentInteractionPathPriority))
             {
                 CancelQueuedInteraction("Could not reach queue position");
                 return;
@@ -891,7 +896,7 @@ public class InteractionController : MonoBehaviour
         {
             lastQueueDestination = queuePosition;
 
-            if (!movement.MoveToWithRetryQueued(queuePosition, PedestrianPathfinder.PathRequestPriority.Mandatory))
+            if (!movement.MoveToWithRetryQueued(queuePosition, CurrentInteractionPathPriority))
             {
                 CancelQueuedInteraction("Could not reach updated queue position");
                 return;
@@ -926,7 +931,7 @@ public class InteractionController : MonoBehaviour
                 reservedProvider = queuedProvider;
                 reservedInteraction = queuedInteraction;
 
-                if (!movement.MoveToQueued(queuedProvider, PedestrianPathfinder.PathRequestPriority.Mandatory))
+                if (!movement.MoveToQueued(queuedProvider, CurrentInteractionPathPriority))
                 {
                     CancelQueuedInteraction(
                         "Could not reach interaction after queue promotion");
