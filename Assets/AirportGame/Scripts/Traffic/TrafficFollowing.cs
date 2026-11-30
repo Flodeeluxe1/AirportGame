@@ -11,6 +11,7 @@ public sealed class TrafficFollowing : MonoBehaviour
 {
     [Header("Route Following")]
     [Min(0.1f)]
+    [Tooltip("Additional bumper-to-bumper safety gap after accounting for both vehicles' BoxColliders.")]
     [SerializeField] private float desiredFollowingDistance = 2.5f;
     [Min(0.1f)]
     [SerializeField] private float routeMatchTolerance = 1.25f;
@@ -30,6 +31,7 @@ public sealed class TrafficFollowing : MonoBehaviour
     private GridManager gridManager;
     private Vector3 previousPosition;
     private VehicleAccessProfile accessProfile;
+    private BoxCollider vehicleCollider;
 
     public float CurrentSpeed { get; private set; }
     internal VehicleAccessProfile AccessProfile => accessProfile;
@@ -40,6 +42,9 @@ public sealed class TrafficFollowing : MonoBehaviour
     private void Awake()
     {
         accessProfile = GetComponent<VehicleAccessProfile>();
+        vehicleCollider = GetComponent<BoxCollider>();
+        if (vehicleCollider == null)
+            vehicleCollider = GetComponentInChildren<BoxCollider>();
     }
 
     public string LastRayHitCollider => "None";
@@ -231,7 +236,7 @@ public sealed class TrafficFollowing : MonoBehaviour
             roadNetwork != null &&
             gridManager != null &&
             TryGetRouteProgress(route, transform.position, transform.forward,
-                out float ownProgress, out _))
+                out float ownProgress, out Vector3 ownDirection, out _))
         {
             foreach (TrafficFollowing other in ActiveVehicles)
             {
@@ -243,11 +248,31 @@ public sealed class TrafficFollowing : MonoBehaviour
                     continue;
 
                 if (!TryGetLeaderProgressOnRoute(
-                        other, route, out float leaderProgress))
+                        other, route,
+                        out float leaderProgress,
+                        out Vector3 leaderDirection))
                     continue;
 
-                float gap = leaderProgress - ownProgress;
-                if (gap <= 0f || gap >= followingDistance)
+                float centerGap = leaderProgress - ownProgress;
+                if (centerGap <= 0f)
+                    continue;
+
+                float gap = centerGap;
+                if (vehicleCollider != null &&
+                    other.vehicleCollider != null &&
+                    TryGetProjectedColliderExtents(
+                        ownDirection,
+                        out _,
+                        out float followerFrontExtent) &&
+                    other.TryGetProjectedColliderExtents(
+                        leaderDirection,
+                        out float leaderRearExtent,
+                        out _))
+                {
+                    gap -= followerFrontExtent + leaderRearExtent;
+                }
+
+                if (gap >= followingDistance)
                     continue;
 
                 followingDistance = gap;
@@ -282,9 +307,11 @@ public sealed class TrafficFollowing : MonoBehaviour
     private bool TryGetLeaderProgressOnRoute(
         TrafficFollowing leader,
         IReadOnlyList<Vector2Int> followerRoute,
-        out float leaderProgress)
+        out float leaderProgress,
+        out Vector3 leaderDirection)
     {
         leaderProgress = 0f;
+        leaderDirection = Vector3.zero;
         if (leader == null || leader.currentRoute == null)
             return false;
 
@@ -327,6 +354,7 @@ public sealed class TrafficFollowing : MonoBehaviour
             {
                 bestDistanceSqr = distanceSqr;
                 leaderProgress = cumulativeDistance + t * length;
+                leaderDirection = direction;
                 found = true;
             }
 
@@ -342,9 +370,11 @@ public sealed class TrafficFollowing : MonoBehaviour
         Vector3 position,
         Vector3 forward,
         out float progress,
+        out Vector3 routeDirection,
         out float distanceToRoute)
     {
         progress = 0f;
+        routeDirection = Vector3.zero;
         distanceToRoute = float.PositiveInfinity;
         float bestDistanceSqr = float.PositiveInfinity;
         float cumulativeDistance = 0f;
@@ -376,6 +406,7 @@ public sealed class TrafficFollowing : MonoBehaviour
             {
                 bestDistanceSqr = distanceSqr;
                 progress = cumulativeDistance + t * length;
+                routeDirection = segment / length;
                 found = true;
             }
 
@@ -384,6 +415,50 @@ public sealed class TrafficFollowing : MonoBehaviour
 
         distanceToRoute = Mathf.Sqrt(bestDistanceSqr);
         return found && bestDistanceSqr <= routeMatchTolerance * routeMatchTolerance;
+    }
+
+    /// <summary>
+    /// Calculates the collider's front and rear extents along a route direction.
+    /// The collider centre offset is included so vehicle pivots need not be centred.
+    /// </summary>
+    private bool TryGetProjectedColliderExtents(
+        Vector3 routeDirection,
+        out float rearExtent,
+        out float frontExtent)
+    {
+        rearExtent = 0f;
+        frontExtent = 0f;
+
+        if (vehicleCollider == null)
+            return false;
+
+        routeDirection.y = 0f;
+        if (routeDirection.sqrMagnitude <= 0.0001f)
+            return false;
+
+        routeDirection.Normalize();
+
+        Transform colliderTransform = vehicleCollider.transform;
+        Vector3 scale = colliderTransform.lossyScale;
+        Vector3 size = vehicleCollider.size;
+
+        float halfLength =
+            Mathf.Abs(Vector3.Dot(routeDirection, colliderTransform.right)) *
+                size.x * Mathf.Abs(scale.x) * 0.5f +
+            Mathf.Abs(Vector3.Dot(routeDirection, colliderTransform.up)) *
+                size.y * Mathf.Abs(scale.y) * 0.5f +
+            Mathf.Abs(Vector3.Dot(routeDirection, colliderTransform.forward)) *
+                size.z * Mathf.Abs(scale.z) * 0.5f;
+
+        Vector3 colliderCenter =
+            colliderTransform.TransformPoint(vehicleCollider.center);
+        float centerOffset = Vector3.Dot(
+            colliderCenter - transform.position,
+            routeDirection);
+
+        frontExtent = centerOffset + halfLength;
+        rearExtent = halfLength - centerOffset;
+        return true;
     }
 
     private Vector3 GetCellPosition(Vector2Int cell)
