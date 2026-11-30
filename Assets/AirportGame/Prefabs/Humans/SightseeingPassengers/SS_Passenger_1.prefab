@@ -21,6 +21,7 @@ GameObject:
   - component: {fileID: 7410924122933455601}
   - component: {fileID: 5824482641946975655}
   m_Layer: 0
+  - component: {fileID: -1223445566778899002}
   m_Name: SS_Passenger_1
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -838,3 +839,32 @@ MonoBehaviour:
   currentNeedSatisfaction: 50
   currentEnvironmentExperience: 50
   recordedVisitGameMinutes: 0
+--- !u!114 &-1223445566778899002
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7225608004980206237}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d7a6c4e2f8914b3aa5c7d9e1f203648b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PassengerDebugInspector
+  refreshInterval: 0.5
+  passengerType: Unknown
+  currentState: Waiting for initialization
+  lastObservedChange: No state change observed yet
+  nextIntendedAction: Awaiting initialization
+  waitingReason: Not initialized
+  transportStatus: Not assigned
+  journeyStatus: No journey assigned
+  movementStatus: Movement component unavailable
+  movementDestination: None
+  pathStatus: No route requested
+  interactionStatus: No active interaction
+  interactionDecision: No decision available
+  securityStatus: No access profile
+  accessStatus: Area access not evaluated
+  mostUrgentNeed: Needs unavailable
+  needsOverview: Needs unavailable
