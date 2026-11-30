@@ -279,8 +279,10 @@ public class InteractionQueue : MonoBehaviour
     /// </summary>
     public void Complete(MonoBehaviour agent)
     {
-        TraceQueueLifecycle(IsActive(agent) ? "complete-active" : "complete-ignored-not-active", agent, FindEntry(agent) != null ? FindEntry(agent).Definition : null);
-        if (!IsActive(agent))
+        QueueEntry entry = FindEntry(agent);
+        bool isActive = IsActive(agent);
+        TraceQueueLifecycle(isActive ? "complete-active" : "complete-ignored-not-active", agent, entry != null ? entry.Definition : null);
+        if (!isActive)
             return;
 
         Leave(agent);
