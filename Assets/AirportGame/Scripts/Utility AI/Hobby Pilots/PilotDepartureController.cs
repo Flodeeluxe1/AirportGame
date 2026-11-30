@@ -352,8 +352,8 @@ public class PilotDepartureController : MonoBehaviour
                         securityPathFailed = false;
                         if (!movement.MoveToAllowingOccupiedEndpointsQueued(
                                 provider.AnimationExitPosition,
-                                building,
-                                building,
+                                null,
+                                null,
                                 PedestrianPathfinder.PathRequestPriority.Mandatory))
                             routeFailed = true;
                         else
