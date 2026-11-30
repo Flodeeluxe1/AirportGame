@@ -230,7 +230,7 @@ public class AirlinePassengerWanderingController : MonoBehaviour
                 if (!IsSeatInteraction(definition) || !provider.CanOffer(definition))
                     continue;
 
-                float travelTime = movement.EstimateTravelTime(provider);
+                float travelTime = movement.EstimateDirectTravelTime(provider.InteractionPosition);
                 if (float.IsNaN(travelTime) || float.IsInfinity(travelTime))
                     continue;
 
