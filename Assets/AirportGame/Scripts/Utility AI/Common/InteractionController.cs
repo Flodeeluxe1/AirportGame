@@ -474,7 +474,8 @@ public class InteractionController : MonoBehaviour
 
     /// <summary>
     /// Returns true when at least one available interaction can improve a current need
-    /// and the pedestrian has a valid path to its provider.
+    /// and has a finite direct-distance travel estimate. The queued movement request
+    /// validates the actual path before the pedestrian starts walking.
     /// </summary>
     public bool HasSuitableAvailableInteraction()
     {
