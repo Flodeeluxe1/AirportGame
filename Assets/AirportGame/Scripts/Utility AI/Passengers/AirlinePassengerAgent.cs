@@ -45,6 +45,9 @@ public class AirlinePassengerAgent : MonoBehaviour
     private Vector3 departureGatePosition;
     private PlacedBuilding departureGateFootprint;
     private double nextDepartureStationRetryTime;
+    private bool checkingNeedsBeforeSecurity;
+    private int preSecurityNeedInteractionAttempts;
+    private const int MaxPreSecurityNeedInteractionAttempts = 3;
     private bool boardingCallReceived;
     private Vector3 busStopPosition;
     private PlacedBuilding busStopGateFootprint;
@@ -107,7 +110,28 @@ public class AirlinePassengerAgent : MonoBehaviour
 
     private void Update()
     {
+        if (checkingNeedsBeforeSecurity)
+        {
+            if (interactions == null)
+            {
+                checkingNeedsBeforeSecurity = false;
+            }
+            else if (!interactions.HasActiveInteraction)
+            {
+                if (preSecurityNeedInteractionAttempts < MaxPreSecurityNeedInteractionAttempts &&
+                    interactions.TryStartUrgentNeedInteraction())
+                {
+                    preSecurityNeedInteractionAttempts++;
+                    return;
+                }
+
+                checkingNeedsBeforeSecurity = false;
+                BeginNextDepartureStage();
+            }
+        }
+
         if (state == JourneyState.ProcessingDepartureJourney &&
+            !checkingNeedsBeforeSecurity &&
             interactions != null && !interactions.IsHandlingInteraction &&
             GameTimeManager.SimulationTime >= nextDepartureStationRetryTime)
         {
@@ -178,7 +202,11 @@ public class AirlinePassengerAgent : MonoBehaviour
         {
             case PassengerJourneyController.JourneyStage.CheckIn:
                 passengerJourney.CompleteCheckIn();
-                break;
+                checkingNeedsBeforeSecurity = true;
+                preSecurityNeedInteractionAttempts = 0;
+                state = JourneyState.ProcessingDepartureJourney;
+                nextDepartureStationRetryTime = double.PositiveInfinity;
+                return;
             case PassengerJourneyController.JourneyStage.BodySecurity:
                 passengerJourney.CompleteBodySecurity();
                 break;
