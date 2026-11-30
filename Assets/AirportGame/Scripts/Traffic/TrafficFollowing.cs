@@ -179,10 +179,11 @@ public sealed class TrafficFollowing : MonoBehaviour
             anyVehicleDetected = true;
 
             VehicleAccessProfile profile = vehicle.accessProfile;
-            bool hasPublicAccess = profile == null ||
-                profile.HasAnyAccessGroup(allowedGroups);
+            bool isAuthorized = profile != null
+                ? profile.HasAnyAccessGroup(allowedGroups)
+                : VehicleAccessProfile.IsPublicAllowed(allowedGroups);
 
-            if (hasPublicAccess)
+            if (isAuthorized)
                 return true;
         }
 
