@@ -27,6 +27,15 @@ public sealed class PassengerDebugInspector : MonoBehaviour
     [SerializeField] private string interactionStatus = "No active interaction";
     [SerializeField] private string interactionDecision = "No decision available";
 
+    [Header("Post-Interaction Position")]
+    [SerializeField] private string lastCompletedInteraction = "No completed interaction recorded";
+    [SerializeField] private string lastCompletionPosition = "Unknown";
+    [SerializeField] private string distanceFromLastCompletion = "Unknown";
+
+    [Header("Wandering")]
+    [SerializeField] private string wanderingControllerStatus = "No wandering controller detected";
+    [SerializeField] private string wanderingDecision = "No wandering decision available";
+
     [Header("Security")]
     [SerializeField] private string securityStatus = "No access profile";
     [SerializeField] private string accessStatus = "Area access not evaluated";
@@ -41,6 +50,7 @@ public sealed class PassengerDebugInspector : MonoBehaviour
     private PassengerJourneyController journey;
     private PedestrianMovementController movement;
     private InteractionController interactions;
+    private AirlinePassengerWanderingController airlineWandering;
     private PedestrianAccessProfile accessProfile;
     private UtilityNeeds needs;
     private float nextRefreshTime;
@@ -73,6 +83,7 @@ public sealed class PassengerDebugInspector : MonoBehaviour
         if (journey == null) journey = GetComponent<PassengerJourneyController>();
         if (movement == null) movement = GetComponent<PedestrianMovementController>();
         if (interactions == null) interactions = GetComponent<InteractionController>();
+        if (airlineWandering == null) airlineWandering = GetComponent<AirlinePassengerWanderingController>();
         if (accessProfile == null) accessProfile = GetComponent<PedestrianAccessProfile>();
         if (needs == null) needs = GetComponent<UtilityNeeds>();
     }
@@ -84,6 +95,8 @@ public sealed class PassengerDebugInspector : MonoBehaviour
         UpdateJourneyAndTransport();
         UpdateMovement();
         UpdateInteractions();
+        UpdatePostInteractionPosition();
+        UpdateWandering();
         UpdateSecurity();
         UpdateNeeds();
         UpdateNextAction();
@@ -167,6 +180,57 @@ public sealed class PassengerDebugInspector : MonoBehaviour
             " / Active: " + interactions.HasActiveInteraction +
             " / External control: " + interactions.IsExternallyControlled;
         interactionDecision = interactions.DebugDecisionStatus;
+    }
+
+    private void UpdatePostInteractionPosition()
+    {
+        if (interactions == null || !interactions.HasLastCompletedInteraction)
+        {
+            lastCompletedInteraction = "No completed interaction recorded";
+            lastCompletionPosition = "Unknown";
+            distanceFromLastCompletion = "Unknown";
+            return;
+        }
+
+        lastCompletedInteraction = interactions.LastCompletedProviderName +
+            " / " + interactions.LastCompletedInteractionName +
+            " / " + Mathf.Max(0f, (float)(GameTimeManager.SimulationTime -
+                interactions.LastCompletedSimulationTime)).ToString("F1") + " in-game seconds ago";
+
+        Vector3 recordedPosition = interactions.LastCompletedPosition;
+        lastCompletionPosition = FormatPosition(recordedPosition);
+
+        Vector3 offset = transform.position - recordedPosition;
+        offset.y = 0f;
+        float distance = offset.magnitude;
+        distanceFromLastCompletion = distance.ToString("F2") + " m" +
+            (distance <= 0.75f ? " / STILL NEAR COMPLETION POSITION" : " / moved away");
+    }
+
+    private void UpdateWandering()
+    {
+        if (airlineWandering != null)
+        {
+            wanderingControllerStatus = "AirlinePassengerWanderingController / Enabled: " +
+                airlineWandering.isActiveAndEnabled + " / Status: " + airlineWandering.CurrentStatus +
+                " / Next decision in: " + airlineWandering.DebugSecondsUntilDecision.ToString("F1") + " s";
+            wanderingDecision = airlineWandering.DebugDecision;
+            return;
+        }
+
+        if (sightseeingPassenger != null)
+        {
+            wanderingControllerStatus = "SightseeingPassengerAgent internal wandering / State: " +
+                sightseeingPassenger.State + " / Next decision in: " +
+                sightseeingPassenger.DebugSecondsUntilWanderDecision.ToString("F1") + " s";
+            wanderingDecision = sightseeingPassenger.DebugWanderDecision;
+            return;
+        }
+
+        wanderingControllerStatus = "No AirlinePassengerWanderingController or sightseeing wandering logic detected";
+        wanderingDecision = airlinePassenger != null
+            ? "Airline passenger has no attached wandering controller"
+            : "This pedestrian has no supported wandering controller";
     }
 
     private void UpdateSecurity()
