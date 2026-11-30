@@ -124,7 +124,8 @@ public class PedestrianPathfinder : MonoBehaviour
         bool allowOccupiedEndpoints,
         PlacedBuilding startFootprint,
         PlacedBuilding targetFootprint,
-        PathRequestPriority priority)
+        PathRequestPriority priority,
+        bool retryOnFailure = false)
     {
         return EnqueuePathRequest(new QueuedPathRequest
         {
@@ -132,6 +133,7 @@ public class PedestrianPathfinder : MonoBehaviour
             RequestToken = requestToken,
             Priority = (int)priority,
             Type = QueuedPathType.World,
+            RetryOnFailure = retryOnFailure,
             Target = target,
             StartFootprint = startFootprint,
             TargetFootprint = targetFootprint,
