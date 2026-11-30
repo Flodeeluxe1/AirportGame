@@ -534,6 +534,20 @@ public class InteractionController : MonoBehaviour
         (seatingController == null || !seatingController.IsBusy) &&
         (groupController == null || !groupController.IsBusy);
 
+    /// <summary>
+    /// Immediately attempts the normal utility-selected interaction for a current need.
+    /// Unlike the random activity hook, this respects need thresholds and utility weights.
+    /// </summary>
+    public bool TryStartUrgentNeedInteraction()
+    {
+        if (!isActiveAndEnabled || externallyControlled || !CanWander ||
+            movement == null || movement.IsMoving)
+            return false;
+
+        nextDecisionTime = GameTimeManager.SimulationTime + decisionInterval;
+        return TryStartSelectedInteraction(false);
+    }
+
     /// <summary>Starts a random need-improving interaction even when its need is already satisfied.</summary>
     public bool TryStartRandomNeedInteraction()
     {
