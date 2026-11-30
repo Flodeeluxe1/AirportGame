@@ -259,7 +259,7 @@ public class AirlinePassengerWanderingController : MonoBehaviour
             seatRouteStartPosition = transform.position;
             interactions.SetExternallyControlled(true);
 
-            if (movement.MoveTo(restingSeatProvider))
+            if (movement.MoveToQueued(restingSeatProvider, PedestrianPathfinder.PathRequestPriority.Optional))
             {
                 currentStatus = "Walking to a seat";
                 return true;
@@ -437,7 +437,7 @@ public class AirlinePassengerWanderingController : MonoBehaviour
             if (!movement.CanAccessSecurityAreaAtWorldPosition(destination))
                 continue;
 
-            if (!movement.TryMoveTo(destination))
+            if (!movement.MoveToQueued(destination, PedestrianPathfinder.PathRequestPriority.Optional))
                 continue;
 
             wanderingDestination = destination;
