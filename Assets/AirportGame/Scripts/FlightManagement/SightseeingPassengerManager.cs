@@ -485,7 +485,7 @@ public class SightseeingPassengerManager : MonoBehaviour
             InteractionDefinition definition = FindCheckInDefinition(provider);
             if (definition == null || !provider.CanOffer(definition)) continue;
 
-            float time = agent.Movement.EstimateTravelTime(provider);
+            float time = agent.Movement.EstimateDirectTravelTime(provider.InteractionPosition);
             if (float.IsInfinity(time) || float.IsNaN(time) || time >= bestTime) continue;
 
             bestTime = time;
