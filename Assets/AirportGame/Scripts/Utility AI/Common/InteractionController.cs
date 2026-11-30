@@ -69,6 +69,10 @@ public class InteractionController : MonoBehaviour
     [Min(0.05f)]
     [SerializeField] private float queuePositionRefreshInterval = 0.25f;
 
+    [Header("Interaction Exit")]
+    [Min(1f)]
+    [SerializeField] private float interactionExitTimeout = 20f;
+
     [Header("Runtime")]
     [SerializeField] private string currentStatus = "Idle";
     [SerializeField] private string currentInteractionName;
@@ -1077,14 +1081,38 @@ public class InteractionController : MonoBehaviour
             }
 
             currentStatus = "Walking through " + completedInteraction.DisplayName;
-            while (movement != null && (movement.IsMoving || movement.IsPathPending))
-                yield return null;
+            double exitStartTime = GameTimeManager.SimulationTime;
+            bool exitTimedOut = false;
 
-            if (movement == null || !movement.HasArrived)
+            while (movement != null && (movement.IsMoving || movement.IsPathPending))
+            {
+                if (GameTimeManager.SimulationTime - exitStartTime >=
+                    interactionExitTimeout)
+                {
+                    exitTimedOut = true;
+                    break;
+                }
+
+                yield return null;
+            }
+
+            if (movement == null)
             {
                 exitingInteraction = false;
-                CancelCurrentInteraction("Could not reach interaction exit point");
+                CancelCurrentInteraction("Movement controller became unavailable during interaction exit");
                 yield break;
+            }
+
+            // Never keep a provider reservation indefinitely because its
+            // optional exit route is blocked or cannot be completed. Return
+            // the pedestrian to the reachable approach point before freeing
+            // the slot so the next queued user can proceed.
+            if (exitTimedOut || !movement.HasArrived)
+            {
+                movement.Stop();
+                movement.AlignToInteractionPoint(completedProvider);
+                currentStatus = "Completed " + completedInteraction.DisplayName +
+                    " (returned to approach point)";
             }
 
             if (accessProfile != null)
@@ -1259,5 +1287,6 @@ public class InteractionController : MonoBehaviour
         timeCostPerSecond = Mathf.Max(0f, timeCostPerSecond);
         interactionSearchRadius = Mathf.Max(1f, interactionSearchRadius);
         queuePositionRefreshInterval = Mathf.Max(0.05f, queuePositionRefreshInterval);
+        interactionExitTimeout = Mathf.Max(1f, interactionExitTimeout);
     }
 }
