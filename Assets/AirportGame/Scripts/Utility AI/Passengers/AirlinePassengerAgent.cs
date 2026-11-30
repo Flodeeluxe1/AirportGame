@@ -926,6 +926,9 @@ public class AirlinePassengerAgent : MonoBehaviour
 
         JourneyState previousState = state;
         state = JourneyState.WalkingToTerminal;
+        pendingTerminalFallback = true;
+        pendingTerminalFallbackTarget = terminalPosition;
+        pendingTerminalFallbackBuilding = departureGateFootprint;
         if (interactions != null)
             interactions.SetExternallyControlled(true);
 
