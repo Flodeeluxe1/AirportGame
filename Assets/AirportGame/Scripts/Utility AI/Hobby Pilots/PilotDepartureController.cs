@@ -345,9 +345,10 @@ public class PilotDepartureController : MonoBehaviour
                 {
                     accessProfile.SetSecurityScreened(true);
                     accessProfile.SetCriticalAreaAccess(false);
-                    accessProfile.SetScreeningExitTransit(provider.HasAnimationExitPoint);
+                    bool hasAnimationExitPoint = provider.HasAnimationExitPoint;
+                    accessProfile.SetScreeningExitTransit(hasAnimationExitPoint);
 
-                    if (provider.HasAnimationExitPoint)
+                    if (hasAnimationExitPoint)
                     {
                         securityPathFailed = false;
                         if (!movement.MoveToAllowingOccupiedEndpointsQueued(
@@ -377,7 +378,12 @@ public class PilotDepartureController : MonoBehaviour
                     accessProfile.SetScreeningExitTransit(false);
                     if (!routeFailed)
                     {
-                        movement.AlignToInteractionPoint(provider);
+                        // When an exit point exists, stay there. Returning to the
+                        // interaction point can put the pilot back in the Unsecure
+                        // area and make the aircraft route inaccessible.
+                        if (!hasAnimationExitPoint)
+                            movement.AlignToInteractionPoint(provider);
+
                         accessProfile.SetCriticalAreaAccess(true);
                         ReleaseSecurityReservation();
                         securityScreeningRoutine = null;
