@@ -81,6 +81,18 @@ public class InteractionController : MonoBehaviour
     [SerializeField] private string currentStatus = "Idle";
     [SerializeField] private string currentInteractionName;
 
+    private string lastCompletedProviderName;
+    private string lastCompletedInteractionName;
+    private Vector3 lastCompletedPosition;
+    private double lastCompletedSimulationTime;
+    private bool hasLastCompletedInteraction;
+
+    public bool HasLastCompletedInteraction => hasLastCompletedInteraction;
+    public string LastCompletedProviderName => lastCompletedProviderName;
+    public string LastCompletedInteractionName => lastCompletedInteractionName;
+    public Vector3 LastCompletedPosition => lastCompletedPosition;
+    public double LastCompletedSimulationTime => lastCompletedSimulationTime;
+
     private readonly List<InteractionCandidate> shortlist =
         new List<InteractionCandidate>();
     private readonly List<DebugCandidateSnapshot> debugCandidates =
@@ -1163,6 +1175,16 @@ public class InteractionController : MonoBehaviour
         }
 
         TraceInteractionLifecycle("completion-cleanup-finished", completedProvider, completedInteraction);
+
+        if (completedProvider != null)
+        {
+            hasLastCompletedInteraction = true;
+            lastCompletedProviderName = completedProvider.name;
+            lastCompletedInteractionName = completedInteraction.DisplayName;
+            lastCompletedPosition = transform.position;
+            lastCompletedSimulationTime = GameTimeManager.SimulationTime;
+        }
+
         nextDecisionTime = GameTimeManager.SimulationTime + decisionInterval;
 
         if (mandatoryInteractionActive)
