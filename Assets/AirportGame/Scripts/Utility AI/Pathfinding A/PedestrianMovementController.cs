@@ -1473,8 +1473,9 @@ public class PedestrianMovementController : MonoBehaviour
                 avoidanceLerp);
 
             movementDirection = desiredDirection;
-            nextPosition =
-                transform.position + movementDirection * currentSpeed * deltaTime;
+            nextPosition = reachesWaypoint
+                ? target
+                : transform.position + movementDirection * maximumStepDistance;
 
             if (!pathfinder.CanMoveBetweenWorldPositions(
                     transform.position,
