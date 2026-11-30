@@ -175,7 +175,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
 
         if (checkInQueue != null && checkInQueue.QueueEnabled)
         {
-            float travel = movement.EstimateTravelTime(provider);
+            float travel = movement.EstimateDirectTravelTime(provider.InteractionPosition);
             if (float.IsInfinity(travel) || float.IsNaN(travel) ||
                 !checkInQueue.TryJoin(this, definition, travel))
             {
@@ -489,7 +489,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
                     !provider.CanOffer(definition))
                     continue;
 
-                float travelTime = movement.EstimateTravelTime(provider);
+                float travelTime = movement.EstimateDirectTravelTime(provider.InteractionPosition);
                 if (float.IsInfinity(travelTime) || float.IsNaN(travelTime))
                     continue;
 
