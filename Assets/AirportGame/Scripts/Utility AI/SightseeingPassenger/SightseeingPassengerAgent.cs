@@ -249,6 +249,9 @@ public class SightseeingPassengerAgent : MonoBehaviour
             return;
         }
 
+        if (movement.IsPathPending)
+            return;
+
         if (checkInQueue.IsActive(this))
         {
             hasRequestedQueuePosition = false;
