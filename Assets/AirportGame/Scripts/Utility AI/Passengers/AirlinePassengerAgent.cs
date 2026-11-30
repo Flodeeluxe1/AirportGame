@@ -44,7 +44,6 @@ public class AirlinePassengerAgent : MonoBehaviour
     private PassengerJourneyController passengerJourney;
     private Vector3 departureGatePosition;
     private bool pendingTerminalFallback;
-    private Vector3 pendingTerminalFallbackStart;
     private Vector3 pendingTerminalFallbackTarget;
     private PlacedBuilding pendingTerminalFallbackBuilding;
     private PlacedBuilding departureGateFootprint;
@@ -731,7 +730,6 @@ public class AirlinePassengerAgent : MonoBehaviour
 
         state = JourneyState.WalkingToTerminal;
         pendingTerminalFallback = true;
-        pendingTerminalFallbackStart = transform.position;
         pendingTerminalFallbackTarget = terminalPosition;
         pendingTerminalFallbackBuilding = gateFootprint;
         if (!movement.MoveToAllowingOccupiedEndpointsQueued(
@@ -901,7 +899,6 @@ public class AirlinePassengerAgent : MonoBehaviour
             interactions.SetExternallyControlled(true);
         state = JourneyState.WalkingToTerminal;
         pendingTerminalFallback = true;
-        pendingTerminalFallbackStart = disembarkPosition;
         pendingTerminalFallbackTarget = terminalPosition;
         pendingTerminalFallbackBuilding = gateFootprint;
 
