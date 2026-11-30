@@ -33,6 +33,7 @@ public sealed class TrafficFollowing : MonoBehaviour
 
     public float CurrentSpeed { get; private set; }
     internal VehicleAccessProfile AccessProfile => accessProfile;
+    internal Vector3 PreviousPositionForGate => previousPosition;
     internal bool IsStationaryForGate =>
         CurrentSpeed <= 0.05f ||
         (transform.position - previousPosition).sqrMagnitude <= 0.0004f;
