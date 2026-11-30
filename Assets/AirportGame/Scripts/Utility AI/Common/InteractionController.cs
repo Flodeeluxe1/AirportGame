@@ -152,7 +152,7 @@ public class InteractionController : MonoBehaviour
 
             ResumeInteractionNeedDecay();
             ReleaseCurrentReservation();
-            if (movement != null && movement.IsMoving)
+            if (movement != null && (movement.IsMoving || movement.IsPathPending))
                 movement.Stop();
             currentStatus = "Externally controlled";
         }
@@ -316,7 +316,7 @@ public class InteractionController : MonoBehaviour
                 return string.IsNullOrEmpty(currentInteractionName)
                     ? currentStatus
                     : currentInteractionName;
-            if (movement != null && movement.IsMoving)
+            if (movement != null && (movement.IsMoving || movement.IsPathPending))
                 return movement.MovementStatus;
             return "None";
         }
@@ -335,7 +335,7 @@ public class InteractionController : MonoBehaviour
             if (reservedProvider != null || queuedProvider != null ||
                 interactionRoutine != null)
                 return "Interaction Controller";
-            if (movement != null && movement.IsMoving)
+            if (movement != null && (movement.IsMoving || movement.IsPathPending))
                 return "Pedestrian Movement Controller";
             return "None";
         }
@@ -354,7 +354,7 @@ public class InteractionController : MonoBehaviour
             if (reservedProvider != null || queuedProvider != null ||
                 interactionRoutine != null)
                 return currentStatus;
-            if (movement != null && movement.IsMoving)
+            if (movement != null && (movement.IsMoving || movement.IsPathPending))
                 return movement.MovementStatus;
             return currentStatus;
         }
@@ -374,7 +374,7 @@ public class InteractionController : MonoBehaviour
                 return "Paused: pilot is handling an interaction queue.";
             if (reservedProvider != null || interactionRoutine != null)
                 return "Paused: pedestrian has an active interaction.";
-            if (movement != null && movement.IsMoving)
+            if (movement != null && (movement.IsMoving || movement.IsPathPending))
                 return "Paused: pilot is moving.";
             if (currentStatus == "No suitable available interactions")
                 return "Latest decision found no suitable available interactions.";
@@ -390,7 +390,7 @@ public class InteractionController : MonoBehaviour
         (seatingController == null || !seatingController.IsBusy) &&
         (groupController == null || !groupController.IsBusy) &&
         movement != null &&
-        !movement.IsMoving;
+        !movement.IsMoving && !movement.IsPathPending;
 
     private void Awake()
     {
@@ -853,7 +853,7 @@ public class InteractionController : MonoBehaviour
             if (interactionRoutine != null)
                 return;
 
-            if (!movement.IsMoving &&
+            if (!movement.IsMoving && !movement.IsPathPending &&
                 !movement.IsAtInteractionApproach(queuedProvider) &&
                 GameTimeManager.SimulationTime >= nextQueuePositionRefresh)
             {
@@ -1066,7 +1066,7 @@ public class InteractionController : MonoBehaviour
             }
 
             currentStatus = "Walking through " + completedInteraction.DisplayName;
-            while (movement != null && movement.IsMoving)
+            while (movement != null && (movement.IsMoving || movement.IsPathPending))
                 yield return null;
 
             if (movement == null || !movement.HasArrived)
@@ -1173,7 +1173,7 @@ public class InteractionController : MonoBehaviour
             interactionRoutine = null;
         }
 
-        if (movement != null && movement.IsMoving)
+        if (movement != null && (movement.IsMoving || movement.IsPathPending))
             movement.Stop();
 
         if (queuedProvider != null && queuedProvider.Queue != null)
@@ -1209,7 +1209,7 @@ public class InteractionController : MonoBehaviour
             interactionRoutine = null;
         }
 
-        if (movement != null && movement.IsMoving)
+        if (movement != null && (movement.IsMoving || movement.IsPathPending))
             movement.Stop();
 
         ReleaseCurrentReservation();
