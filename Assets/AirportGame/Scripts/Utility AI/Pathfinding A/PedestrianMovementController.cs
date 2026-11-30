@@ -22,6 +22,7 @@ public class PedestrianMovementController : MonoBehaviour
     [SerializeField] private float blockedPathRecalculationInterval = 2f;
     private PedestrianAccessProfile accessProfile;
     private int pathRequestVersion;
+    private bool hasQueuedPathRequest;
 
     internal PedestrianAccessProfile PathAccessProfile => AccessProfile;
 
@@ -114,6 +115,7 @@ public class PedestrianMovementController : MonoBehaviour
     private PlacedBuilding allowedTargetFootprint;
 
     public bool IsMoving => isMoving;
+    public bool IsPathPending => hasQueuedPathRequest;
     public bool HasPath => movementPath.Count > 0;
     public bool HasArrived => movementStatus == "Arrived";
     public string MovementStatus => movementStatus;
@@ -665,6 +667,7 @@ public class PedestrianMovementController : MonoBehaviour
             return false;
         }
 
+        hasQueuedPathRequest = true;
         movementStatus = "Waiting for route";
         return true;
     }
@@ -714,6 +717,7 @@ public class PedestrianMovementController : MonoBehaviour
             return false;
         }
 
+        hasQueuedPathRequest = true;
         movementStatus = "Waiting for queued route";
         return true;
     }
@@ -770,6 +774,7 @@ public class PedestrianMovementController : MonoBehaviour
             return false;
         }
 
+        hasQueuedPathRequest = true;
         movementStatus = "Waiting for interaction route";
         return true;
     }
@@ -808,6 +813,7 @@ public class PedestrianMovementController : MonoBehaviour
 
         allowedTargetFootprint = approachFootprint;
         destination = preferredWorld;
+        hasQueuedPathRequest = true;
         movementStatus = "Waiting for nearby approach route";
         return true;
     }
@@ -833,6 +839,7 @@ public class PedestrianMovementController : MonoBehaviour
         if (requestToken != pathRequestVersion)
             return;
 
+        hasQueuedPathRequest = false;
         if (!foundPath || calculatedPath == null || calculatedPath.Count == 0)
         {
             movementStatus = "No path found";
@@ -1590,6 +1597,7 @@ public class PedestrianMovementController : MonoBehaviour
     private void StopInternal(string status)
     {
         pathRequestVersion++;
+        hasQueuedPathRequest = false;
         if (pathfinder != null)
             pathfinder.CancelQueuedRequest(this);
 
