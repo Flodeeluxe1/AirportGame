@@ -24,6 +24,8 @@ public class InteractionQueue : MonoBehaviour
     [SerializeField] private float queueSpacing = 1f;
     [Tooltip("Optional first waiting position. Its forward direction determines how the queue extends.")]
     [SerializeField] private Transform firstQueuePosition;
+    [Tooltip("Logs queue completion, reservation release and next-agent promotion for debugging.")]
+    [SerializeField] private bool logQueueLifecycle;
 
     private readonly List<QueueEntry> entries = new List<QueueEntry>();
     private InteractionProvider provider;
@@ -70,6 +72,27 @@ public class InteractionQueue : MonoBehaviour
         }
     }
 
+    private void TraceQueueLifecycle(string phase, MonoBehaviour agent, InteractionDefinition definition)
+    {
+        if (!logQueueLifecycle)
+            return;
+
+        string agentName = agent != null ? agent.name : "<none>";
+        string interactionName = definition != null ? definition.DisplayName : "<none>";
+        string activeName = activeEntry != null && activeEntry.Agent != null
+            ? activeEntry.Agent.name
+            : "<none>";
+        Debug.Log(
+            "[InteractionQueueTrace] " + phase +
+            " | frame=" + Time.frameCount +
+            " | simTime=" + GameTimeManager.SimulationTime.ToString("F2") +
+            " | provider=" + (provider != null ? provider.name : name) +
+            " | agent=" + agentName +
+            " | interaction=" + interactionName +
+            " | active=" + activeName +
+            " | entries=" + entries.Count,
+            this);
+    }
     private void Update()
     {
         CleanupInvalidEntries();
@@ -233,6 +256,7 @@ public class InteractionQueue : MonoBehaviour
             return;
 
         bool wasActive = entry == activeEntry;
+        TraceQueueLifecycle(wasActive ? "active-release-start" : "waiting-entry-removed", agent, entry.Definition);
 
         if (wasActive && provider != null && entry.Definition != null)
             provider.ReleaseReservation(agent, entry.Definition);
@@ -245,6 +269,8 @@ public class InteractionQueue : MonoBehaviour
             activeEstimatedTotalTime = 0f;
             TryBeginNextEntry();
         }
+
+        TraceQueueLifecycle("leave-finished", agent, entry.Definition);
     }
 
     /// <summary>
@@ -253,10 +279,12 @@ public class InteractionQueue : MonoBehaviour
     /// </summary>
     public void Complete(MonoBehaviour agent)
     {
+        TraceQueueLifecycle(IsActive(agent) ? "complete-active" : "complete-ignored-not-active", agent, FindEntry(agent) != null ? FindEntry(agent).Definition : null);
         if (!IsActive(agent))
             return;
 
         Leave(agent);
+        TraceQueueLifecycle("complete-returned", agent, null);
     }
 
     private void TryBeginNextEntry()
@@ -265,10 +293,12 @@ public class InteractionQueue : MonoBehaviour
             return;
 
         QueueEntry next = entries[0];
+        TraceQueueLifecycle("promotion-attempt", next.Agent, next.Definition);
 
         if (next.Agent == null || next.Definition == null ||
             !provider.TryReserve(next.Agent, next.Definition))
         {
+            TraceQueueLifecycle("promotion-reservation-failed", next.Agent, next.Definition);
             return;
         }
 
@@ -284,6 +314,7 @@ public class InteractionQueue : MonoBehaviour
 
         activeEstimatedTotalTime =
             Mathf.Max(0f, travelTime) + next.Definition.DurationSeconds;
+        TraceQueueLifecycle("promotion-succeeded", next.Agent, next.Definition);
     }
 
     private QueueEntry FindEntry(MonoBehaviour agent)
