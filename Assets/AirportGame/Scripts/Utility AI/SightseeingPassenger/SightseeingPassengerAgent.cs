@@ -233,7 +233,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
             return;
         }
 
-        if (state == PassengerState.WalkingToCar && !movement.IsMoving &&
+        if (state == PassengerState.WalkingToCar && !movement.IsMoving && !movement.IsPathPending &&
             GameTimeManager.SimulationTime >= nextCarRetry)
             TryReturnRoute();
     }
@@ -361,7 +361,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
         if (securityScreeningPending)
         {
             if (movement == null || interactionController == null ||
-                movement.IsMoving || interactionController.DebugActivity != "None")
+                movement.IsMoving || movement.IsPathPending || interactionController.DebugActivity != "None")
                 return;
 
             if (HasUrgentNeedsBeforeSecurity() &&
@@ -433,7 +433,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
                     continue;
 
                 float distance = Vector3.Distance(destination, other.transform.position);
-                if (other.movement != null && other.movement.IsMoving)
+                if (other.movement != null && (other.movement.IsMoving || other.movement.IsPathPending))
                     distance = Mathf.Min(distance,
                         Vector3.Distance(destination, other.movement.Destination));
 
@@ -463,7 +463,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
 
     private bool TryBeginSeatRest()
     {
-        if (movement == null || movement.IsMoving || interactionController == null ||
+        if (movement == null || movement.IsMoving || movement.IsPathPending || interactionController == null ||
             !interactionController.CanWander || accessProfile == null)
             return false;
 
@@ -633,7 +633,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
 
         if (provider != null && definition != null)
         {
-            if (movement != null && movement.IsMoving &&
+            if (movement != null && (movement.IsMoving || movement.IsPathPending) &&
                 Vector3.Distance(movement.Destination, provider.InteractionPosition) <= 0.25f)
                 movement.Stop();
             provider.ReleaseReservation(this, definition);
@@ -755,7 +755,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
             state = PassengerState.SecurityScreening;
             if (interactionController != null)
                 interactionController.enabled = true;
-            if (movement.IsMoving)
+            if (movement.IsMoving || movement.IsPathPending)
                 movement.Stop();
             BeginSecurityScreening();
             return;
@@ -800,7 +800,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
             interactionController.SetExternallyControlled(false);
         }
 
-        if (movement.IsMoving)
+        if (movement.IsMoving || movement.IsPathPending)
             movement.Stop();
 
         if (!interactionController.CanWander)
