@@ -78,10 +78,10 @@ PrefabInstance:
     m_AddedComponents:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 7b13d5c763509d740949491588b11a0a, type: 3}
       insertIndex: -1
-      addedObject: {fileID: 6550011111111111114}
+      addedObject: {fileID: 8683889228866015899}
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 7b13d5c763509d740949491588b11a0a, type: 3}
       insertIndex: -1
-      addedObject: {fileID: 8683889228866015899}
+      addedObject: {fileID: 6550011111111111114}
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 7b13d5c763509d740949491588b11a0a, type: 3}
       insertIndex: -1
       addedObject: {fileID: -6662293146020897560}
@@ -94,20 +94,6 @@ GameObject:
   m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: 7b13d5c763509d740949491588b11a0a, type: 3}
   m_PrefabInstance: {fileID: 5288919579262755137}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &6550011111111111114
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 5019100724431002640}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 6f8d3c2a9b714e5f8c1d2a7b4e9f6031, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::VehicleAccessProfile
-  accessGroups:
-  - {fileID: 11400000, guid: b2c3d4e5f6478899aabbccddeeff0123, type: 2}
 --- !u!65 &8683889228866015899
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -129,6 +115,20 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 2.04, y: 2.2, z: 7.5}
   m_Center: {x: 0, y: 1.1, z: -0.79}
+--- !u!114 &6550011111111111114
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5019100724431002640}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6f8d3c2a9b714e5f8c1d2a7b4e9f6031, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VehicleAccessProfile
+  accessGroups:
+  - {fileID: 11400000, guid: b2c3d4e5f6478899aabbccddeeff0123, type: 2}
 --- !u!114 &-6662293146020897560
 MonoBehaviour:
   m_ObjectHideFlags: 0

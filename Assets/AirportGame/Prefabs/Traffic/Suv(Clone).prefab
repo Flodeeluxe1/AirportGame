@@ -277,6 +277,7 @@ MonoBehaviour:
   parkingDuration: 5
   parkingEntryClearance: 0.75
   parkingWaypointTolerance: 0.03
+  debugIntendedPurpose: GeneralTraffic
   debugState: Idle
   debugCurrentSpeed: 0
   debugBlockingCollider: None
@@ -297,10 +298,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d4a1c9e8b7f64a2d9c3e5f1a8b6d0c42, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::TrafficFollowing
-  desiredFollowingDistance: 4.5
+  desiredFollowingDistance: 2
   routeMatchTolerance: 1.25
-  acceleration: 4
-  braking: 8
+  acceleration: 2
+  braking: 4
 --- !u!114 &1669014086914449271
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -324,6 +325,19 @@ MonoBehaviour:
   debugCollidersDisabled: 0
   debugStationaryTime: 0
   debugParkingWaitTime: 0
+--- !u!114 &6550011111111111113
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2154428240389558112}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6f8d3c2a9b714e5f8c1d2a7b4e9f6031, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VehicleAccessProfile
+  accessGroups: []
 --- !u!1 &5891662375066281055
 GameObject:
   m_ObjectHideFlags: 0
@@ -726,16 +740,3 @@ Transform:
   - {fileID: 4099709605767238180}
   m_Father: {fileID: 4827774714136860553}
   m_LocalEulerAnglesHint: {x: 0, y: 1, z: 0}
---- !u!114 &6550011111111111113
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2154428240389558112}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 6f8d3c2a9b714e5f8c1d2a7b4e9f6031, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::VehicleAccessProfile
-  accessGroups: []

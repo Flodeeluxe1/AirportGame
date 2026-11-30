@@ -174,10 +174,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d4a1c9e8b7f64a2d9c3e5f1a8b6d0c42, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::TrafficFollowing
-  desiredFollowingDistance: 4.5
+  desiredFollowingDistance: 1.5
   routeMatchTolerance: 1.25
-  acceleration: 4
-  braking: 8
+  acceleration: 3
+  braking: 5
 --- !u!1 &8806304708130241379
 GameObject:
   m_ObjectHideFlags: 0

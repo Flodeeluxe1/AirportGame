@@ -165,6 +165,19 @@ GameObject:
   m_CorrespondingSourceObject: {fileID: -6689036041284674117, guid: 74408381b0e017948a601204247b2f98, type: 3}
   m_PrefabInstance: {fileID: 5164825504873336135}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &6550011111111111115
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7243723649401442556}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6f8d3c2a9b714e5f8c1d2a7b4e9f6031, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VehicleAccessProfile
+  accessGroups: []
 --- !u!65 &5330501099940256480
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -242,20 +255,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d4a1c9e8b7f64a2d9c3e5f1a8b6d0c42, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::TrafficFollowing
-  desiredFollowingDistance: 4.5
+  desiredFollowingDistance: 3
   routeMatchTolerance: 1.25
-  acceleration: 4
-  braking: 8
---- !u!114 &6550011111111111115
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 7243723649401442556}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 6f8d3c2a9b714e5f8c1d2a7b4e9f6031, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::VehicleAccessProfile
-  accessGroups: []
+  acceleration: 1
+  braking: 4

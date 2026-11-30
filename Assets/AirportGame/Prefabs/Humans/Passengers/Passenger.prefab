@@ -821,6 +821,8 @@ MonoBehaviour:
   interactionSearchRadius: 100
   pilotsLoungeUtilityMultiplier: 1.15
   queuePositionRefreshInterval: 0.25
+  interactionExitTimeout: 20
+  logInteractionLifecycle: 1
   currentStatus: Idle
   currentInteractionName: 
 --- !u!114 &-6539541932313193287
