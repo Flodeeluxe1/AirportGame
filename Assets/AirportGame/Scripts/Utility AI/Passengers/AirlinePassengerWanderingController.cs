@@ -201,7 +201,7 @@ public class AirlinePassengerWanderingController : MonoBehaviour
     private bool TryBeginSeatRest()
     {
         if (movement == null || interactions == null ||
-            !interactions.CanWander || movement.IsMoving)
+            !interactions.CanWander || movement.IsMoving || movement.IsPathPending)
             return false;
 
         UtilityAISpatialRegistry<InteractionProvider>.GetNearby(
@@ -373,7 +373,7 @@ public class AirlinePassengerWanderingController : MonoBehaviour
 
         if (provider != null && definition != null)
         {
-            if (movement != null && movement.IsMoving &&
+            if (movement != null && (movement.IsMoving || movement.IsPathPending) &&
                 Vector3.Distance(movement.Destination, provider.InteractionPosition) <= 0.25f)
                 movement.Stop();
 
@@ -484,7 +484,7 @@ public class AirlinePassengerWanderingController : MonoBehaviour
         if (!ownsCurrentMovement)
             return;
 
-        if (movement != null && movement.IsMoving &&
+        if (movement != null && (movement.IsMoving || movement.IsPathPending) &&
             Vector3.Distance(movement.Destination, wanderingDestination) <= 0.1f)
             movement.Stop();
 
