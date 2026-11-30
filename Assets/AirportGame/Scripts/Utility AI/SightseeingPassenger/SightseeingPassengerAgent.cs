@@ -197,7 +197,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
 
         reservationHeld = true;
         state = PassengerState.WalkingToCheckIn;
-        if (!movement.MoveTo(provider))
+        if (!movement.MoveToQueued(provider, PedestrianPathfinder.PathRequestPriority.Mandatory))
         {
             CancelCheckIn();
             state = PassengerState.Initializing;
@@ -262,7 +262,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
             // A passenger may be promoted while walking to a waiting slot.
             // Replace that route immediately with the desk approach route.
             state = PassengerState.WalkingToCheckIn;
-            if (!movement.MoveTo(checkInProvider)) HandleCheckInFailure();
+            if (!movement.MoveToQueued(checkInProvider, PedestrianPathfinder.PathRequestPriority.Mandatory)) HandleCheckInFailure();
             return;
         }
 
@@ -282,10 +282,11 @@ public class SightseeingPassengerAgent : MonoBehaviour
             PlacedBuilding deskBuilding =
                 checkInProvider.GetComponentInParent<PlacedBuilding>();
 
-            if (!movement.TryMoveToNearby(
+            if (!movement.MoveToNearbyQueued(
                     queuePosition,
                     checkInProvider.InteractionPosition,
-                    deskBuilding))
+                    deskBuilding,
+                    PedestrianPathfinder.PathRequestPriority.Mandatory))
             {
                 HandleCheckInFailure();
                 return;
@@ -372,7 +373,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
         if (restingSeatProvider != null || restingAtSeat)
             return;
 
-        if (movement == null || movement.IsMoving ||
+        if (movement == null || movement.IsMoving || movement.IsPathPending ||
             interactionController == null || !interactionController.enabled ||
             interactionController.DebugActivity != "None" ||
             GameTimeManager.SimulationTime < nextWander || pathfinder == null)
@@ -453,7 +454,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
         {
             Vector3 destination = gridManager.GridToWorldCenter(bestCandidate);
             destination.y = transform.position.y;
-            movement.TryMoveTo(destination);
+            movement.MoveToQueued(destination, PedestrianPathfinder.PathRequestPriority.Optional);
         }
     }
 
@@ -514,7 +515,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
             seatRouteStartPosition = transform.position;
             interactionController.SetExternallyControlled(true);
 
-            if (movement.MoveTo(restingSeatProvider))
+            if (movement.MoveToQueued(restingSeatProvider, PedestrianPathfinder.PathRequestPriority.Optional))
                 return true;
 
             CancelSeatRest();
@@ -1011,10 +1012,11 @@ public class SightseeingPassengerAgent : MonoBehaviour
         movement.enabled = true;
         state = PassengerState.GatheringForBoarding;
 
-        bool started = movement.TryMoveToNearby(
+        bool started = movement.MoveToNearbyQueued(
             gatheringPosition,
             parkingSpot.transform.position,
-            parkingSpot.GetComponent<PlacedBuilding>());
+            parkingSpot.GetComponent<PlacedBuilding>(),
+            PedestrianPathfinder.PathRequestPriority.Mandatory);
 
         if (!started)
             state = PassengerState.WaitingInTerminal;
@@ -1058,10 +1060,11 @@ public class SightseeingPassengerAgent : MonoBehaviour
         movement.enabled = true;
         state = PassengerState.WalkingToAircraft;
 
-        bool started = movement.TryMoveToNearby(
+        bool started = movement.MoveToNearbyQueued(
             boardingPosition,
             parkingSpot.transform.position,
-            parkingSpot.GetComponent<PlacedBuilding>());
+            parkingSpot.GetComponent<PlacedBuilding>(),
+            PedestrianPathfinder.PathRequestPriority.Mandatory);
         if (!started) state = PassengerState.WaitingInTerminal;
         return started;
     }
@@ -1137,7 +1140,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
         PlacedBuilding building = parking != null ? parking.GetComponent<PlacedBuilding>() : null;
         Vector3 preferred = vehicle.ParkingPosition + vehicle.transform.right * 1.5f;
 
-        if (movement.TryMoveToNearby(preferred, vehicle.ParkingPosition, building))
+        if (movement.MoveToNearbyQueued(preferred, vehicle.ParkingPosition, building, PedestrianPathfinder.PathRequestPriority.Mandatory))
         {
             nextCarRetry = float.PositiveInfinity;
             return;
