@@ -876,7 +876,7 @@ public class InteractionController : MonoBehaviour
         bool destinationChanged =
             Vector3.Distance(lastQueueDestination, queuePosition) > 0.15f;
 
-        if (!movement.IsMoving && destinationChanged)
+        if (!movement.IsMoving && !movement.IsPathPending && destinationChanged)
         {
             lastQueueDestination = queuePosition;
 
@@ -891,7 +891,7 @@ public class InteractionController : MonoBehaviour
         {
             lastQueueDestination = queuePosition;
 
-            if (!movement.MoveToWithRetry(queuePosition))
+            if (!movement.MoveToWithRetryQueued(queuePosition, PedestrianPathfinder.PathRequestPriority.Mandatory))
             {
                 CancelQueuedInteraction("Could not reach updated queue position");
                 return;
@@ -926,7 +926,7 @@ public class InteractionController : MonoBehaviour
                 reservedProvider = queuedProvider;
                 reservedInteraction = queuedInteraction;
 
-                if (!movement.MoveTo(queuedProvider))
+                if (!movement.MoveToQueued(queuedProvider, PedestrianPathfinder.PathRequestPriority.Mandatory))
                 {
                     CancelQueuedInteraction(
                         "Could not reach interaction after queue promotion");
