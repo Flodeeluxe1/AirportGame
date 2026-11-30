@@ -44,6 +44,49 @@ public class PedestrianPathfinder : MonoBehaviour
         new Dictionary<Vector2Int, int>(256);
     private readonly int[] neighborOrder = new int[8];
 
+    [Header("Path Request Queue")]
+    [Min(1)]
+    [SerializeField] private int maxQueuedPathRequestsPerFrame = 2;
+
+    public enum PathRequestPriority
+    {
+        Optional = 0,
+        Normal = 1,
+        Mandatory = 2
+    }
+
+    private enum QueuedPathType
+    {
+        World,
+        Interaction,
+        NearbyApproach
+    }
+
+    private struct QueuedPathRequest
+    {
+        public PedestrianMovementController Requester;
+        public int RequestToken;
+        public int Priority;
+        public uint Order;
+        public QueuedPathType Type;
+        public Vector3 Target;
+        public Vector3 ProviderPosition;
+        public InteractionProvider Provider;
+        public PlacedBuilding StartFootprint;
+        public PlacedBuilding TargetFootprint;
+        public bool AllowOccupiedEndpoints;
+        public bool AllowExternalTargetFootprint;
+        public bool NotifyOnFailure;
+        public bool RetryOnFailure;
+        public bool LogDiagnostics;
+    }
+
+    private const int QueuedPathCapacity = 512;
+    private readonly QueuedPathRequest[] queuedPathRequests =
+        new QueuedPathRequest[QueuedPathCapacity];
+    private int queuedPathRequestCount;
+    private uint nextQueuedPathOrder;
+
     private static readonly Vector2Int[] NeighborOffsets =
     {
         new Vector2Int(1, 0),
@@ -67,6 +110,215 @@ public class PedestrianPathfinder : MonoBehaviour
     private void Awake()
     {
         ResolveReferences();
+    }
+
+    private void Update()
+    {
+        ProcessQueuedPathRequests();
+    }
+
+    public bool QueueWorldPath(
+        PedestrianMovementController requester,
+        int requestToken,
+        Vector3 target,
+        bool allowOccupiedEndpoints,
+        PlacedBuilding startFootprint,
+        PlacedBuilding targetFootprint,
+        PathRequestPriority priority)
+    {
+        return EnqueuePathRequest(new QueuedPathRequest
+        {
+            Requester = requester,
+            RequestToken = requestToken,
+            Priority = (int)priority,
+            Type = QueuedPathType.World,
+            Target = target,
+            StartFootprint = startFootprint,
+            TargetFootprint = targetFootprint,
+            AllowOccupiedEndpoints = allowOccupiedEndpoints
+        });
+    }
+
+    public bool QueueInteractionPath(
+        PedestrianMovementController requester,
+        int requestToken,
+        InteractionProvider provider,
+        PathRequestPriority priority,
+        bool notifyOnFailure)
+    {
+        if (provider == null)
+            return false;
+
+        return EnqueuePathRequest(new QueuedPathRequest
+        {
+            Requester = requester,
+            RequestToken = requestToken,
+            Priority = (int)priority,
+            Type = QueuedPathType.Interaction,
+            Provider = provider,
+            ProviderPosition = provider.InteractionPosition,
+            TargetFootprint = provider.GetComponentInParent<PlacedBuilding>(),
+            NotifyOnFailure = notifyOnFailure,
+            RetryOnFailure = !notifyOnFailure
+        });
+    }
+
+    public bool QueueNearbyApproachPath(
+        PedestrianMovementController requester,
+        int requestToken,
+        Vector3 preferredWorld,
+        Vector3 approachAnchorWorld,
+        PlacedBuilding targetBuilding,
+        PathRequestPriority priority)
+    {
+        return EnqueuePathRequest(new QueuedPathRequest
+        {
+            Requester = requester,
+            RequestToken = requestToken,
+            Priority = (int)priority,
+            Type = QueuedPathType.NearbyApproach,
+            Target = preferredWorld,
+            ProviderPosition = approachAnchorWorld,
+            TargetFootprint = targetBuilding,
+            AllowExternalTargetFootprint = true,
+            NotifyOnFailure = true
+        });
+    }
+
+    public void CancelQueuedRequest(PedestrianMovementController requester)
+    {
+        if (requester == null || queuedPathRequestCount == 0)
+            return;
+
+        int writeIndex = 0;
+        for (int i = 0; i < queuedPathRequestCount; i++)
+        {
+            QueuedPathRequest request = queuedPathRequests[i];
+            if (request.Requester == requester)
+                continue;
+
+            queuedPathRequests[writeIndex++] = request;
+        }
+
+        for (int i = writeIndex; i < queuedPathRequestCount; i++)
+            queuedPathRequests[i] = default;
+
+        queuedPathRequestCount = writeIndex;
+    }
+
+    private bool EnqueuePathRequest(QueuedPathRequest request)
+    {
+        if (request.Requester == null ||
+            queuedPathRequestCount >= queuedPathRequests.Length)
+            return false;
+
+        request.Order = nextQueuedPathOrder++;
+        int insertIndex = queuedPathRequestCount;
+        while (insertIndex > 0)
+        {
+            QueuedPathRequest previous = queuedPathRequests[insertIndex - 1];
+            if (previous.Priority > request.Priority ||
+                (previous.Priority == request.Priority &&
+                 previous.Order < request.Order))
+                break;
+
+            queuedPathRequests[insertIndex] = previous;
+            insertIndex--;
+        }
+
+        queuedPathRequests[insertIndex] = request;
+        queuedPathRequestCount++;
+        return true;
+    }
+
+    private void ProcessQueuedPathRequests()
+    {
+        int processed = 0;
+        int maximum = Mathf.Max(1, maxQueuedPathRequestsPerFrame);
+
+        while (queuedPathRequestCount > 0 && processed < maximum)
+        {
+            QueuedPathRequest request = queuedPathRequests[0];
+            for (int i = 1; i < queuedPathRequestCount; i++)
+                queuedPathRequests[i - 1] = queuedPathRequests[i];
+
+            queuedPathRequests[--queuedPathRequestCount] = default;
+
+            PedestrianMovementController requester = request.Requester;
+            if (requester == null ||
+                !requester.isActiveAndEnabled ||
+                !requester.IsQueuedPathRequestCurrent(request.RequestToken))
+                continue;
+
+            processed++;
+
+            Vector3 start = requester.transform.position;
+            Vector3 selectedDestination = request.Target;
+            List<Vector3> worldPath = null;
+            bool foundPath = false;
+
+            switch (request.Type)
+            {
+                case QueuedPathType.World:
+                    selectedDestination.y = start.y;
+                    worldPath = FindWorldPath(
+                        start, selectedDestination, requester.PathAccessProfile,
+                        request.AllowOccupiedEndpoints,
+                        request.StartFootprint, request.TargetFootprint);
+                    foundPath = worldPath != null && worldPath.Count > 0;
+                    break;
+
+                case QueuedPathType.Interaction:
+                    if (request.Provider != null &&
+                        request.Provider.isActiveAndEnabled)
+                    {
+                        foundPath = TryFindBestApproachPath(
+                            start,
+                            request.ProviderPosition,
+                            request.Provider.transform.position,
+                            request.TargetFootprint,
+                            out selectedDestination,
+                            out worldPath,
+                            false,
+                            requester.PathAccessProfile,
+                            request.LogDiagnostics);
+                    }
+                    break;
+
+                case QueuedPathType.NearbyApproach:
+                    foundPath = TryFindBestApproachPath(
+                        start,
+                        request.Target,
+                        request.ProviderPosition,
+                        request.TargetFootprint,
+                        out selectedDestination,
+                        out worldPath,
+                        false,
+                        requester.PathAccessProfile,
+                        false,
+                        request.AllowExternalTargetFootprint);
+                    break;
+            }
+
+            requester.CompleteQueuedPathRequest(
+                request.RequestToken,
+                request.Type,
+                request.Target,
+                selectedDestination,
+                request.Provider,
+                request.StartFootprint,
+                request.TargetFootprint,
+                worldPath,
+                foundPath,
+                request.NotifyOnFailure,
+                request.RetryOnFailure);
+        }
+    }
+
+    private void OnValidate()
+    {
+        maxQueuedPathRequestsPerFrame =
+            Mathf.Max(1, maxQueuedPathRequestsPerFrame);
     }
 
     private void ResolveReferences()
