@@ -37,8 +37,8 @@ public sealed class AutomaticFenceGate : MonoBehaviour
         new Vector3(8f, 4f, 12f);
 
     [Min(0f)]
-    [Tooltip("In-game seconds to keep the gate open after the last vehicle leaves the detection area.")]
-    [SerializeField] private float holdOpenAfterClear = 3f;
+    [Tooltip("How far the authorised vehicle's centre must pass the gate before it closes.")]
+    [SerializeField] private float vehiclePassClearanceDistance = 4f;
 
     private static readonly HashSet<AutomaticFenceGate> ActiveGates =
         new HashSet<AutomaticFenceGate>();
@@ -46,8 +46,9 @@ public sealed class AutomaticFenceGate : MonoBehaviour
     private Transform slidingPanel;
     private Vector3 closedLocalPosition;
     private Vector3 detectionBoxCenter;
-    private float clearTimer;
     private float openingDelayRemaining;
+    private TrafficFollowing servingVehicle;
+    private float servingVehicleExitDirection;
     private bool initialized;
 
     public bool IsOpen { get; private set; }
@@ -116,46 +117,68 @@ public sealed class AutomaticFenceGate : MonoBehaviour
 
         IsAnyVehicleDetected = anyVehicleDetected;
 
-        bool authorisedVehicleStopped =
-            IsVehicleDetected &&
-            IsAnyAuthorizedVehicleStoppedAtGate(this);
+        float simulationDeltaTime = GameTimeManager.SimulationDeltaTime;
+        bool panelFullyClosed =
+            Mathf.Abs(slidingPanel.localPosition.x - closedLocalPosition.x) <= 0.001f;
 
-        if (authorisedVehicleStopped)
+        if (servingVehicle != null)
         {
-            openingDelayRemaining = Mathf.Max(
-                0f,
-                openingDelayRemaining - GameTimeManager.SimulationDeltaTime);
-        }
-        else if (!IsVehicleDetected && !IsOpen)
-        {
-            // A vehicle that leaves before stopping does not leave a stale
-            // opening request behind.
-            openingDelayRemaining = Mathf.Max(0f, openingDelay);
-        }
-
-        if (IsVehicleDetected)
-        {
-            clearTimer = holdOpenAfterClear;
+            if (!servingVehicle.isActiveAndEnabled ||
+                !servingVehicle.gameObject.activeInHierarchy ||
+                HasServingVehicleClearedGate())
+            {
+                // Finish this vehicle's cycle. Do not select another one until
+                // the panel has completely closed.
+                servingVehicle = null;
+                servingVehicleExitDirection = 0f;
+                openingDelayRemaining = Mathf.Max(0f, openingDelay);
+                IsOpen = false;
+            }
+            else
+            {
+                if (!IsOpen)
+                {
+                    openingDelayRemaining = Mathf.Max(
+                        0f,
+                        openingDelayRemaining - simulationDeltaTime);
+                    IsOpen = openingDelayRemaining <= 0.0001f;
+                }
+            }
         }
         else
         {
-            clearTimer = Mathf.Max(
-                0f,
-                clearTimer - GameTimeManager.SimulationDeltaTime);
+            IsOpen = false;
+
+            if (panelFullyClosed)
+            {
+                TrafficFollowing nextVehicle =
+                    FindNearestAuthorizedVehicleStoppedAtGate();
+
+                if (nextVehicle != null)
+                {
+                    servingVehicle = nextVehicle;
+
+                    Vector3 localVehiclePosition =
+                        transform.InverseTransformPoint(nextVehicle.transform.position);
+                    float signedDistance =
+                        localVehiclePosition.z - detectionBoxCenter.z;
+
+                    // A vehicle approaching from +Z exits on -Z, and vice versa.
+                    servingVehicleExitDirection =
+                        signedDistance >= 0f ? -1f : 1f;
+
+                    openingDelayRemaining = Mathf.Max(
+                        0f,
+                        openingDelay - simulationDeltaTime);
+
+                    IsOpen = openingDelayRemaining <= 0.0001f;
+                }
+                else
+                {
+                    openingDelayRemaining = Mathf.Max(0f, openingDelay);
+                }
+            }
         }
-
-        bool openingDelayElapsed = openingDelayRemaining <= 0.0001f;
-
-        // Do not open for an unauthorised vehicle. If one follows an authorised
-        // vehicle through an already-open gate, keep the panel open until the
-        // detection area is clear to avoid closing on it.
-        IsOpen = openingDelayElapsed &&
-                 (IsVehicleDetected ||
-                  (IsOpen && IsAnyVehicleDetected) ||
-                  clearTimer > 0f);
-
-        if (!IsOpen && !IsAnyVehicleDetected)
-            openingDelayRemaining = Mathf.Max(0f, openingDelay);
 
         Vector3 targetLocalPosition = closedLocalPosition;
 
@@ -163,7 +186,7 @@ public sealed class AutomaticFenceGate : MonoBehaviour
             targetLocalPosition.x += openLocalXOffset;
 
         float movementThisFrame =
-            Mathf.Max(0.01f, slideSpeed) * GameTimeManager.SimulationDeltaTime;
+            Mathf.Max(0.01f, slideSpeed) * simulationDeltaTime;
 
         slidingPanel.localPosition = Vector3.MoveTowards(
             slidingPanel.localPosition,
@@ -174,6 +197,52 @@ public sealed class AutomaticFenceGate : MonoBehaviour
         IsPassageClear = IsOpen &&
             Mathf.Abs(slidingPanel.localPosition.x - closedLocalPosition.x) >=
             requiredOpening;
+    }
+
+    private TrafficFollowing FindNearestAuthorizedVehicleStoppedAtGate()
+    {
+        TrafficFollowing nearestVehicle = null;
+        float nearestDistanceSqr = float.PositiveInfinity;
+        Vector3 gatePosition = transform.position;
+
+        foreach (TrafficFollowing vehicle in TrafficFollowing.ActiveVehiclesForGate)
+        {
+            if (vehicle == null || !vehicle.isActiveAndEnabled ||
+                !vehicle.gameObject.activeInHierarchy ||
+                !vehicle.IsStationaryForGate ||
+                !IsVehicleAuthorized(vehicle.AccessProfile) ||
+                !IsVehicleInApproachZone(vehicle.transform))
+            {
+                continue;
+            }
+
+            Vector3 offset = vehicle.transform.position - gatePosition;
+            offset.y = 0f;
+            float distanceSqr = offset.sqrMagnitude;
+
+            if (distanceSqr >= nearestDistanceSqr)
+                continue;
+
+            nearestDistanceSqr = distanceSqr;
+            nearestVehicle = vehicle;
+        }
+
+        return nearestVehicle;
+    }
+
+    private bool HasServingVehicleClearedGate()
+    {
+        if (servingVehicle == null)
+            return true;
+
+        Vector3 localPosition =
+            transform.InverseTransformPoint(servingVehicle.transform.position);
+
+        float distancePastGate =
+            (localPosition.z - detectionBoxCenter.z) *
+            servingVehicleExitDirection;
+
+        return distancePastGate >= vehiclePassClearanceDistance;
     }
 
     /// <summary>
@@ -193,7 +262,9 @@ public sealed class AutomaticFenceGate : MonoBehaviour
         foreach (AutomaticFenceGate gate in ActiveGates)
         {
             if (gate == null || !gate.isActiveAndEnabled ||
-                !gate.initialized || gate.IsPassageClear ||
+                !gate.initialized ||
+                (gate.IsPassageClear && gate.servingVehicle != null &&
+                 gate.servingVehicle.transform == vehicle) ||
                 !gate.TryGetVehicleApproachDistance(vehicle, out float distance))
             {
                 continue;
@@ -324,7 +395,7 @@ public sealed class AutomaticFenceGate : MonoBehaviour
         detectionBoxSize.y = Mathf.Max(0.1f, detectionBoxSize.y);
         detectionBoxSize.z = Mathf.Max(0.1f, detectionBoxSize.z);
         slideSpeed = Mathf.Max(0.01f, slideSpeed);
-        holdOpenAfterClear = Mathf.Max(0f, holdOpenAfterClear);
+        vehiclePassClearanceDistance = Mathf.Max(0f, vehiclePassClearanceDistance);
         openingDelay = Mathf.Max(0f, openingDelay);
         vehicleStoppingDistance = Mathf.Max(0.1f, vehicleStoppingDistance);
     }
