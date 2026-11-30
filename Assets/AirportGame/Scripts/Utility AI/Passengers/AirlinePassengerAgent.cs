@@ -207,9 +207,6 @@ public class AirlinePassengerAgent : MonoBehaviour
             pendingTerminalFallback)
         {
             pendingTerminalFallback = false;
-            if (interactions != null)
-                interactions.StopJourneyInteractions();
-
             if (!movement.MoveToNearbyQueued(
                     pendingTerminalFallbackTarget,
                     pendingTerminalFallbackStart,
