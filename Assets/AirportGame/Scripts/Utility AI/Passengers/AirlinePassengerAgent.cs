@@ -43,6 +43,10 @@ public class AirlinePassengerAgent : MonoBehaviour
     private AirportVisitorExperience visitorExperience;
     private PassengerJourneyController passengerJourney;
     private Vector3 departureGatePosition;
+    private bool pendingTerminalFallback;
+    private Vector3 pendingTerminalFallbackStart;
+    private Vector3 pendingTerminalFallbackTarget;
+    private PlacedBuilding pendingTerminalFallbackBuilding;
     private PlacedBuilding departureGateFootprint;
     private double nextDepartureStationRetryTime;
     private bool checkingNeedsBeforeSecurity;
@@ -89,7 +93,10 @@ public class AirlinePassengerAgent : MonoBehaviour
     {
         CacheComponents();
         if (movement != null)
+        {
             movement.Arrived += HandleMovementArrived;
+            movement.PathFailed += HandleMovementPathFailed;
+        }
         if (interactions != null)
         {
             interactions.MandatoryInteractionCompleted += HandleMandatoryInteractionCompleted;
@@ -100,7 +107,10 @@ public class AirlinePassengerAgent : MonoBehaviour
     private void OnDisable()
     {
         if (movement != null)
+        {
             movement.Arrived -= HandleMovementArrived;
+            movement.PathFailed -= HandleMovementPathFailed;
+        }
         if (interactions != null)
         {
             interactions.MandatoryInteractionCompleted -= HandleMandatoryInteractionCompleted;
@@ -153,6 +163,7 @@ public class AirlinePassengerAgent : MonoBehaviour
 
         if (state == JourneyState.WalkingToTerminal)
         {
+            pendingTerminalFallback = false;
             if (interactions != null && interactions.IsHandlingInteraction)
                 return;
 
@@ -187,6 +198,77 @@ public class AirlinePassengerAgent : MonoBehaviour
             if (passengerJourney != null)
                 passengerJourney.ReachTransport();
             ReachedCarPickup?.Invoke(this);
+        }
+    }
+
+    private void HandleMovementPathFailed()
+    {
+        if (state == JourneyState.WalkingToTerminal &&
+            pendingTerminalFallback)
+        {
+            pendingTerminalFallback = false;
+            if (interactions != null)
+                interactions.StopJourneyInteractions();
+
+            if (!movement.MoveToNearbyQueued(
+                    pendingTerminalFallbackTarget,
+                    pendingTerminalFallbackStart,
+                    pendingTerminalFallbackBuilding,
+                    PedestrianPathfinder.PathRequestPriority.Mandatory))
+            {
+                Debug.LogWarning(
+                    $"AirlinePassengerAgent: No fallback terminal route for {flightOperationId}.",
+                    this);
+            }
+            return;
+        }
+
+        if (state == JourneyState.WalkingToTerminal &&
+            passengerJourney != null &&
+            passengerJourney.Direction == PassengerJourneyController.JourneyDirection.Departure &&
+            passengerJourney.CurrentStage ==
+                PassengerJourneyController.JourneyStage.TravellingToBoardingGate)
+        {
+            state = JourneyState.ProcessingDepartureJourney;
+            nextDepartureStationRetryTime = GameTimeManager.SimulationTime + 10d;
+            Debug.LogWarning(
+                $"AirlinePassengerAgent: Boarding-gate route failed for {flightOperationId}; will retry.",
+                this);
+            return;
+        }
+
+        if (state == JourneyState.WalkingToBusStop ||
+            state == JourneyState.WalkingToCarPickup)
+        {
+            movement.Stop();
+            if (passengerJourney != null)
+                passengerJourney.CancelTransport();
+            if (interactions != null)
+            {
+                interactions.StopJourneyInteractions();
+                interactions.SetExternallyControlled(false);
+            }
+
+            state = JourneyState.Uninitialized;
+            Debug.LogWarning(
+                $"AirlinePassengerAgent: Passenger route failed for {flightOperationId} while walking to transport.",
+                this);
+            return;
+        }
+
+        if (state == JourneyState.WalkingToTerminal)
+        {
+            movement.Stop();
+            if (interactions != null)
+            {
+                interactions.StopJourneyInteractions();
+                interactions.SetExternallyControlled(false);
+            }
+
+            state = JourneyState.Uninitialized;
+            Debug.LogWarning(
+                $"AirlinePassengerAgent: Terminal route failed for {flightOperationId}.",
+                this);
         }
     }
 
@@ -598,7 +680,7 @@ public class AirlinePassengerAgent : MonoBehaviour
             state == JourneyState.Abandoned || state == JourneyState.OnBus)
             return false;
 
-        if (movement != null && movement.IsMoving)
+        if (movement != null && (movement.IsMoving || movement.IsPathPending))
             movement.Stop();
 
         if (interactions != null)
@@ -651,6 +733,10 @@ public class AirlinePassengerAgent : MonoBehaviour
                 true, terminalPosition, carFootprint, gateFootprint);
 
         state = JourneyState.WalkingToTerminal;
+        pendingTerminalFallback = true;
+        pendingTerminalFallbackStart = transform.position;
+        pendingTerminalFallbackTarget = terminalPosition;
+        pendingTerminalFallbackBuilding = gateFootprint;
         if (!movement.MoveToAllowingOccupiedEndpointsQueued(
                 terminalPosition, carFootprint, gateFootprint))
         {
@@ -710,7 +796,7 @@ public class AirlinePassengerAgent : MonoBehaviour
         if (carTransform == null || state != JourneyState.AtCarPickup)
             return false;
 
-        if (movement != null && movement.IsMoving)
+        if (movement != null && (movement.IsMoving || movement.IsPathPending))
             movement.Stop();
         if (interactions != null)
             interactions.SetExternallyControlled(true);
@@ -744,7 +830,7 @@ public class AirlinePassengerAgent : MonoBehaviour
             state != JourneyState.AtTerminal)
             return false;
 
-        if (movement != null && movement.IsMoving)
+        if (movement != null && (movement.IsMoving || movement.IsPathPending))
             movement.Stop();
 
         if (interactions != null)
@@ -817,12 +903,15 @@ public class AirlinePassengerAgent : MonoBehaviour
         if (interactions != null)
             interactions.SetExternallyControlled(true);
         state = JourneyState.WalkingToTerminal;
+        pendingTerminalFallback = true;
+        pendingTerminalFallbackStart = disembarkPosition;
+        pendingTerminalFallbackTarget = terminalPosition;
+        pendingTerminalFallbackBuilding = gateFootprint;
 
-        // Prefer a direct route. If the exact gate point is blocked, let the
-        // pathfinder search for a nearby walkable approach instead.
+        // Prefer a direct route. If the exact gate point is blocked, the
+        // queued failure callback requests a nearby walkable approach.
         if (!movement.MoveToAllowingOccupiedEndpointsQueued(
-                terminalPosition, busStopFootprint, gateFootprint) &&
-            !movement.MoveToNearbyQueued(terminalPosition, disembarkPosition, null, PedestrianPathfinder.PathRequestPriority.Mandatory))
+                terminalPosition, busStopFootprint, gateFootprint))
         {
             Debug.LogWarning(
                 $"AirlinePassengerAgent: Passenger {flightOperationId} was detached at the bus stop but no pedestrian route to the terminal could be found.",
@@ -865,7 +954,7 @@ public class AirlinePassengerAgent : MonoBehaviour
 
     public void CompleteJourney()
     {
-        if (movement != null && movement.IsMoving)
+        if (movement != null && (movement.IsMoving || movement.IsPathPending))
             movement.Stop();
 
         state = JourneyState.Completed;
@@ -886,7 +975,7 @@ public class AirlinePassengerAgent : MonoBehaviour
 
     public void AbandonJourney()
     {
-        if (movement != null && movement.IsMoving)
+        if (movement != null && (movement.IsMoving || movement.IsPathPending))
             movement.Stop();
 
         state = JourneyState.Abandoned;
