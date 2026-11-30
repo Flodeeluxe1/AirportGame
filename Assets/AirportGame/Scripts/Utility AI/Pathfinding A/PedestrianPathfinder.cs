@@ -314,7 +314,8 @@ public class PedestrianPathfinder : MonoBehaviour
                 worldPath,
                 foundPath,
                 request.NotifyOnFailure,
-                request.RetryOnFailure);
+                request.RetryOnFailure,
+                (PathRequestPriority)request.Priority);
         }
     }
 
