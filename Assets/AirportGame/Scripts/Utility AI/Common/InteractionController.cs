@@ -1142,6 +1142,8 @@ public class InteractionController : MonoBehaviour
             TraceInteractionLifecycle("align-approach-finished", completedProvider, completedInteraction);
         }
 
+        interactionRoutine = null;
+
         if (queuedProvider != null && queuedProvider.Queue != null)
         {
             TraceInteractionLifecycle("queue-complete-start", queuedProvider, queuedInteraction);
@@ -1160,7 +1162,6 @@ public class InteractionController : MonoBehaviour
             TraceInteractionLifecycle("reservation-release-finished", completedProvider, completedInteraction);
         }
 
-        interactionRoutine = null;
         TraceInteractionLifecycle("completion-cleanup-finished", completedProvider, completedInteraction);
         nextDecisionTime = GameTimeManager.SimulationTime + decisionInterval;
 
