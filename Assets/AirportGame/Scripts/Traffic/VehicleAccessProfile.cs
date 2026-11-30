@@ -13,6 +13,13 @@ public sealed class VehicleAccessProfile : MonoBehaviour
 
     public IReadOnlyList<AccessGroup> AccessGroups => accessGroups;
 
+    public static bool IsPublicAllowed(IReadOnlyList<AccessGroup> allowedGroups)
+    {
+        return allowedGroups == null ||
+               allowedGroups.Count == 0 ||
+               MatchesPublicGroup(allowedGroups);
+    }
+
     public bool HasAnyAccessGroup(IReadOnlyList<AccessGroup> allowedGroups)
     {
         if (allowedGroups == null || allowedGroups.Count == 0)
