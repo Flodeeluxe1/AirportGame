@@ -669,6 +669,55 @@ public class PedestrianMovementController : MonoBehaviour
         return true;
     }
 
+    public bool MoveToWithRetryQueued(
+        Vector3 worldDestination,
+        PedestrianPathfinder.PathRequestPriority priority,
+        PlacedBuilding allowedStartFootprint = null,
+        PlacedBuilding allowedTargetFootprint = null)
+    {
+        StopInternal("Waiting for queued route");
+        lastApproachProvider = null;
+
+        if (pathfinder == null)
+            ResolvePathfinder();
+
+        if (pathfinder == null)
+        {
+            movementStatus = "Pathfinder missing";
+            return false;
+        }
+
+        if (allowedStartFootprint == null)
+            allowedStartFootprint =
+                pathfinder.GetFootprintAtWorldPosition(transform.position);
+        if (allowedTargetFootprint == null)
+            allowedTargetFootprint =
+                pathfinder.GetFootprintAtWorldPosition(worldDestination);
+
+        allowedTargetFootprint =
+            pathfinder.GetAllowedTargetFootprint(
+                worldDestination, allowedTargetFootprint);
+
+        this.allowedStartFootprint = allowedStartFootprint;
+        this.allowedTargetFootprint = allowedTargetFootprint;
+
+        Vector3 target = worldDestination;
+        target.y = transform.position.y;
+        destination = target;
+
+        if (!pathfinder.QueueWorldPath(
+                this, pathRequestVersion, target, true,
+                allowedStartFootprint, allowedTargetFootprint,
+                priority, true))
+        {
+            movementStatus = "Path request queue full";
+            return false;
+        }
+
+        movementStatus = "Waiting for queued route";
+        return true;
+    }
+
     public bool MoveToAllowingOccupiedEndpointsQueued(
         Vector3 worldDestination,
         PlacedBuilding allowedStartFootprint = null,
