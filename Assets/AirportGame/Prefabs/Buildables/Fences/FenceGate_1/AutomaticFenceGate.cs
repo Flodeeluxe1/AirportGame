@@ -117,7 +117,7 @@ public sealed class AutomaticFenceGate : MonoBehaviour
 
         bool authorisedVehicleStopped =
             IsVehicleDetected &&
-            TrafficFollowing.IsAnyAuthorisedVehicleStoppedAtGate(this);
+            TrafficFollowing.IsAnyAuthorizedVehicleStoppedAtGate(this);
 
         if (authorisedVehicleStopped)
         {
@@ -152,6 +152,9 @@ public sealed class AutomaticFenceGate : MonoBehaviour
                  (IsVehicleDetected ||
                   (IsOpen && IsAnyVehicleDetected) ||
                   clearTimer > 0f);
+
+        if (!IsOpen && !IsAnyVehicleDetected)
+            openingDelayRemaining = Mathf.Max(0f, openingDelay);
 
         Vector3 targetLocalPosition = closedLocalPosition;
 
@@ -208,7 +211,7 @@ public sealed class AutomaticFenceGate : MonoBehaviour
         return speedLimit;
     }
 
-    internal bool IsVehicleAuthorised(VehicleAccessProfile profile)
+    internal bool IsVehicleAuthorized(VehicleAccessProfile profile)
     {
         return profile != null
             ? profile.HasAnyAccessGroup(allowedVehicleGroups)
