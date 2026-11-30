@@ -25,7 +25,7 @@ public sealed class AutomaticFenceGate : MonoBehaviour
 
     [Header("Vehicle Detection")]
     [Min(0f)]
-    [Tooltip("Real seconds an authorised vehicle must be stopped at the gate before it starts opening.")]
+    [Tooltip("In-game seconds an authorised vehicle must be stopped at the gate before it starts opening.")]
     [SerializeField] private float openingDelay = 2f;
 
     [Min(0f)]
@@ -37,7 +37,7 @@ public sealed class AutomaticFenceGate : MonoBehaviour
         new Vector3(8f, 4f, 12f);
 
     [Min(0f)]
-    [Tooltip("Real seconds to keep the gate open after the last vehicle leaves the detection area.")]
+    [Tooltip("In-game seconds to keep the gate open after the last vehicle leaves the detection area.")]
     [SerializeField] private float holdOpenAfterClear = 3f;
 
     private static readonly HashSet<AutomaticFenceGate> ActiveGates =
@@ -124,7 +124,7 @@ public sealed class AutomaticFenceGate : MonoBehaviour
         {
             openingDelayRemaining = Mathf.Max(
                 0f,
-                openingDelayRemaining - Time.unscaledDeltaTime);
+                openingDelayRemaining - GameTimeManager.SimulationDeltaTime);
         }
         else if (!IsVehicleDetected && !IsOpen)
         {
@@ -141,7 +141,7 @@ public sealed class AutomaticFenceGate : MonoBehaviour
         {
             clearTimer = Mathf.Max(
                 0f,
-                clearTimer - Time.unscaledDeltaTime);
+                clearTimer - GameTimeManager.SimulationDeltaTime);
         }
 
         bool openingDelayElapsed = openingDelayRemaining <= 0.0001f;
@@ -163,7 +163,7 @@ public sealed class AutomaticFenceGate : MonoBehaviour
             targetLocalPosition.x += openLocalXOffset;
 
         float movementThisFrame =
-            Mathf.Max(0.01f, slideSpeed) * Time.unscaledDeltaTime;
+            Mathf.Max(0.01f, slideSpeed) * GameTimeManager.SimulationDeltaTime;
 
         slidingPanel.localPosition = Vector3.MoveTowards(
             slidingPanel.localPosition,
