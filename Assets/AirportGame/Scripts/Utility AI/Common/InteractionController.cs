@@ -1065,7 +1065,11 @@ public class InteractionController : MonoBehaviour
             movement != null)
         {
             exitingInteraction = true;
-            if (!movement.MoveToQueued(completedProvider.AnimationExitPosition, PedestrianPathfinder.PathRequestPriority.Mandatory))
+            if (!movement.MoveToAllowingOccupiedEndpointsQueued(
+                    completedProvider.AnimationExitPosition,
+                    null,
+                    null,
+                    PedestrianPathfinder.PathRequestPriority.Mandatory))
             {
                 exitingInteraction = false;
                 CancelCurrentInteraction("Could not find a path through interaction exit");
