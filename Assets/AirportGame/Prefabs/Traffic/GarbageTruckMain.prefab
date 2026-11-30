@@ -12,6 +12,7 @@ GameObject:
   - component: {fileID: 253150564575490532}
   - component: {fileID: -643947288131750254}
   - component: {fileID: 1299809465215771832}
+  - component: {fileID: 6550011111111111112}
   m_Layer: 7
   m_Name: GarbageTruckMain
   m_TagString: Untagged
@@ -208,3 +209,16 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 2774220344278030320, guid: 6a933c4d849a5a645a7d4e272999e1a6, type: 3}
   m_PrefabInstance: {fileID: 5802615123071589599}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &6550011111111111112
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5132349342966066208}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6f8d3c2a9b714e5f8c1d2a7b4e9f6031, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VehicleAccessProfile
+  accessGroups: []
