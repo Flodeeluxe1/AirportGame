@@ -398,7 +398,7 @@ public class PedestrianPathfinder : MonoBehaviour
 
         if (!HasValidReferences() ||
             !IsSecurityAreaAccessible(start, accessProfile, start, true) ||
-            !IsSecurityAreaAccessible(target, accessProfile) ||
+            !IsSecurityAreaAccessible(target, accessProfile, start, true, target) ||
             !(IsWalkableForRoute(start, start, target, allowOccupiedEndpoints, allowedStartFootprint, allowedTargetFootprint)) ||
             !(IsWalkableForRoute(target, start, target, allowOccupiedEndpoints, allowedStartFootprint, allowedTargetFootprint)))
         {
@@ -1256,7 +1256,7 @@ public class PedestrianPathfinder : MonoBehaviour
 
         if (from == to)
         {
-            return IsSecurityAreaAccessible(to, accessProfile, from, true) &&
+            return IsSecurityAreaAccessible(to, accessProfile, from, true, routeTarget) &&
                    IsWalkableForRoute(
                        to, from, routeTarget, movingIntoFinalCell,
                        allowedStartFootprint, allowedTargetFootprint);
@@ -1369,7 +1369,7 @@ public class PedestrianPathfinder : MonoBehaviour
             for (int i = 0; i < edgeFrom.Length; i++)
             {
                 reason = GetCardinalEdgeMovementRejectionReason(
-                    edgeFrom[i], edgeTo[i], accessProfile, routeStart);
+                    edgeFrom[i], edgeTo[i], accessProfile, routeStart, routeTarget);
                 if (reason != null)
                     return reason;
             }
@@ -1378,7 +1378,7 @@ public class PedestrianPathfinder : MonoBehaviour
         }
 
         return GetCardinalEdgeMovementRejectionReason(
-            from, to, accessProfile, routeStart);
+            from, to, accessProfile, routeStart, routeTarget);
     }
 
     private string GetCellMovementRejectionReason(
@@ -1390,7 +1390,7 @@ public class PedestrianPathfinder : MonoBehaviour
         PlacedBuilding allowedStartFootprint,
         PlacedBuilding allowedTargetFootprint)
     {
-        if (!IsSecurityAreaAccessible(cell, accessProfile, routeStart, true))
+        if (!IsSecurityAreaAccessible(cell, accessProfile, routeStart, true, routeTarget))
         {
             if (securityAreaClassifier != null &&
                 securityAreaClassifier.TryGetArea(cell, out SecurityArea area))
@@ -1436,9 +1436,10 @@ public class PedestrianPathfinder : MonoBehaviour
         Vector2Int from,
         Vector2Int to,
         PedestrianAccessProfile accessProfile,
-        Vector2Int routeStart)
+        Vector2Int routeStart,
+        Vector2Int routeTarget)
     {
-        if (!IsSecurityAreaAccessible(to, accessProfile, routeStart, true))
+        if (!IsSecurityAreaAccessible(to, accessProfile, routeStart, true, routeTarget))
             return $"security access denied crossing into cell {to}.";
 
         Vector2Int difference = to - from;
@@ -1556,7 +1557,8 @@ public class PedestrianPathfinder : MonoBehaviour
         Vector2Int cell,
         PedestrianAccessProfile accessProfile,
         Vector2Int routeStart = default,
-        bool allowScreeningExitStartCell = false)
+        bool allowScreeningExitStartCell = false,
+        Vector2Int routeTarget = default)
     {
         if (securityAreaClassifier == null ||
             !securityAreaClassifier.TryGetArea(cell, out SecurityArea area))
@@ -1572,7 +1574,7 @@ public class PedestrianPathfinder : MonoBehaviour
                        !accessProfile.IsSecurityScreened ||
                        accessProfile.CanAccessUnsecureArea ||
                        (allowScreeningExitStartCell &&
-                        cell == routeStart &&
+                        (cell == routeStart || cell == routeTarget) &&
                         accessProfile.CanCompleteScreeningExit);
 
             case SecurityArea.Unclassified:
@@ -1663,7 +1665,7 @@ public class PedestrianPathfinder : MonoBehaviour
         PlacedBuilding allowedStartFootprint = null,
         PlacedBuilding allowedTargetFootprint = null)
     {
-        if (!IsSecurityAreaAccessible(to, accessProfile, routeStart, true) ||
+        if (!IsSecurityAreaAccessible(to, accessProfile, routeStart, true, routeTarget) ||
             !IsWalkableForRoute(
                 to, routeStart, routeTarget, allowOccupiedDestination,
                 allowedStartFootprint, allowedTargetFootprint))
@@ -1682,21 +1684,21 @@ public class PedestrianPathfinder : MonoBehaviour
             Vector2Int verticalCell =
                 from + new Vector2Int(0, difference.y);
 
-            if (!IsSecurityAreaAccessible(horizontalCell, accessProfile, routeStart, true) ||
-                !IsSecurityAreaAccessible(verticalCell, accessProfile, routeStart, true) ||
+            if (!IsSecurityAreaAccessible(horizontalCell, accessProfile, routeStart, true, routeTarget) ||
+                !IsSecurityAreaAccessible(verticalCell, accessProfile, routeStart, true, routeTarget) ||
                 !IsWalkableForRoute(horizontalCell, routeStart, routeTarget, false, allowedStartFootprint, allowedTargetFootprint) ||
                 !IsWalkableForRoute(verticalCell, routeStart, routeTarget, false, allowedStartFootprint, allowedTargetFootprint))
             {
                 return false;
             }
 
-            return CanMoveCardinal(from, horizontalCell, accessProfile, routeStart, true) &&
-                   CanMoveCardinal(from, verticalCell, accessProfile, routeStart, true) &&
-                   CanMoveCardinal(horizontalCell, to, accessProfile, routeStart, true) &&
-                   CanMoveCardinal(verticalCell, to, accessProfile, routeStart, true);
+            return CanMoveCardinal(from, horizontalCell, accessProfile, routeStart, routeTarget, true) &&
+                   CanMoveCardinal(from, verticalCell, accessProfile, routeStart, routeTarget, true) &&
+                   CanMoveCardinal(horizontalCell, to, accessProfile, routeStart, routeTarget, true) &&
+                   CanMoveCardinal(verticalCell, to, accessProfile, routeStart, routeTarget, true);
         }
 
-        return CanMoveCardinal(from, to, accessProfile, routeStart, true);
+        return CanMoveCardinal(from, to, accessProfile, routeStart, routeTarget, true);
     }
 
     private bool CanMoveCardinal(
@@ -1704,10 +1706,11 @@ public class PedestrianPathfinder : MonoBehaviour
         Vector2Int to,
         PedestrianAccessProfile accessProfile,
         Vector2Int routeStart = default,
+        Vector2Int routeTarget = default,
         bool allowScreeningExitStartCell = false)
     {
         if (!IsSecurityAreaAccessible(
-                to, accessProfile, routeStart, allowScreeningExitStartCell))
+                to, accessProfile, routeStart, allowScreeningExitStartCell, routeTarget))
             return false;
 
         Vector2Int difference = to - from;
