@@ -279,7 +279,7 @@ public class InteractionQueue : MonoBehaviour
             next.Agent.GetComponent<PedestrianMovementController>();
 
         float travelTime = movement != null
-            ? movement.EstimateTravelTime(provider)
+            ? movement.EstimateDirectTravelTime(provider.InteractionPosition)
             : next.EstimatedTravelTime;
 
         activeEstimatedTotalTime =
