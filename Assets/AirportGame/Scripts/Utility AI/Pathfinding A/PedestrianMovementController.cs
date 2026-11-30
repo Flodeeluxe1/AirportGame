@@ -121,6 +121,7 @@ public class PedestrianMovementController : MonoBehaviour
     public bool HasPath => movementPath.Count > 0;
     public bool HasArrived => movementStatus == "Arrived";
     public string MovementStatus => movementStatus;
+    public float CurrentSpeed => currentSpeed;
     public Vector3 Destination => destination;
     public int CurrentWaypointIndex => currentWaypointIndex;
     public int WaypointCount => waypointCount;
