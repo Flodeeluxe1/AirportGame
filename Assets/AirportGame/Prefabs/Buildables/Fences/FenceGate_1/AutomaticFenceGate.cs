@@ -259,7 +259,7 @@ public sealed class AutomaticFenceGate : MonoBehaviour
         return distance <= detectionBoxSize.z * 0.5f;
     }
 
-    public static bool IsAnyAuthorisedVehicleStoppedAtGate(
+    public static bool IsAnyAuthorizedVehicleStoppedAtGate(
         AutomaticFenceGate gate)
     {
         if (gate == null)
@@ -269,7 +269,7 @@ public sealed class AutomaticFenceGate : MonoBehaviour
         {
             if (vehicle == null || !vehicle.isActiveAndEnabled ||
                 vehicle.CurrentSpeed > 0.05f ||
-                !gate.IsVehicleAuthorised(vehicle.GetComponent<VehicleAccessProfile>()) ||
+                !gate.IsVehicleAuthorized(vehicle.AccessProfile) ||
                 !gate.IsVehicleAtStopLine(vehicle.transform))
             {
                 continue;
