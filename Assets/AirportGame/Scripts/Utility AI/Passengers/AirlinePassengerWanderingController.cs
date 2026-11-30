@@ -170,7 +170,7 @@ public class AirlinePassengerWanderingController : MonoBehaviour
     private bool CanWanderNow()
     {
         return movement != null &&
-            !movement.IsMoving &&
+            !movement.IsMoving && !movement.IsPathPending &&
             interactions != null &&
             interactions.enabled &&
             !interactions.IsExternallyControlled &&
