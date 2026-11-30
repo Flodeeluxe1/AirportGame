@@ -80,6 +80,8 @@ public class SightseeingPassengerAgent : MonoBehaviour
     private Coroutine seatRestRoutine;
     private bool restingAtSeat;
     private bool securityScreeningActive;
+    private bool securityScreeningPending;
+    [SerializeField, Range(0f, 100f)] private float securityNeedUrgencyThreshold = 50f;
     private bool bodySearchCompletedForVisit;
     private double nextSecurityRetry;
     private const float SecurityRetryInterval = 5f;
@@ -343,7 +345,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
         if (interactionController != null) interactionController.enabled = true;
         nextWander = GameTimeManager.SimulationTime + Random.Range(3f, 8f);
         if (IsSecuritySearchRequired())
-            BeginSecurityScreening();
+            securityScreeningPending = true;
     }
 
     private void UpdateWaiting()
@@ -352,6 +354,20 @@ public class SightseeingPassengerAgent : MonoBehaviour
         // Without this guard, the normal 8–18 second wander decision can run
         // during the rest, start another activity, and release/snap from the
         // current chair long before the 10-minute timer completes.
+        if (securityScreeningPending)
+        {
+            if (movement == null || interactionController == null ||
+                movement.IsMoving || interactionController.DebugActivity != "None")
+                return;
+
+            if (HasUrgentNeedsBeforeSecurity())
+                return;
+
+            securityScreeningPending = false;
+            BeginSecurityScreening();
+            return;
+        }
+
         if (restingSeatProvider != null || restingAtSeat)
             return;
 
@@ -630,6 +646,23 @@ public class SightseeingPassengerAgent : MonoBehaviour
                airportSecurityManager.GetAirportSecurity() == 1;
     }
 
+    private bool HasUrgentNeedsBeforeSecurity()
+    {
+        if (needs == null)
+            return false;
+
+        foreach (UtilityNeeds.NeedType need in System.Enum.GetValues(typeof(UtilityNeeds.NeedType)))
+        {
+            if (need == UtilityNeeds.NeedType.DepartureUrgency)
+                continue;
+
+            if (needs.GetUrgency(need) >= securityNeedUrgencyThreshold)
+                return true;
+        }
+
+        return false;
+    }
+
     private void ApplyInitialSecurityPolicy()
     {
         if (accessProfile == null)
@@ -668,7 +701,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
                 !accessProfile.IsSecurityScreened)
             {
                 bodySearchCompletedForVisit = false;
-                BeginSecurityScreening();
+                securityScreeningPending = true;
             }
             return;
         }
@@ -685,6 +718,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
             }
 
             bodySearchCompletedForVisit = false;
+            securityScreeningPending = false;
             accessProfile.SetSecurityScreened(true);
             accessProfile.SetCriticalAreaAccess(true);
             accessProfile.SetUnsecureAreaAccess(true);
@@ -724,11 +758,12 @@ public class SightseeingPassengerAgent : MonoBehaviour
 
         accessProfile.ResetSecurityClearance();
         if (state == PassengerState.WaitingInTerminal)
-            BeginSecurityScreening();
+            securityScreeningPending = true;
     }
 
     private void BeginSecurityScreening()
     {
+        securityScreeningPending = false;
         CancelSeatRest();
         if (!IsSecuritySearchRequired() || accessProfile == null ||
             (bodySearchCompletedForVisit && accessProfile.IsSecurityScreened) ||
@@ -818,6 +853,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
             return;
 
         securityScreeningActive = false;
+        securityScreeningPending = false;
         if (IsSecuritySearchRequired() && accessProfile != null &&
             accessProfile.IsSecurityScreened)
         {
