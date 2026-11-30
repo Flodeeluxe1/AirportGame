@@ -58,6 +58,7 @@ public sealed class AutomaticFenceGate : MonoBehaviour
     private void OnEnable()
     {
         ActiveGates.Add(this);
+        openingDelayRemaining = Mathf.Max(0f, openingDelay);
     }
 
     private void OnDisable()
