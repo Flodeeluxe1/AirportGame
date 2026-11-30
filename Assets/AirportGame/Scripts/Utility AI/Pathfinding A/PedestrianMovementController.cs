@@ -21,6 +21,9 @@ public class PedestrianMovementController : MonoBehaviour
     [Min(0.1f)]
     [SerializeField] private float blockedPathRecalculationInterval = 2f;
     private PedestrianAccessProfile accessProfile;
+    private int pathRequestVersion;
+
+    internal PedestrianAccessProfile PathAccessProfile => AccessProfile;
 
     private PedestrianAccessProfile AccessProfile
     {
@@ -133,6 +136,9 @@ public class PedestrianMovementController : MonoBehaviour
 
     private void OnDisable()
     {
+        if (pathfinder != null)
+            pathfinder.CancelQueuedRequest(this);
+        pathRequestVersion++;
         UtilityAISpatialRegistry<PedestrianMovementController>.Unregister(this);
     }
 
@@ -603,6 +609,230 @@ public class PedestrianMovementController : MonoBehaviour
         return MoveToWorldPosition(
             worldDestination, true, true,
             allowedStartFootprint, allowedTargetFootprint);
+    }
+
+    /// <summary>
+    /// Queues a route request for the shared pathfinder. The method returns
+    /// when the request is accepted; movement begins after the route is calculated.
+    /// </summary>
+    public bool MoveToQueued(
+        Vector3 worldDestination,
+        PedestrianPathfinder.PathRequestPriority priority,
+        bool allowOccupiedEndpoints = false,
+        PlacedBuilding allowedStartFootprint = null,
+        PlacedBuilding allowedTargetFootprint = null)
+    {
+        StopInternal("Waiting for queued route");
+        lastApproachProvider = null;
+
+        if (pathfinder == null)
+            ResolvePathfinder();
+
+        if (pathfinder == null)
+        {
+            movementStatus = "Pathfinder missing";
+            PathFailed?.Invoke();
+            return false;
+        }
+
+        if (allowOccupiedEndpoints)
+        {
+            if (allowedStartFootprint == null)
+                allowedStartFootprint =
+                    pathfinder.GetFootprintAtWorldPosition(transform.position);
+            if (allowedTargetFootprint == null)
+                allowedTargetFootprint =
+                    pathfinder.GetFootprintAtWorldPosition(worldDestination);
+        }
+
+        allowedTargetFootprint =
+            pathfinder.GetAllowedTargetFootprint(
+                worldDestination, allowedTargetFootprint);
+
+        this.allowedStartFootprint = allowedStartFootprint;
+        this.allowedTargetFootprint = allowedTargetFootprint;
+
+        Vector3 target = worldDestination;
+        target.y = transform.position.y;
+        destination = target;
+
+        if (!pathfinder.QueueWorldPath(
+                this, pathRequestVersion, target, allowOccupiedEndpoints,
+                allowedStartFootprint, allowedTargetFootprint, priority))
+        {
+            movementStatus = "Path request queue full";
+            PathFailed?.Invoke();
+            return false;
+        }
+
+        movementStatus = "Waiting for route";
+        return true;
+    }
+
+    public bool MoveToAllowingOccupiedEndpointsQueued(
+        Vector3 worldDestination,
+        PlacedBuilding allowedStartFootprint = null,
+        PlacedBuilding allowedTargetFootprint = null,
+        PedestrianPathfinder.PathRequestPriority priority =
+            PedestrianPathfinder.PathRequestPriority.Mandatory)
+    {
+        return MoveToQueued(
+            worldDestination, priority, true,
+            allowedStartFootprint, allowedTargetFootprint);
+    }
+
+    /// <summary>
+    /// Queues an interaction approach. A failed non-notifying request is
+    /// retained for the existing timed retry mechanism.
+    /// </summary>
+    public bool MoveToQueued(
+        InteractionProvider provider,
+        PedestrianPathfinder.PathRequestPriority priority,
+        bool notifyOnFailure = true)
+    {
+        StopInternal("Waiting for queued interaction route");
+        lastApproachProvider = null;
+
+        if (provider == null)
+        {
+            movementStatus = "Interaction provider missing";
+            if (notifyOnFailure)
+                PathFailed?.Invoke();
+            return false;
+        }
+
+        if (pathfinder == null)
+            ResolvePathfinder();
+
+        if (pathfinder == null)
+        {
+            movementStatus = "Pathfinder missing";
+            if (notifyOnFailure)
+                PathFailed?.Invoke();
+            return false;
+        }
+
+        if (!pathfinder.QueueInteractionPath(
+                this, pathRequestVersion, provider, priority, notifyOnFailure))
+        {
+            movementStatus = "Path request queue full";
+            if (notifyOnFailure)
+                PathFailed?.Invoke();
+            return false;
+        }
+
+        movementStatus = "Waiting for interaction route";
+        return true;
+    }
+
+    public bool MoveToNearbyQueued(
+        Vector3 preferredWorld,
+        Vector3 approachAnchorWorld,
+        PlacedBuilding targetBuilding,
+        PedestrianPathfinder.PathRequestPriority priority)
+    {
+        StopInternal("Waiting for queued approach route");
+        lastApproachProvider = null;
+
+        if (pathfinder == null)
+            ResolvePathfinder();
+
+        if (pathfinder == null)
+        {
+            movementStatus = "Pathfinder missing";
+            PathFailed?.Invoke();
+            return false;
+        }
+
+        PlacedBuilding approachFootprint = targetBuilding != null
+            ? targetBuilding
+            : pathfinder.GetFootprintAtWorldPosition(approachAnchorWorld);
+
+        if (!pathfinder.QueueNearbyApproachPath(
+                this, pathRequestVersion, preferredWorld,
+                approachAnchorWorld, approachFootprint, priority))
+        {
+            movementStatus = "Path request queue full";
+            PathFailed?.Invoke();
+            return false;
+        }
+
+        allowedTargetFootprint = approachFootprint;
+        destination = preferredWorld;
+        movementStatus = "Waiting for nearby approach route";
+        return true;
+    }
+
+    internal bool IsQueuedPathRequestCurrent(int requestToken)
+    {
+        return requestToken == pathRequestVersion;
+    }
+
+    internal void CompleteQueuedPathRequest(
+        int requestToken,
+        PedestrianPathfinder.QueuedPathType requestType,
+        Vector3 requestedTarget,
+        Vector3 selectedDestination,
+        InteractionProvider provider,
+        PlacedBuilding startFootprint,
+        PlacedBuilding targetFootprint,
+        List<Vector3> calculatedPath,
+        bool foundPath,
+        bool notifyOnFailure,
+        bool retryOnFailure)
+    {
+        if (requestToken != pathRequestVersion)
+            return;
+
+        if (!foundPath || calculatedPath == null || calculatedPath.Count == 0)
+        {
+            movementStatus = "No path found";
+            if (retryOnFailure)
+            {
+                if (requestType == PedestrianPathfinder.QueuedPathType.Interaction &&
+                    provider != null)
+                {
+                    pendingInteractionRetryProvider = provider;
+                }
+                else
+                {
+                    pendingWorldRetryDestination = requestedTarget;
+                    hasPendingWorldRetry = true;
+                    pendingInteractionRetryProvider = null;
+                }
+
+                pendingInteractionRetryTime = 0f;
+                return;
+            }
+
+            if (notifyOnFailure)
+                PathFailed?.Invoke();
+            return;
+        }
+
+        selectedDestination.y = transform.position.y;
+        if (requestType == PedestrianPathfinder.QueuedPathType.Interaction)
+        {
+            allowedStartFootprint =
+                pathfinder.GetFootprintAtWorldPosition(transform.position);
+            allowedTargetFootprint =
+                pathfinder.GetAllowedTargetFootprint(
+                    selectedDestination,
+                    provider != null
+                        ? provider.GetComponentInParent<PlacedBuilding>()
+                        : targetFootprint);
+            lastApproachProvider = provider;
+            lastApproachPosition = selectedDestination;
+        }
+        else
+        {
+            allowedStartFootprint = startFootprint != null
+                ? startFootprint
+                : pathfinder.GetFootprintAtWorldPosition(transform.position);
+            allowedTargetFootprint = targetFootprint;
+        }
+
+        StartMovement(selectedDestination, calculatedPath);
     }
 
     /// <summary>
@@ -1310,6 +1540,10 @@ public class PedestrianMovementController : MonoBehaviour
 
     private void StopInternal(string status)
     {
+        pathRequestVersion++;
+        if (pathfinder != null)
+            pathfinder.CancelQueuedRequest(this);
+
         isMoving = false;
         pendingMovementTime = 0f;
         blockedMovementTime = 0f;
