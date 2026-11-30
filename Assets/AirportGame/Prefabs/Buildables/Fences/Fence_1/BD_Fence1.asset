@@ -16,12 +16,13 @@ MonoBehaviour:
   displayName: Fence 1
   prefab: {fileID: 1052826426164710948, guid: ac9983e5a2c433140ad8beaa140b93a9, type: 3}
   placementType: 1
-  allowedSurfaces: 37
+  allowedSurfaces: 101
   requiredSurface: 5
   width: 1
   depth: 1
   edgeLength: 1
   requiresExistingWall: 0
+  isSingleEdgePlacement: 0
   isWallMounted: 0
   canBePlacedOnSurface: 0
   canSupportSurfaceObjects: 0

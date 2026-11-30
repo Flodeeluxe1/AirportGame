@@ -249,6 +249,7 @@ MonoBehaviour:
   moveController: {fileID: 88094028}
   floorFinishPainter: {fileID: 0}
   wallFinishPainter: {fileID: 0}
+  doorInfoPanel: {fileID: 0}
   foundationTilemapController: {fileID: 0}
   roadNetwork: {fileID: 0}
   roadTilemapController: {fileID: 0}
@@ -1704,7 +1705,7 @@ MonoBehaviour:
   gridManager: {fileID: 728659359}
   gridSurface: {fileID: 728659360}
   edgeOccupancy: {fileID: 751787733}
-  logRoomChanges: 1
+  logRoomChanges: 0
 --- !u!114 &728659364
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1736,6 +1737,8 @@ MonoBehaviour:
   gridManager: {fileID: 0}
   edgeOccupancy: {fileID: 0}
   gridSurface: {fileID: 0}
+  roadTrafficSpawner: {fileID: 0}
+  logFloodFillDiagnostics: 0
   maxScannerToWallDistance: 10
   incompleteScannerBoundaryCount: 0
   hasSecurityBoundaryLeak: 0
@@ -3854,6 +3857,7 @@ MonoBehaviour:
   uiDocument: {fileID: 762824360}
   mainCamera: {fileID: 0}
   buildController: {fileID: 0}
+  doorInfoPanel: {fileID: 0}
   doubleClickSeconds: 0.35
   panelWidth: 320
   panelPadding: 18
@@ -3990,7 +3994,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6d8b7f4a1c2e4a9f9b3d5e7a8c1f2046, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DoorInfoPanelUIController
   logToConsole: 0
   uiDocument: {fileID: 762824360}

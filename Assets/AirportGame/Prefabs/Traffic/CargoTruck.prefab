@@ -43,9 +43,9 @@ GameObject:
   - component: {fileID: 2469873530768593019}
   - component: {fileID: 4508801148394662493}
   - component: {fileID: 2994049448352847}
+  - component: {fileID: 6550011111111111111}
   - component: {fileID: 6844508436197756639}
   - component: {fileID: 7276825006042786941}
-  - component: {fileID: 6550011111111111111}
   m_Layer: 7
   m_Name: CargoTruck
   m_TagString: Untagged
@@ -102,6 +102,20 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 27bf15b4a1e7b5b49abb4a144e3a8fe1, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::VehicleSpawnID
+--- !u!114 &6550011111111111111
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2876963977285442096}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6f8d3c2a9b714e5f8c1d2a7b4e9f6031, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VehicleAccessProfile
+  accessGroups:
+  - {fileID: 11400000, guid: b2c3d4e5f6478899aabbccddeeff0123, type: 2}
 --- !u!114 &6844508436197756639
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -254,16 +268,3 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
---- !u!114 &6550011111111111111
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2876963977285442096}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 6f8d3c2a9b714e5f8c1d2a7b4e9f6031, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::VehicleAccessProfile
-  accessGroups: []
