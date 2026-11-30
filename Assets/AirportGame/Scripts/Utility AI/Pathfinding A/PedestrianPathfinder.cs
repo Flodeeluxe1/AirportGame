@@ -133,6 +133,7 @@ public class PedestrianPathfinder : MonoBehaviour
             RequestToken = requestToken,
             Priority = (int)priority,
             Type = QueuedPathType.World,
+            NotifyOnFailure = true,
             RetryOnFailure = retryOnFailure,
             Target = target,
             StartFootprint = startFootprint,
