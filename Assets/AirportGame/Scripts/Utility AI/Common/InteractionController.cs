@@ -1109,6 +1109,16 @@ public class InteractionController : MonoBehaviour
             // the slot so the next queued user can proceed.
             if (exitTimedOut || !movement.HasArrived)
             {
+                if (mandatoryInteractionActive)
+                {
+                    exitingInteraction = false;
+                    CancelCurrentInteraction(
+                        exitTimedOut
+                            ? "Mandatory interaction exit timed out"
+                            : "Could not reach mandatory interaction exit point");
+                    yield break;
+                }
+
                 movement.Stop();
                 movement.AlignToInteractionPoint(completedProvider);
                 currentStatus = "Completed " + completedInteraction.DisplayName +
