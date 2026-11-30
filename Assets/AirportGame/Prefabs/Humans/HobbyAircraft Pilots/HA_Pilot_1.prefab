@@ -141,7 +141,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: c7709be7244004e4c82c90fbd2f24d5d, type: 2}
   isSecurityScreened: 1
   canAccessCriticalArea: 1
-  canAccessUnsecureArea: 0
+  canAccessUnsecureArea: 1
 --- !u!114 &9192837465012345678
 MonoBehaviour:
   m_ObjectHideFlags: 0
