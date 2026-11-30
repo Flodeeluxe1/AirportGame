@@ -117,7 +117,7 @@ public sealed class AutomaticFenceGate : MonoBehaviour
 
         bool authorisedVehicleStopped =
             IsVehicleDetected &&
-            TrafficFollowing.IsAnyAuthorizedVehicleStoppedAtGate(this);
+            IsAnyAuthorizedVehicleStoppedAtGate(this);
 
         if (authorisedVehicleStopped)
         {
