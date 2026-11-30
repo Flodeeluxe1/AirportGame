@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -30,6 +31,16 @@ public class PilotDepartureController : MonoBehaviour
     private double nextRetryTime;
     private GameTimeManager gameTimeManager;
     private long retryEventId;
+    private PedestrianAccessProfile accessProfile;
+    private AirportSecurityManager airportSecurityManager;
+    private Coroutine securityScreeningRoutine;
+    private InteractionProvider securityProvider;
+    private InteractionDefinition securityDefinition;
+    private InteractionQueue securityQueue;
+    private bool securityReservationHeld;
+    private bool securityPathFailed;
+    private double nextSecurityQueueRefresh;
+    private const float SecurityRetryInterval = 5f;
 
     public bool IsDeparting => isDeparting;
     public string CurrentStatus => currentStatus;
@@ -38,6 +49,8 @@ public class PilotDepartureController : MonoBehaviour
     {
         movement = GetComponent<PedestrianMovementController>();
         gameTimeManager = GameTimeManager.Instance;
+        accessProfile = GetComponent<PedestrianAccessProfile>();
+        airportSecurityManager = FindAnyObjectByType<AirportSecurityManager>();
     }
 
     private void OnEnable()
@@ -48,7 +61,14 @@ public class PilotDepartureController : MonoBehaviour
             gameTimeManager = GameTimeManager.Instance;
 
         if (movement != null)
+        {
             movement.Arrived += HandleMovementArrived;
+            movement.PathFailed += HandlePathFailed;
+        }
+        if (accessProfile == null)
+            accessProfile = GetComponent<PedestrianAccessProfile>();
+        if (airportSecurityManager == null)
+            airportSecurityManager = FindAnyObjectByType<AirportSecurityManager>();
 
         if (isDeparting && currentWaypoint < route.Count &&
             movement != null && !movement.IsMoving)
@@ -58,8 +78,17 @@ public class PilotDepartureController : MonoBehaviour
     private void OnDisable()
     {
         if (movement != null)
+        {
             movement.Arrived -= HandleMovementArrived;
+            movement.PathFailed -= HandlePathFailed;
+        }
 
+        if (securityScreeningRoutine != null)
+        {
+            StopCoroutine(securityScreeningRoutine);
+            securityScreeningRoutine = null;
+        }
+        ReleaseSecurityReservation();
         CancelRetryEvent();
     }
 
@@ -105,6 +134,35 @@ public class PilotDepartureController : MonoBehaviour
         currentWaypoint = 0;
         totalWaypoints = route.Count;
         nextRetryTime = GameTimeManager.SimulationTime;
+
+        if (airportSecurityManager == null)
+            airportSecurityManager = FindAnyObjectByType<AirportSecurityManager>();
+        if (accessProfile == null)
+            accessProfile = GetComponent<PedestrianAccessProfile>();
+
+        bool screeningRequired = airportSecurityManager != null &&
+            airportSecurityManager.GetAirportSecurity() == 1;
+        if (screeningRequired)
+        {
+            if (accessProfile == null)
+                accessProfile = gameObject.AddComponent<PedestrianAccessProfile>();
+
+            if (!accessProfile.IsSecurityScreened)
+            {
+                currentStatus = "Waiting for body security";
+                securityScreeningRoutine = StartCoroutine(ScreenBeforeDeparture());
+                return true;
+            }
+
+            accessProfile.SetCriticalAreaAccess(true);
+        }
+        else if (accessProfile != null)
+        {
+            accessProfile.SetSecurityScreened(true);
+            accessProfile.SetCriticalAreaAccess(true);
+            accessProfile.SetUnsecureAreaAccess(true);
+        }
+
         MoveToCurrentWaypoint();
         return true;
     }
@@ -138,6 +196,242 @@ public class PilotDepartureController : MonoBehaviour
             GetComponent<PilotWanderingController>();
         if (wandering != null)
             wandering.enabled = false;
+    }
+
+    private IEnumerator ScreenBeforeDeparture()
+    {
+        while (isDeparting && accessProfile != null &&
+               !accessProfile.IsSecurityScreened)
+        {
+            if (!PassengerJourneyController.TryFindNearestStation(
+                    PassengerJourneyStationRole.BodySecurity,
+                    transform.position,
+                    out InteractionProvider provider,
+                    out PlacedBuilding building))
+            {
+                currentStatus = "Waiting for an available body security station";
+                yield return WaitForSecurityRetry();
+                continue;
+            }
+
+            InteractionDefinition definition = null;
+            IReadOnlyList<InteractionDefinition> definitions = provider.Interactions;
+            for (int i = 0; i < definitions.Count; i++)
+            {
+                if (definitions[i] != null && provider.CanOffer(definitions[i]))
+                {
+                    definition = definitions[i];
+                    break;
+                }
+            }
+
+            if (definition == null)
+            {
+                currentStatus = "Waiting for an available body security interaction";
+                yield return WaitForSecurityRetry();
+                continue;
+            }
+
+            securityProvider = provider;
+            securityDefinition = definition;
+            securityQueue = provider.Queue != null && provider.Queue.QueueEnabled
+                ? provider.Queue
+                : null;
+
+            if (securityQueue != null)
+            {
+                float travelTime = movement.EstimateDirectTravelTime(
+                    provider.InteractionPosition);
+                if (!securityQueue.TryJoin(this, definition, travelTime))
+                {
+                    ReleaseSecurityReservation();
+                    currentStatus = "Waiting for body security queue capacity";
+                    yield return WaitForSecurityRetry();
+                    continue;
+                }
+            }
+            else
+            {
+                if (!provider.TryReserve(this, definition))
+                {
+                    ReleaseSecurityReservation();
+                    currentStatus = "Waiting for body security reservation";
+                    yield return WaitForSecurityRetry();
+                    continue;
+                }
+                securityReservationHeld = true;
+            }
+
+            bool routeFailed = false;
+            if (securityQueue != null)
+            {
+                nextSecurityQueueRefresh = 0d;
+                while (isDeparting && !securityQueue.IsActive(this))
+                {
+                    if (GameTimeManager.SimulationTime >= nextSecurityQueueRefresh)
+                    {
+                        nextSecurityQueueRefresh = GameTimeManager.SimulationTime + 0.5d;
+                        Vector3 queuePosition = securityQueue.GetQueuePosition(this);
+                        if (!movement.IsMoving && !movement.IsPathPending &&
+                            Vector3.Distance(transform.position, queuePosition) > 0.15f)
+                        {
+                            securityPathFailed = false;
+                            if (!movement.MoveToQueued(
+                                    queuePosition,
+                                    PedestrianPathfinder.PathRequestPriority.Mandatory))
+                            {
+                                routeFailed = true;
+                                break;
+                            }
+                        }
+                    }
+
+                    if (securityPathFailed)
+                    {
+                        routeFailed = true;
+                        break;
+                    }
+                    yield return null;
+                }
+
+                if (!isDeparting)
+                    yield break;
+            }
+
+            if (!routeFailed)
+            {
+                securityPathFailed = false;
+                if (!movement.MoveToQueued(
+                        provider,
+                        PedestrianPathfinder.PathRequestPriority.Mandatory,
+                        true))
+                    routeFailed = true;
+                else
+                {
+                    currentStatus = "Walking to body security";
+                    while (movement.IsMoving || movement.IsPathPending)
+                    {
+                        if (securityPathFailed || !isDeparting)
+                        {
+                            routeFailed = true;
+                            break;
+                        }
+                        yield return null;
+                    }
+
+                    if (!routeFailed && !movement.HasArrived)
+                        routeFailed = true;
+                }
+            }
+
+            if (!routeFailed && isDeparting && provider != null &&
+                provider.isActiveAndEnabled && provider.CanOffer(definition))
+            {
+                movement.AlignToAnimationPoint(provider);
+                currentStatus = "Performing body security";
+                float elapsed = 0f;
+                while (elapsed < definition.DurationSeconds)
+                {
+                    if (!provider.isActiveAndEnabled || !provider.CanOffer(definition))
+                    {
+                        routeFailed = true;
+                        break;
+                    }
+                    elapsed += GameTimeManager.SimulationDeltaTime;
+                    yield return null;
+                }
+
+                if (!routeFailed)
+                {
+                    accessProfile.SetSecurityScreened(true);
+                    accessProfile.SetCriticalAreaAccess(false);
+                    accessProfile.SetScreeningExitTransit(provider.HasAnimationExitPoint);
+
+                    if (provider.HasAnimationExitPoint)
+                    {
+                        securityPathFailed = false;
+                        if (!movement.MoveToAllowingOccupiedEndpointsQueued(
+                                provider.AnimationExitPosition,
+                                building,
+                                building,
+                                PedestrianPathfinder.PathRequestPriority.Mandatory))
+                            routeFailed = true;
+                        else
+                        {
+                            currentStatus = "Leaving body security";
+                            while (movement.IsMoving || movement.IsPathPending)
+                            {
+                                if (securityPathFailed || !isDeparting)
+                                {
+                                    routeFailed = true;
+                                    break;
+                                }
+                                yield return null;
+                            }
+
+                            if (!routeFailed && !movement.HasArrived)
+                                routeFailed = true;
+                        }
+                    }
+
+                    accessProfile.SetScreeningExitTransit(false);
+                    if (!routeFailed)
+                    {
+                        movement.AlignToInteractionPoint(provider);
+                        accessProfile.SetCriticalAreaAccess(true);
+                        ReleaseSecurityReservation();
+                        securityScreeningRoutine = null;
+                        currentStatus = "Screened - returning to aircraft";
+                        MoveToCurrentWaypoint();
+                        yield break;
+                    }
+                }
+            }
+
+            accessProfile.ResetSecurityClearance();
+            ReleaseSecurityReservation();
+            if (isDeparting)
+            {
+                currentStatus = "Body security route failed - retrying";
+                yield return WaitForSecurityRetry();
+            }
+        }
+
+        securityScreeningRoutine = null;
+    }
+
+    private IEnumerator WaitForSecurityRetry()
+    {
+        double retryAt = GameTimeManager.SimulationTime + SecurityRetryInterval;
+        while (isDeparting && GameTimeManager.SimulationTime < retryAt)
+            yield return null;
+    }
+
+    private void HandlePathFailed()
+    {
+        if (securityScreeningRoutine != null)
+        {
+            securityPathFailed = true;
+            return;
+        }
+
+        if (isDeparting)
+            ScheduleRetry();
+    }
+
+    private void ReleaseSecurityReservation()
+    {
+        if (securityQueue != null)
+            securityQueue.Leave(this);
+        else if (securityReservationHeld &&
+                 securityProvider != null &&
+                 securityDefinition != null)
+            securityProvider.ReleaseReservation(this, securityDefinition);
+
+        securityReservationHeld = false;
+        securityQueue = null;
+        securityProvider = null;
+        securityDefinition = null;
     }
 
     private bool BuildWalkAroundRoute(Vector3 boardingLocalOffset)
@@ -245,7 +539,7 @@ public class PilotDepartureController : MonoBehaviour
 
     private void HandleMovementArrived()
     {
-        if (!isDeparting)
+        if (!isDeparting || securityScreeningRoutine != null)
             return;
 
         CancelRetryEvent();
