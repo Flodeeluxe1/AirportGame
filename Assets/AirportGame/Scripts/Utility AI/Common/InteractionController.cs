@@ -120,7 +120,7 @@ public class InteractionController : MonoBehaviour
 
     private bool HasReachedJourneyDestination()
     {
-        if (!journeyInteractionsEnabled || movement == null || movement.IsMoving)
+        if (!journeyInteractionsEnabled || movement == null || movement.IsMoving || movement.IsPathPending)
             return false;
 
         Vector3 current = transform.position;
@@ -456,7 +456,7 @@ public class InteractionController : MonoBehaviour
             return;
         }
 
-        if (reservedInteraction != null ||
+        if (reservedInteraction != null || movement.IsPathPending ||
             (movement.IsMoving && !journeyInteractionsEnabled))
             return;
 
