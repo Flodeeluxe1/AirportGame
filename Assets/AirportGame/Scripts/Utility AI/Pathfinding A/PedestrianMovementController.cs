@@ -1393,7 +1393,10 @@ public class PedestrianMovementController : MonoBehaviour
         Vector3 toTarget = target - transform.position;
         toTarget.y = 0f;
 
-        Vector3 desiredDirection = toTarget.normalized;
+        float remainingDistance = toTarget.magnitude;
+        Vector3 desiredDirection = remainingDistance > 0.0001f
+            ? toTarget / remainingDistance
+            : Vector3.zero;
 
         // Give each pedestrian a slightly different walking pace and ease
         // into movement instead of starting at full speed immediately.
@@ -1418,22 +1421,39 @@ public class PedestrianMovementController : MonoBehaviour
         if (currentSpeed <= 0.001f)
             return true;
 
-        Vector3 targetAvoidanceOffset = GetAvoidanceOffset(desiredDirection);
+        float maximumStepDistance = currentSpeed * deltaTime;
+        bool reachesWaypoint = remainingDistance <= maximumStepDistance;
+
         float avoidanceLerp = 1f - Mathf.Exp(-avoidanceResponse * deltaTime);
+        Vector3 movementDirection;
+        Vector3 nextPosition;
 
-        currentAvoidanceOffset = Vector3.Lerp(
-            currentAvoidanceOffset,
-            targetAvoidanceOffset,
-            avoidanceLerp);
+        if (reachesWaypoint)
+        {
+            // Finish exactly on the waypoint rather than stepping past it.
+            // This is especially important at high simulation speeds, where
+            // a single movement step can otherwise exceed the arrival radius.
+            movementDirection = desiredDirection;
+            nextPosition = target;
+            currentAvoidanceOffset = Vector3.zero;
+        }
+        else
+        {
+            Vector3 targetAvoidanceOffset = GetAvoidanceOffset(desiredDirection);
+            currentAvoidanceOffset = Vector3.Lerp(
+                currentAvoidanceOffset,
+                targetAvoidanceOffset,
+                avoidanceLerp);
 
-        // Keep the steering offset perpendicular to the route direction.
-        currentAvoidanceOffset -=
-            Vector3.Dot(currentAvoidanceOffset, desiredDirection) * desiredDirection;
+            // Keep the steering offset perpendicular to the route direction.
+            currentAvoidanceOffset -=
+                Vector3.Dot(currentAvoidanceOffset, desiredDirection) * desiredDirection;
 
-        Vector3 movementDirection =
-            (desiredDirection + currentAvoidanceOffset).normalized;
-        Vector3 nextPosition =
-            transform.position + movementDirection * currentSpeed * deltaTime;
+            movementDirection =
+                (desiredDirection + currentAvoidanceOffset).normalized;
+            nextPosition =
+                transform.position + movementDirection * maximumStepDistance;
+        }
 
         // Local avoidance may only steer through cells and edges that the
         // pedestrian pathfinder considers traversable. If the sidestep is
