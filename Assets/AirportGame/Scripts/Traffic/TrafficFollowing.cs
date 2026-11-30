@@ -32,6 +32,7 @@ public sealed class TrafficFollowing : MonoBehaviour
     private VehicleAccessProfile accessProfile;
 
     public float CurrentSpeed { get; private set; }
+    internal VehicleAccessProfile AccessProfile => accessProfile;
 
     private void Awake()
     {
