@@ -557,6 +557,17 @@ public class PedestrianMovementController : MonoBehaviour
         };
     }
 
+    /// <summary>
+    /// Fast straight-line travel estimate for utility scoring and queue ordering.
+    /// Unlike EstimateTravelTime, this does not invoke A* and is safe to use
+    /// while many pedestrians are making decisions in the same frame.
+    /// </summary>
+    public float EstimateDirectTravelTime(Vector3 worldDestination)
+    {
+        return EstimateTravelTimeForDistance(
+            HorizontalDistance(transform.position, worldDestination));
+    }
+
     private float EstimateTravelTime(
         Vector3 start,
         Vector3 target,
@@ -575,7 +586,11 @@ public class PedestrianMovementController : MonoBehaviour
         }
 
         distance += HorizontalDistance(previous, target);
+        return EstimateTravelTimeForDistance(distance);
+    }
 
+    private float EstimateTravelTimeForDistance(float distance)
+    {
         float effectiveSpeed =
             Mathf.Max(0.1f, movementSpeed * individualSpeedMultiplier);
 
