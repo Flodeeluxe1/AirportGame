@@ -23,6 +23,8 @@ public class PedestrianMovementController : MonoBehaviour
     private PedestrianAccessProfile accessProfile;
     private int pathRequestVersion;
     private bool hasQueuedPathRequest;
+    private PedestrianPathfinder.PathRequestPriority pendingWorldRetryPriority =
+        PedestrianPathfinder.PathRequestPriority.Normal;
 
     internal PedestrianAccessProfile PathAccessProfile => AccessProfile;
 
@@ -190,7 +192,7 @@ public class PedestrianMovementController : MonoBehaviour
             hasPendingWorldRetry = false;
             bool retryStarted = MoveToWithRetryQueued(
                 retryDestination,
-                PedestrianPathfinder.PathRequestPriority.Mandatory);
+                pendingWorldRetryPriority);
             Log(
                 $"[PedestrianMovementController] Queue/destination path retry for '{name}'. " +
                 $"destination={retryDestination}; result={(retryStarted && isMoving ? "path found" : movementStatus)}.",
@@ -853,7 +855,8 @@ public class PedestrianMovementController : MonoBehaviour
         List<Vector3> calculatedPath,
         bool foundPath,
         bool notifyOnFailure,
-        bool retryOnFailure)
+        bool retryOnFailure,
+        PedestrianPathfinder.PathRequestPriority priority)
     {
         if (requestToken != pathRequestVersion)
             return;
@@ -872,6 +875,7 @@ public class PedestrianMovementController : MonoBehaviour
                 else
                 {
                     pendingWorldRetryDestination = requestedTarget;
+                    pendingWorldRetryPriority = priority;
                     hasPendingWorldRetry = true;
                     pendingInteractionRetryProvider = null;
                 }
@@ -1626,6 +1630,7 @@ public class PedestrianMovementController : MonoBehaviour
         pendingInteractionRetryProvider = null;
         hasPendingWorldRetry = false;
         pendingWorldRetryDestination = Vector3.zero;
+        pendingWorldRetryPriority = PedestrianPathfinder.PathRequestPriority.Normal;
         pendingInteractionRetryTime = 0f;
         currentSpeed = 0f;
         currentAvoidanceOffset = Vector3.zero;
