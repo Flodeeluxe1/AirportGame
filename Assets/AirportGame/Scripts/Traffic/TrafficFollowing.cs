@@ -22,11 +22,16 @@ public sealed class TrafficFollowing : MonoBehaviour
     private static readonly HashSet<TrafficFollowing> ActiveVehicles =
         new HashSet<TrafficFollowing>();
 
+    internal static IEnumerable<TrafficFollowing> ActiveVehiclesForGate =>
+        ActiveVehicles;
+
     private IReadOnlyList<Vector2Int> currentRoute;
     private RoadNetwork roadNetwork;
     private GridManager gridManager;
     private Vector3 previousPosition;
     private VehicleAccessProfile accessProfile;
+
+    public float CurrentSpeed { get; private set; }
 
     private void Awake()
     {
@@ -192,10 +197,11 @@ public sealed class TrafficFollowing : MonoBehaviour
 
     public float BrakeToStop(float currentSpeed)
     {
-        return Mathf.MoveTowards(
+        CurrentSpeed = Mathf.MoveTowards(
             currentSpeed,
             0f,
             braking * GameTimeManager.SimulationDeltaTime);
+        return CurrentSpeed;
     }
 
     public float GetFollowingSpeed(
@@ -255,11 +261,18 @@ public sealed class TrafficFollowing : MonoBehaviour
             }
         }
 
+        float gateSpeedLimit =
+            AutomaticFenceGate.GetVehicleApproachSpeedLimit(
+                transform,
+                braking);
+        targetSpeed = Mathf.Min(targetSpeed, gateSpeedLimit);
+
         float rate = targetSpeed < currentSpeed ? braking : acceleration;
-        return Mathf.MoveTowards(
+        CurrentSpeed = Mathf.MoveTowards(
             currentSpeed,
             targetSpeed,
             rate * GameTimeManager.SimulationDeltaTime);
+        return CurrentSpeed;
     }
 
     private bool TryGetLeaderProgressOnRoute(
