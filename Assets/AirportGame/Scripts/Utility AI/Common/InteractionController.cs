@@ -238,7 +238,7 @@ public class InteractionController : MonoBehaviour
         reservedInteraction = definition;
         currentInteractionName = definition.DisplayName;
 
-        if (!movement.TryMoveTo(provider))
+        if (!movement.MoveToQueued(provider, PedestrianPathfinder.PathRequestPriority.Mandatory, false))
         {
             FailMandatoryInteraction(provider, definition,
                 "No path to mandatory interaction");
@@ -279,7 +279,7 @@ public class InteractionController : MonoBehaviour
             interactionRoutine != null)
             return;
 
-        if (!movement.MoveToAllowingOccupiedEndpoints(
+        if (!movement.MoveToAllowingOccupiedEndpointsQueued(
                 journeyDestination,
                 journeyAllowedStartFootprint,
                 journeyAllowedTargetFootprint))
@@ -713,7 +713,7 @@ public class InteractionController : MonoBehaviour
         reservedInteraction = selected.Definition;
         currentInteractionName = selected.Definition.DisplayName;
 
-        if (!movement.MoveTo(selected.Provider))
+        if (!movement.MoveToQueued(selected.Provider, PedestrianPathfinder.PathRequestPriority.Optional))
         {
             CancelCurrentInteraction("Could not find a path to interaction");
             return false;
@@ -855,7 +855,7 @@ public class InteractionController : MonoBehaviour
                 nextQueuePositionRefresh = GameTimeManager.SimulationTime + queuePositionRefreshInterval;
                 lastQueueDestination = queuedProvider.InteractionPosition;
 
-                if (!movement.MoveTo(queuedProvider))
+                if (!movement.MoveToQueued(queuedProvider, PedestrianPathfinder.PathRequestPriority.Mandatory))
                     CancelQueuedInteraction("Could not reach interaction");
                 else
                     currentStatus = "Walking to " + currentInteractionName;
@@ -880,7 +880,7 @@ public class InteractionController : MonoBehaviour
         {
             lastQueueDestination = queuePosition;
 
-            if (!movement.MoveToWithRetry(queuePosition))
+            if (!movement.MoveToWithRetryQueued(queuePosition, PedestrianPathfinder.PathRequestPriority.Mandatory))
             {
                 CancelQueuedInteraction("Could not reach queue position");
                 return;
@@ -1053,7 +1053,7 @@ public class InteractionController : MonoBehaviour
             movement != null)
         {
             exitingInteraction = true;
-            if (!movement.TryMoveTo(completedProvider.AnimationExitPosition))
+            if (!movement.MoveToQueued(completedProvider.AnimationExitPosition, PedestrianPathfinder.PathRequestPriority.Mandatory))
             {
                 exitingInteraction = false;
                 CancelCurrentInteraction("Could not find a path through interaction exit");
