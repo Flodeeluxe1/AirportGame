@@ -285,7 +285,7 @@ public class AirlinePassengerAgent : MonoBehaviour
 
             case PassengerJourneyController.JourneyStage.TravellingToBoardingGate:
                 state = JourneyState.WalkingToTerminal;
-                if (!movement.MoveToAllowingOccupiedEndpoints(
+                if (!movement.MoveToAllowingOccupiedEndpointsQueued(
                         departureGatePosition, null, departureGateFootprint))
                 {
                     state = JourneyState.ProcessingDepartureJourney;
@@ -515,7 +515,7 @@ public class AirlinePassengerAgent : MonoBehaviour
                 true, stopPosition, gateFootprint, busStopFootprint);
 
         state = JourneyState.WalkingToBusStop;
-        if (!movement.MoveToAllowingOccupiedEndpoints(
+        if (!movement.MoveToAllowingOccupiedEndpointsQueued(
                 stopPosition, gateFootprint, busStopFootprint))
         {
             state = JourneyState.Uninitialized;
@@ -651,7 +651,7 @@ public class AirlinePassengerAgent : MonoBehaviour
                 true, terminalPosition, carFootprint, gateFootprint);
 
         state = JourneyState.WalkingToTerminal;
-        if (!movement.MoveToAllowingOccupiedEndpoints(
+        if (!movement.MoveToAllowingOccupiedEndpointsQueued(
                 terminalPosition, carFootprint, gateFootprint))
         {
             state = JourneyState.Uninitialized;
@@ -687,7 +687,7 @@ public class AirlinePassengerAgent : MonoBehaviour
                 true, pickupPosition, gateFootprint, parkingFootprint);
 
         state = JourneyState.WalkingToCarPickup;
-        if (!movement.MoveToAllowingOccupiedEndpoints(
+        if (!movement.MoveToAllowingOccupiedEndpointsQueued(
                 pickupPosition, gateFootprint, parkingFootprint))
         {
             state = JourneyState.Uninitialized;
@@ -820,9 +820,9 @@ public class AirlinePassengerAgent : MonoBehaviour
 
         // Prefer a direct route. If the exact gate point is blocked, let the
         // pathfinder search for a nearby walkable approach instead.
-        if (!movement.MoveToAllowingOccupiedEndpoints(
+        if (!movement.MoveToAllowingOccupiedEndpointsQueued(
                 terminalPosition, busStopFootprint, gateFootprint) &&
-            !movement.TryMoveToNearby(terminalPosition, disembarkPosition))
+            !movement.MoveToNearbyQueued(terminalPosition, disembarkPosition, null, PedestrianPathfinder.PathRequestPriority.Mandatory))
         {
             Debug.LogWarning(
                 $"AirlinePassengerAgent: Passenger {flightOperationId} was detached at the bus stop but no pedestrian route to the terminal could be found.",
@@ -846,7 +846,7 @@ public class AirlinePassengerAgent : MonoBehaviour
         if (interactions != null)
             interactions.SetExternallyControlled(true);
 
-        if (!movement.MoveTo(terminalPosition))
+        if (!movement.MoveToQueued(terminalPosition, PedestrianPathfinder.PathRequestPriority.Mandatory))
         {
             state = previousState;
             if (interactions != null && previousState == JourneyState.AtTerminal)
