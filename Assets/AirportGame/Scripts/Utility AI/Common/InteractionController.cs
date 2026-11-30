@@ -543,7 +543,7 @@ public class InteractionController : MonoBehaviour
     public bool TryStartUrgentNeedInteraction()
     {
         if (!isActiveAndEnabled || externallyControlled || !CanWander ||
-            movement == null || movement.IsMoving)
+            movement == null || movement.IsMoving || movement.IsPathPending)
             return false;
 
         nextDecisionTime = GameTimeManager.SimulationTime + decisionInterval;
@@ -554,7 +554,7 @@ public class InteractionController : MonoBehaviour
     public bool TryStartRandomNeedInteraction()
     {
         if (!isActiveAndEnabled || externallyControlled || !CanWander ||
-            movement == null || movement.IsMoving)
+            movement == null || movement.IsMoving || movement.IsPathPending)
             return false;
 
         nextDecisionTime = GameTimeManager.SimulationTime + decisionInterval;
