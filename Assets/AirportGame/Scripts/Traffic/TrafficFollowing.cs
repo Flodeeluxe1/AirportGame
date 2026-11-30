@@ -26,6 +26,12 @@ public sealed class TrafficFollowing : MonoBehaviour
     private RoadNetwork roadNetwork;
     private GridManager gridManager;
     private Vector3 previousPosition;
+    private VehicleAccessProfile accessProfile;
+
+    private void Awake()
+    {
+        accessProfile = GetComponent<VehicleAccessProfile>();
+    }
 
     public string LastRayHitCollider => "None";
     public string LastRayDirection => "Route";
@@ -105,6 +111,79 @@ public sealed class TrafficFollowing : MonoBehaviour
             {
                 return true;
             }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Detects authorised vehicles while also reporting any vehicle occupying
+    /// or crossing the box. The latter lets an already-open gate remain open
+    /// until the detection zone is clear, even if an unauthorised vehicle
+    /// follows closely behind an authorised one.
+    /// </summary>
+    public static bool IsAnyAuthorizedVehicleInsideOrCrossingBox(
+        Transform boxTransform,
+        Vector3 localCenter,
+        Vector3 localSize,
+        IReadOnlyList<AccessGroup> allowedGroups,
+        out bool anyVehicleDetected)
+    {
+        anyVehicleDetected = false;
+        if (boxTransform == null)
+            return false;
+
+        Bounds localBounds = new Bounds(localCenter, localSize);
+
+        foreach (TrafficFollowing vehicle in ActiveVehicles)
+        {
+            if (vehicle == null ||
+                !vehicle.isActiveAndEnabled ||
+                !vehicle.gameObject.activeInHierarchy)
+            {
+                continue;
+            }
+
+            Vector3 currentLocalPosition =
+                boxTransform.InverseTransformPoint(vehicle.transform.position);
+
+            bool detected = localBounds.Contains(currentLocalPosition);
+            if (!detected)
+            {
+                Vector3 previousLocalPosition =
+                    boxTransform.InverseTransformPoint(vehicle.previousPosition);
+
+                detected = localBounds.Contains(previousLocalPosition);
+                if (!detected)
+                {
+                    Vector3 movement = currentLocalPosition - previousLocalPosition;
+                    float movementDistance = movement.magnitude;
+
+                    if (movementDistance > 0.0001f)
+                    {
+                        Ray movementRay = new Ray(
+                            previousLocalPosition,
+                            movement / movementDistance);
+
+                        detected = localBounds.IntersectRay(
+                            movementRay,
+                            out float hitDistance) &&
+                            hitDistance <= movementDistance;
+                    }
+                }
+            }
+
+            if (!detected)
+                continue;
+
+            anyVehicleDetected = true;
+
+            VehicleAccessProfile profile = vehicle.accessProfile;
+            bool hasPublicAccess = profile == null ||
+                profile.HasAnyAccessGroup(allowedGroups);
+
+            if (hasPublicAccess)
+                return true;
         }
 
         return false;
