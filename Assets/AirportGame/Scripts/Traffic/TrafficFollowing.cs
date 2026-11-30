@@ -22,7 +22,7 @@ public sealed class TrafficFollowing : MonoBehaviour
     private static readonly HashSet<TrafficFollowing> ActiveVehicles =
         new HashSet<TrafficFollowing>();
 
-    internal static IEnumerable<TrafficFollowing> ActiveVehiclesForGate =>
+    internal static HashSet<TrafficFollowing> ActiveVehiclesForGate =>
         ActiveVehicles;
 
     private IReadOnlyList<Vector2Int> currentRoute;
