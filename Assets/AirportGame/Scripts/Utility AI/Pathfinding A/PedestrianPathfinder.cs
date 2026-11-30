@@ -45,6 +45,7 @@ public class PedestrianPathfinder : MonoBehaviour
     private readonly int[] neighborOrder = new int[8];
 
     [Header("Path Request Queue")]
+    [Tooltip("Maximum queued route requests started per frame. Mandatory journeys are processed before optional AI routes.")]
     [Min(1)]
     [SerializeField] private int maxQueuedPathRequestsPerFrame = 2;
 
