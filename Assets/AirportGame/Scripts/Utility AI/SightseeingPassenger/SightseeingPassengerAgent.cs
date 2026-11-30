@@ -360,7 +360,8 @@ public class SightseeingPassengerAgent : MonoBehaviour
                 movement.IsMoving || interactionController.DebugActivity != "None")
                 return;
 
-            if (HasUrgentNeedsBeforeSecurity())
+            if (HasUrgentNeedsBeforeSecurity() &&
+                interactionController.TryStartUrgentNeedInteraction())
                 return;
 
             securityScreeningPending = false;
