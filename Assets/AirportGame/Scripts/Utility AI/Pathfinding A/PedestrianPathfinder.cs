@@ -55,7 +55,7 @@ public class PedestrianPathfinder : MonoBehaviour
         Mandatory = 2
     }
 
-    private enum QueuedPathType
+    internal enum QueuedPathType
     {
         World,
         Interaction,
