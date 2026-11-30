@@ -108,6 +108,8 @@ public class InteractionController : MonoBehaviour
 
     public string CurrentStatus => currentStatus;
     public bool IsExternallyControlled => externallyControlled;
+    public bool HasActiveInteraction =>
+        reservedProvider != null || queuedProvider != null || interactionRoutine != null;
     public event Action<InteractionProvider, InteractionDefinition> MandatoryInteractionCompleted;
     public event Action<InteractionProvider, InteractionDefinition, string> MandatoryInteractionFailed;
 
