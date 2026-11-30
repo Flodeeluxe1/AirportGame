@@ -209,7 +209,7 @@ public class AirlinePassengerAgent : MonoBehaviour
             pendingTerminalFallback = false;
             if (!movement.MoveToNearbyQueued(
                     pendingTerminalFallbackTarget,
-                    pendingTerminalFallbackStart,
+                    transform.position,
                     pendingTerminalFallbackBuilding,
                     PedestrianPathfinder.PathRequestPriority.Mandatory))
             {
