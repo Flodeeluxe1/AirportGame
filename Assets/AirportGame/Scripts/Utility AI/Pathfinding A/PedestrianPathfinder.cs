@@ -163,6 +163,8 @@ public class PedestrianPathfinder : MonoBehaviour
             ProviderPosition = provider.InteractionPosition,
             TargetFootprint = provider.GetComponentInParent<PlacedBuilding>(),
             NotifyOnFailure = notifyOnFailure,
+            LogDiagnostics = provider.name.IndexOf(
+                "Boarding", StringComparison.OrdinalIgnoreCase) >= 0,
             RetryOnFailure = !notifyOnFailure
         });
     }
