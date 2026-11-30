@@ -166,5 +166,5 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::TrafficFollowing
   desiredFollowingDistance: 4.5
   routeMatchTolerance: 1.25
-  acceleration: 4
-  braking: 8
+  acceleration: 2
+  braking: 2

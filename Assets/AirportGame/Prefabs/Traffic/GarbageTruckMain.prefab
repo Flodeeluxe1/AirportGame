@@ -124,7 +124,7 @@ MonoBehaviour:
   desiredFollowingDistance: 4.5
   routeMatchTolerance: 1.25
   acceleration: 2
-  braking: 4
+  braking: 2
 --- !u!1001 &5802615123071589599
 PrefabInstance:
   m_ObjectHideFlags: 0

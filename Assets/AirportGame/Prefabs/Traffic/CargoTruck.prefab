@@ -177,7 +177,7 @@ MonoBehaviour:
   desiredFollowingDistance: 1.5
   routeMatchTolerance: 1.25
   acceleration: 3
-  braking: 5
+  braking: 3
 --- !u!1 &8806304708130241379
 GameObject:
   m_ObjectHideFlags: 0
