@@ -101,6 +101,37 @@ public class SightseeingPassengerAgent : MonoBehaviour
     public bool IsWalkingToCheckIn => state == PassengerState.QueuedForCheckIn ||
         state == PassengerState.WalkingToCheckIn || state == PassengerState.CheckingIn;
     public PedestrianMovementController Movement => movement;
+    public float DebugSecondsUntilWanderDecision =>
+        state == PassengerState.WaitingInTerminal
+            ? Mathf.Max(0f, (float)(nextWander - GameTimeManager.SimulationTime))
+            : -1f;
+
+    public string DebugWanderDecision
+    {
+        get
+        {
+            if (!isActiveAndEnabled) return "Sightseeing passenger agent disabled";
+            if (state != PassengerState.WaitingInTerminal)
+                return "Inactive: passenger state is " + state;
+            if (securityScreeningPending)
+                return "Paused: security screening is pending";
+            if (securityScreeningActive)
+                return "Paused: body-security interaction is active";
+            if (restingSeatProvider != null || restingAtSeat)
+                return "Paused: passenger is completing the 10-minute seat rest";
+            if (movement == null) return "Blocked: PedestrianMovementController missing";
+            if (movement.IsPathPending) return "Waiting: route is pending in shared A* queue";
+            if (movement.IsMoving) return "Waiting: passenger is following an active route";
+            if (interactionController == null) return "Blocked: InteractionController missing";
+            if (!interactionController.enabled) return "Blocked: InteractionController disabled";
+            if (interactionController.DebugActivity != "None")
+                return "Paused: interaction activity is " + interactionController.DebugActivity;
+            if (GameTimeManager.SimulationTime < nextWander)
+                return "Waiting for next decision interval";
+            if (pathfinder == null) return "Blocked: PedestrianPathfinder missing";
+            return "Eligible: next Update will attempt seat-rest (95%), random need (1%) or wander (4%)";
+        }
+    }
 
     public void SetDepartureUrgency(float urgency)
     {
