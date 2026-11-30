@@ -73,6 +73,10 @@ public class InteractionController : MonoBehaviour
     [Min(1f)]
     [SerializeField] private float interactionExitTimeout = 20f;
 
+    [Header("Debug")]
+    [SerializeField] private bool logInteractionLifecycle;
+
+
     [Header("Runtime")]
     [SerializeField] private string currentStatus = "Idle";
     [SerializeField] private string currentInteractionName;
@@ -1060,6 +1064,7 @@ public class InteractionController : MonoBehaviour
         }
 
         currentStatus = "Completed " + completedInteraction.DisplayName;
+        TraceInteractionLifecycle("completion-started", completedProvider, completedInteraction);
 
         // Some interactions (for example, body security) are pass-through
         // stations. Walk to their optional exit point before releasing the
@@ -1132,14 +1137,16 @@ public class InteractionController : MonoBehaviour
         else if (completedProvider != null && movement != null)
         {
             // Preserve the existing return-to-approach behaviour by default.
+            TraceInteractionLifecycle("align-approach-start", completedProvider, completedInteraction);
             movement.AlignToInteractionPoint(completedProvider);
+            TraceInteractionLifecycle("align-approach-finished", completedProvider, completedInteraction);
         }
-
-        interactionRoutine = null;
 
         if (queuedProvider != null && queuedProvider.Queue != null)
         {
+            TraceInteractionLifecycle("queue-complete-start", queuedProvider, queuedInteraction);
             queuedProvider.Queue.Complete(this);
+            TraceInteractionLifecycle("queue-complete-returned", queuedProvider, queuedInteraction);
             queuedProvider = null;
             queuedInteraction = null;
             reservedProvider = null;
@@ -1148,9 +1155,13 @@ public class InteractionController : MonoBehaviour
         }
         else
         {
+            TraceInteractionLifecycle("reservation-release-start", completedProvider, completedInteraction);
             ReleaseCurrentReservation();
+            TraceInteractionLifecycle("reservation-release-finished", completedProvider, completedInteraction);
         }
 
+        interactionRoutine = null;
+        TraceInteractionLifecycle("completion-cleanup-finished", completedProvider, completedInteraction);
         nextDecisionTime = GameTimeManager.SimulationTime + decisionInterval;
 
         if (mandatoryInteractionActive)
@@ -1164,6 +1175,32 @@ public class InteractionController : MonoBehaviour
         ResumeJourneyRoute();
     }
 
+    private void TraceInteractionLifecycle(string phase, InteractionProvider provider, InteractionDefinition definition)
+    {
+        if (!logInteractionLifecycle)
+            return;
+
+        string providerName = provider != null ? provider.name : "<none>";
+        string interactionName = definition != null ? definition.DisplayName : "<none>";
+        string queueState = provider != null && provider.Queue != null
+            ? "queueActive=" + provider.Queue.IsActive(this) + ", queueWaiting=" + provider.Queue.WaitingCount
+            : "queue=none";
+
+        Debug.Log(
+            "[InteractionTrace] " + phase +
+            " | frame=" + Time.frameCount +
+            " | simTime=" + GameTimeManager.SimulationTime.ToString("F2") +
+            " | agent=" + name +
+            " | provider=" + providerName +
+            " | interaction=" + interactionName +
+            " | status=" + currentStatus +
+            " | routine=" + (interactionRoutine != null) +
+            " | reserved=" + (reservedProvider != null) +
+            " | queued=" + (queuedProvider != null) +
+            " | pathPending=" + (movement != null && movement.IsPathPending) +
+            " | " + queueState,
+            this);
+    }
     private void PauseInteractionNeedDecay()
     {
         ResumeInteractionNeedDecay();
