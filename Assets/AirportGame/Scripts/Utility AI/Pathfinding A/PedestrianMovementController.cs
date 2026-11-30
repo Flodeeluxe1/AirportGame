@@ -187,9 +187,9 @@ public class PedestrianMovementController : MonoBehaviour
         {
             Vector3 retryDestination = pendingWorldRetryDestination;
             hasPendingWorldRetry = false;
-            bool retryStarted = MoveToWorldPosition(
-                retryDestination, false, true,
-                retryOnImmediateFailure: true);
+            bool retryStarted = MoveToWithRetryQueued(
+                retryDestination,
+                PedestrianPathfinder.PathRequestPriority.Mandatory);
             Log(
                 $"[PedestrianMovementController] Queue/destination path retry for '{name}'. " +
                 $"destination={retryDestination}; result={(retryStarted && isMoving ? "path found" : movementStatus)}.",
@@ -199,7 +199,10 @@ public class PedestrianMovementController : MonoBehaviour
 
         InteractionProvider provider = pendingInteractionRetryProvider;
         pendingInteractionRetryProvider = null;
-        bool interactionRetryStarted = MoveToInteraction(provider, false);
+        bool interactionRetryStarted = MoveToQueued(
+            provider,
+            PedestrianPathfinder.PathRequestPriority.Mandatory,
+            false);
         Log(
             $"[PedestrianMovementController] Initial path retry for '{name}'. " +
             $"provider={provider.name}; result={(interactionRetryStarted && isMoving ? "path found" : movementStatus)}.",
