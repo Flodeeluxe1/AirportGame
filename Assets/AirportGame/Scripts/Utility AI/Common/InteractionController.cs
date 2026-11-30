@@ -210,7 +210,7 @@ public class InteractionController : MonoBehaviour
 
         if (provider.Queue != null && provider.Queue.QueueEnabled)
         {
-            float travelTime = movement.EstimateTravelTime(provider);
+            float travelTime = movement.EstimateDirectTravelTime(provider.InteractionPosition);
             if (float.IsInfinity(travelTime) || float.IsNaN(travelTime) ||
                 !provider.Queue.TryJoin(this, definition, travelTime))
             {
@@ -505,7 +505,7 @@ public class InteractionController : MonoBehaviour
                 if (!travelTimeCalculated)
                 {
                     travelTimeCalculated = true;
-                    providerTravelTime = movement.EstimateTravelTime(provider);
+                    providerTravelTime = movement.EstimateDirectTravelTime(provider.InteractionPosition);
                 }
 
                 if (!float.IsInfinity(providerTravelTime) &&
@@ -609,7 +609,7 @@ public class InteractionController : MonoBehaviour
                 if (!travelTimeCalculated)
                 {
                     travelTimeCalculated = true;
-                    providerTravelTime = movement.EstimateTravelTime(provider);
+                    providerTravelTime = movement.EstimateDirectTravelTime(provider.InteractionPosition);
                 }
 
                 float travelTime = providerTravelTime;
