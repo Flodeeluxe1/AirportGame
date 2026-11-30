@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -17,6 +18,11 @@ public sealed class AutomaticFenceGate : MonoBehaviour
     [Min(0.01f)]
     [SerializeField] private float slideSpeed = 2.5f;
 
+    [Header("Vehicle Access")]
+    [Tooltip("Vehicle access groups permitted to open this gate. Empty means Public only.")]
+    [SerializeField] private List<AccessGroup> allowedVehicleGroups =
+        new List<AccessGroup>();
+
     [Header("Vehicle Detection")]
     [Tooltip("Detection box size in this gate's local space. It covers both approach directions.")]
     [SerializeField] private Vector3 detectionBoxSize =
@@ -34,6 +40,7 @@ public sealed class AutomaticFenceGate : MonoBehaviour
 
     public bool IsOpen { get; private set; }
     public bool IsVehicleDetected { get; private set; }
+    public bool IsAnyVehicleDetected { get; private set; }
 
     private void Awake()
     {
@@ -73,10 +80,14 @@ public sealed class AutomaticFenceGate : MonoBehaviour
             return;
 
         IsVehicleDetected =
-            TrafficFollowing.IsAnyVehicleInsideOrCrossingBox(
+            TrafficFollowing.IsAnyAuthorizedVehicleInsideOrCrossingBox(
                 transform,
                 detectionBoxCenter,
-                detectionBoxSize);
+                detectionBoxSize,
+                allowedVehicleGroups,
+                out bool anyVehicleDetected);
+
+        IsAnyVehicleDetected = anyVehicleDetected;
 
         if (IsVehicleDetected)
         {
@@ -89,7 +100,12 @@ public sealed class AutomaticFenceGate : MonoBehaviour
                 clearTimer - Time.unscaledDeltaTime);
         }
 
-        IsOpen = IsVehicleDetected || clearTimer > 0f;
+        // Do not open for an unauthorised vehicle. If one follows an authorised
+        // vehicle through an already-open gate, keep the panel open until the
+        // detection area is clear to avoid closing on it.
+        IsOpen = IsVehicleDetected ||
+                 (IsOpen && IsAnyVehicleDetected) ||
+                 clearTimer > 0f;
 
         Vector3 targetLocalPosition = closedLocalPosition;
 
@@ -140,6 +156,10 @@ public sealed class AutomaticFenceGate : MonoBehaviour
 
     private void OnValidate()
     {
+        if (allowedVehicleGroups == null)
+            allowedVehicleGroups = new List<AccessGroup>();
+
+        allowedVehicleGroups.RemoveAll(group => group == null);
         detectionBoxSize.x = Mathf.Max(0.1f, detectionBoxSize.x);
         detectionBoxSize.y = Mathf.Max(0.1f, detectionBoxSize.y);
         detectionBoxSize.z = Mathf.Max(0.1f, detectionBoxSize.z);
