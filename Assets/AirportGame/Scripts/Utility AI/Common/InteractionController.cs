@@ -130,6 +130,7 @@ public class InteractionController : MonoBehaviour
     public bool IsExternallyControlled => externallyControlled;
     public bool HasActiveInteraction =>
         reservedProvider != null || queuedProvider != null || interactionRoutine != null;
+    public event Action<InteractionProvider, InteractionDefinition> InteractionCompleted;
     public event Action<InteractionProvider, InteractionDefinition> MandatoryInteractionCompleted;
     public event Action<InteractionProvider, InteractionDefinition, string> MandatoryInteractionFailed;
 
@@ -1235,6 +1236,11 @@ public class InteractionController : MonoBehaviour
         }
 
         nextDecisionTime = GameTimeManager.SimulationTime + decisionInterval;
+
+        // Notify passenger activity controllers only after the provider queue
+        // and reservation have been released. They can immediately reconsider
+        // any other unmet needs before starting optional wandering or seat rest.
+        InteractionCompleted?.Invoke(completedProvider, completedInteraction);
 
         if (mandatoryInteractionActive)
         {
