@@ -28,6 +28,7 @@ public class AirportCargoOutgoingBaggageJob : MonoBehaviour
     [Header("Runtime Status")]
     [SerializeField] private string jobStatus = "Idle";
     [SerializeField] private string currentOperationId;
+    [SerializeField] private string currentRequestKey;
     [SerializeField] private int reservedPackageCount;
     [SerializeField] private int loadedPackageCount;
 
@@ -60,7 +61,8 @@ public class AirportCargoOutgoingBaggageJob : MonoBehaviour
         AircraftTurnaroundController requestingAircraft,
         AircraftGate assignedActualGate,
         string operationId,
-        CargoZone startingZone = null)
+        CargoZone startingZone = null,
+        string requestKey = null)
     {
         if (IsBusy)
         {
@@ -143,6 +145,9 @@ public class AirportCargoOutgoingBaggageJob : MonoBehaviour
         manifest = requestedManifest;
         actualGate = assignedActualGate;
         currentOperationId = operationId;
+        currentRequestKey = string.IsNullOrWhiteSpace(requestKey)
+            ? operationId
+            : requestKey;
 
         reservedPackageIds.Clear();
         reservedPackageCount = 0;
@@ -394,6 +399,15 @@ private void CollectAndReservePackages()
         }
 
         state = JobState.DrivingToAircraftGate;
+
+        if (AirportBaggageDispatcher.Instance != null)
+        {
+            AirportBaggageDispatcher.Instance.NotifyOutgoingPackagesReserved(
+                vehicle,
+                currentRequestKey,
+                reservedPackageCount
+            );
+        }
     }
 
     private bool TryDriveToZoneWithAvailablePackages(
@@ -631,6 +645,14 @@ private void CollectAndReservePackages()
         loadedPackageCount++;
         reservedPackageCount = reservedPackageIds.Count;
 
+        if (AirportBaggageDispatcher.Instance != null)
+        {
+            AirportBaggageDispatcher.Instance.NotifyOutgoingPackageLoaded(
+                vehicle,
+                currentRequestKey
+            );
+        }
+
         Log(
             $"{name}: Loaded outgoing bag {loadedPackageCount}/" +
             $"{manifest.ExpectedOutgoingBaggageCount} for " +
@@ -680,6 +702,7 @@ private void CollectAndReservePackages()
             : "Trip completed - more baggage remains";
 
         string completedOperationId = currentOperationId;
+        string completedRequestKey = currentRequestKey;
 
         ResetJob(keepStatus: true);
 
@@ -688,7 +711,8 @@ private void CollectAndReservePackages()
             AirportBaggageDispatcher.Instance
                 .NotifyOutgoingRequestCompleted(
                     vehicle,
-                    completedOperationId
+                    completedOperationId,
+                    completedRequestKey
                 );
         }
 
@@ -768,6 +792,7 @@ private void CollectAndReservePackages()
         jobStatus = "Failed: " + reason;
 
         string failedOperationId = currentOperationId;
+        string failedRequestKey = currentRequestKey;
 
         ResetJob(keepStatus: true);
 
@@ -777,7 +802,7 @@ private void CollectAndReservePackages()
             AirportBaggageDispatcher.Instance
                 .NotifyOutgoingAssignmentFailed(
                     vehicle,
-                    failedOperationId,
+                    failedRequestKey,
                     reason
                 );
         }
@@ -790,6 +815,7 @@ private void CollectAndReservePackages()
         actualGate = null;
         cargoZone = null;
         currentOperationId = string.Empty;
+        currentRequestKey = string.Empty;
 
         reservedPackageIds.Clear();
         reservedPackageCount = 0;
