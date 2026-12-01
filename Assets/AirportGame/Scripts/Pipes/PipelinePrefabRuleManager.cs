@@ -74,6 +74,7 @@ public sealed class PipelinePrefabRuleManager : MonoBehaviour
         FuelConnector.ConnectorRegistered += HandleConnectorRegistered;
         FuelConnector.ConnectorUnregistered += HandleConnectorUnregistered;
         RebuildConnectorCellCache();
+        SynchronizePathfindingObstacles();
     }
 
     private void OnDisable()
