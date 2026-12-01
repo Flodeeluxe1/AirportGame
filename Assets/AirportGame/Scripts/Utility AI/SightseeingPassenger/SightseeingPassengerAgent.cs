@@ -129,7 +129,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
             if (GameTimeManager.SimulationTime < nextWander)
                 return "Waiting for next decision interval";
             if (pathfinder == null) return "Blocked: PedestrianPathfinder missing";
-            return "Eligible: next Update will attempt seat-rest (95%), random need (1%) or wander (4%)";
+            return "Eligible: next Update checks unmet needs before seat-rest or wandering";
         }
     }
 
@@ -168,6 +168,8 @@ public class SightseeingPassengerAgent : MonoBehaviour
         if (interactionController == null)
             interactionController = gameObject.AddComponent<InteractionController>();
         interactionController.enabled = false;
+        interactionController.InteractionCompleted -= HandleInteractionCompleted;
+        interactionController.InteractionCompleted += HandleInteractionCompleted;
         interactionController.MandatoryInteractionCompleted -= HandleMandatoryInteractionCompleted;
         interactionController.MandatoryInteractionCompleted += HandleMandatoryInteractionCompleted;
         interactionController.MandatoryInteractionFailed -= HandleMandatoryInteractionFailed;
@@ -414,6 +416,12 @@ public class SightseeingPassengerAgent : MonoBehaviour
             return;
 
         nextWander = GameTimeManager.SimulationTime + Random.Range(8f, 18f);
+
+        // Handle any other worthwhile need before the optional seat-rest or
+        // exploration roll. Candidate selection remains shared with all
+        // other InteractionController users and respects access restrictions.
+        if (interactionController.TryStartUrgentNeedInteraction())
+            return;
 
         float activityRoll = Random.value;
         if (activityRoll < 0.95f && TryBeginSeatRest())
@@ -876,6 +884,18 @@ public class SightseeingPassengerAgent : MonoBehaviour
         }
     }
 
+    private void HandleInteractionCompleted(
+        InteractionProvider provider,
+        InteractionDefinition definition)
+    {
+        if (state == PassengerState.WaitingInTerminal)
+        {
+            // Reconsider other unmet needs immediately after releasing the
+            // completed provider, rather than waiting through another wander interval.
+            nextWander = GameTimeManager.SimulationTime;
+        }
+    }
+
     private void HandleMandatoryInteractionCompleted(
         InteractionProvider provider,
         InteractionDefinition definition)
@@ -1299,6 +1319,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
         }
         if (interactionController != null)
         {
+            interactionController.InteractionCompleted -= HandleInteractionCompleted;
             interactionController.MandatoryInteractionCompleted -= HandleMandatoryInteractionCompleted;
             interactionController.MandatoryInteractionFailed -= HandleMandatoryInteractionFailed;
         }
