@@ -70,6 +70,11 @@ public class AirportBaggageDispatcher : MonoBehaviour
     private readonly List<AirportCargoVehicleController> stagedVehicleOrder =
         new List<AirportCargoVehicleController>();
 
+    // One cargo zone is assigned to each aircraft operation so inbound and
+    // outbound baggage for that flight are staged and collected together.
+    private readonly Dictionary<string, CargoZone> operationCargoZones =
+        new Dictionary<string, CargoZone>();
+
     private int nextRequestSequence;
 
     public int QueuedRequestCount => queuedRequestCount;
@@ -99,6 +104,59 @@ public class AirportBaggageDispatcher : MonoBehaviour
     {
         if (Instance == this)
             Instance = null;
+    }
+
+    public CargoZone GetCargoZoneForOperation(string operationId)
+    {
+        if (string.IsNullOrWhiteSpace(operationId) ||
+            !operationCargoZones.TryGetValue(operationId, out CargoZone zone) ||
+            zone == null)
+        {
+            return null;
+        }
+
+        return zone;
+    }
+
+    public CargoZone GetOrReserveCargoZoneForOperation(
+        string operationId,
+        Vector3 searchOrigin)
+    {
+        if (string.IsNullOrWhiteSpace(operationId))
+            return null;
+
+        CargoZone assignedZone = GetCargoZoneForOperation(operationId);
+        if (assignedZone != null)
+        {
+            if (assignedZone.TryReserveForFlight(operationId))
+                return assignedZone;
+
+            operationCargoZones.Remove(operationId);
+        }
+
+        List<CargoZone> zones =
+            CargoZone.GetZonesSortedByDistance(searchOrigin);
+
+        foreach (CargoZone zone in zones)
+        {
+            if (zone == null ||
+                zone.AirportVehicleStopPoint == null ||
+                zone.CargoAreaPoint == null ||
+                !zone.TryReserveForFlight(operationId))
+            {
+                continue;
+            }
+
+            operationCargoZones[operationId] = zone;
+            Log(
+                $"{name}: Assigned cargo zone '{zone.name}' to operation " +
+                $"{operationId}; incoming and outgoing baggage will use this zone.",
+                zone
+            );
+            return zone;
+        }
+
+        return null;
     }
 
     public void RegisterVehicle(AirportCargoVehicleController vehicle)
