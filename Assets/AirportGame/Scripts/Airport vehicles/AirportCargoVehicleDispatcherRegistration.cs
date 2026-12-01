@@ -11,7 +11,7 @@ public class AirportCargoVehicleDispatcherRegistration : MonoBehaviour
     private AirportCargoVehicleController vehicle;
     private CargoTugLotSpawner trailerAvailabilitySource;
 
-    private string assignedOperationId;
+    private string assignedRequestKey;
     private bool waitingForPickupArrival;
     private bool registeredWithDispatcher;
 
@@ -55,7 +55,7 @@ public class AirportCargoVehicleDispatcherRegistration : MonoBehaviour
                 AirportBaggageDispatcher.Instance
                     .NotifyVehicleArrivedAtPickup(
                         vehicle,
-                        assignedOperationId
+                        assignedRequestKey
                     );
             }
 
@@ -70,7 +70,7 @@ public class AirportCargoVehicleDispatcherRegistration : MonoBehaviour
             {
                 AirportBaggageDispatcher.Instance.NotifyAssignmentFailed(
                     vehicle,
-                    assignedOperationId,
+                    assignedRequestKey,
                     vehicle.MovementStatus
                 );
             }
@@ -155,7 +155,7 @@ public class AirportCargoVehicleDispatcherRegistration : MonoBehaviour
             return false;
         }
 
-        assignedOperationId = operationId;
+        assignedRequestKey = operationId;
         waitingForPickupArrival = true;
 
         Log(
@@ -172,7 +172,7 @@ public class AirportCargoVehicleDispatcherRegistration : MonoBehaviour
         if (!routeStarted)
         {
             waitingForPickupArrival = false;
-            assignedOperationId = string.Empty;
+            assignedRequestKey = string.Empty;
             return false;
         }
 
