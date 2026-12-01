@@ -319,6 +319,36 @@ public class InteractionController : MonoBehaviour
             : PedestrianPathfinder.PathRequestPriority.Optional;
 
     public string CurrentInteractionName => currentInteractionName;
+
+    public string DebugQueueStatus
+    {
+        get
+        {
+            InteractionProvider provider = queuedProvider != null
+                ? queuedProvider
+                : reservedProvider;
+            InteractionDefinition definition = queuedInteraction != null
+                ? queuedInteraction
+                : reservedInteraction;
+
+            if (provider == null)
+                return "No queued or reserved provider";
+
+            string providerName = provider.name;
+            string interactionName = definition != null
+                ? definition.DisplayName
+                : currentInteractionName;
+
+            if (provider.Queue == null)
+                return "Provider: " + providerName +
+                    " / Interaction: " + interactionName +
+                    " / Provider has no InteractionQueue";
+
+            return "Provider: " + providerName +
+                " / Interaction: " + interactionName +
+                " / " + provider.Queue.GetDebugStatus(this);
+        }
+    }
     public IReadOnlyList<DebugCandidateSnapshot> DebugCandidates => debugCandidates;
 
     public string DebugActivity
