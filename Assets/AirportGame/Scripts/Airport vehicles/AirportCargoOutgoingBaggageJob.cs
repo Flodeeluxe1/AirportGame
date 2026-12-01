@@ -217,6 +217,33 @@ public class AirportCargoOutgoingBaggageJob : MonoBehaviour
 
     private bool TryDriveToCargoZone()
     {
+        AirportBaggageDispatcher dispatcher =
+            AirportBaggageDispatcher.Instance;
+        CargoZone assignedZone = dispatcher != null
+            ? dispatcher.GetCargoZoneForOperation(currentOperationId)
+            : null;
+
+        if (assignedZone != null)
+        {
+            if (assignedZone.AirportVehicleStopPoint == null ||
+                assignedZone.CargoAreaPoint == null ||
+                !vehicle.MoveToCargoZone(assignedZone))
+            {
+                LogWarning(
+                    $"{name}: The cargo zone assigned to {currentOperationId} " +
+                    "is unavailable; refusing to collect this aircraft's " +
+                    "outgoing baggage from a different zone.",
+                    this
+                );
+                return false;
+            }
+
+            cargoZone = assignedZone;
+            return true;
+        }
+
+        // Compatibility fallback for standalone jobs without an operation
+        // cargo-zone assignment.
         List<CargoZone> zones =
             CargoZone.GetZonesSortedByDistance(transform.position);
 
@@ -236,7 +263,6 @@ public class AirportCargoOutgoingBaggageJob : MonoBehaviour
             }
         }
 
-        cargoZone = null;
         return false;
     }
 
