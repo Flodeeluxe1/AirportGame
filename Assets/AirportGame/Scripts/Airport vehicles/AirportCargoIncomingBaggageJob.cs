@@ -194,30 +194,31 @@ public class AirportCargoIncomingBaggageJob : MonoBehaviour
 
     private bool TrySelectCargoZone()
     {
+        AirportBaggageDispatcher dispatcher =
+            AirportBaggageDispatcher.Instance;
+
+        if (dispatcher != null)
+        {
+            targetZone = dispatcher.GetOrReserveCargoZoneForOperation(
+                currentOperationId,
+                transform.position
+            );
+            return targetZone != null;
+        }
+
+        // Compatibility fallback for scenes without the central dispatcher.
         List<CargoZone> zones =
             CargoZone.GetZonesSortedByDistance(transform.position);
-
-        if (zones.Count == 0)
-        {
-            LogWarning(
-                $"{name}: No CargoZone objects exist in the scene.",
-                this
-            );
-
-            return false;
-        }
 
         foreach (CargoZone zone in zones)
         {
             if (zone == null ||
                 zone.AirportVehicleStopPoint == null ||
-                zone.CargoAreaPoint == null)
+                zone.CargoAreaPoint == null ||
+                !zone.TryReserveForFlight(currentOperationId))
             {
                 continue;
             }
-
-            if (!zone.TryReserveForFlight(currentOperationId))
-                continue;
 
             targetZone = zone;
             return true;
