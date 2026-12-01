@@ -44,6 +44,11 @@ public class PilotDepartureController : MonoBehaviour
 
     public bool IsDeparting => isDeparting;
     public string CurrentStatus => currentStatus;
+    public int DebugCurrentWaypoint => currentWaypoint;
+    public int DebugTotalWaypoints => totalWaypoints;
+    public string DebugAircraftName => aircraft != null ? aircraft.name : "None";
+    public bool DebugSecurityScreening => securityScreeningRoutine != null;
+    public bool DebugRetryScheduled => retryEventId != 0;
 
     private void Awake()
     {
