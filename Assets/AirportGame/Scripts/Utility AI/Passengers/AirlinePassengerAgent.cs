@@ -285,6 +285,9 @@ public class AirlinePassengerAgent : MonoBehaviour
                 state = JourneyState.ProcessingDepartureJourney;
                 nextDepartureStationRetryTime = double.PositiveInfinity;
                 return;
+            case PassengerJourneyController.JourneyStage.BaggageDrop:
+                passengerJourney.CompleteBaggageDrop();
+                break;
             case PassengerJourneyController.JourneyStage.BodySecurity:
                 passengerJourney.CompleteBodySecurity();
                 break;
@@ -330,6 +333,9 @@ public class AirlinePassengerAgent : MonoBehaviour
         {
             case PassengerJourneyController.JourneyStage.CheckIn:
                 requiredRole = PassengerJourneyStationRole.AirlineCheckIn;
+                break;
+            case PassengerJourneyController.JourneyStage.BaggageDrop:
+                requiredRole = PassengerJourneyStationRole.BaggageDrop;
                 break;
             case PassengerJourneyController.JourneyStage.BodySecurity:
                 requiredRole = PassengerJourneyStationRole.BodySecurity;
