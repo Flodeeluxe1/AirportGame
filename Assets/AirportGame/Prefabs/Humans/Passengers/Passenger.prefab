@@ -22,8 +22,8 @@ GameObject:
   - component: {fileID: -6539541932313193287}
   - component: {fileID: 2622962940530845484}
   - component: {fileID: 4375491293018561548}
-  m_Layer: 0
   - component: {fileID: -1223445566778899001}
+  m_Layer: 0
   m_Name: Passenger
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -823,7 +823,7 @@ MonoBehaviour:
   pilotsLoungeUtilityMultiplier: 1.15
   queuePositionRefreshInterval: 0.25
   interactionExitTimeout: 20
-  logInteractionLifecycle: 1
+  logInteractionLifecycle: 0
   currentStatus: Idle
   currentInteractionName: 
 --- !u!114 &-6539541932313193287
@@ -902,6 +902,11 @@ MonoBehaviour:
   pathStatus: No route requested
   interactionStatus: No active interaction
   interactionDecision: No decision available
+  lastCompletedInteraction: No completed interaction recorded
+  lastCompletionPosition: Unknown
+  distanceFromLastCompletion: Unknown
+  wanderingControllerStatus: No wandering controller detected
+  wanderingDecision: No wandering decision available
   securityStatus: No access profile
   accessStatus: Area access not evaluated
   mostUrgentNeed: Needs unavailable

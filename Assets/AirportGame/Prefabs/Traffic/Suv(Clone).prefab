@@ -191,10 +191,10 @@ GameObject:
   - component: {fileID: 945920173446112504}
   - component: {fileID: 8746634742811860983}
   - component: {fileID: -2697450970952581212}
+  - component: {fileID: 6550011111111111113}
   - component: {fileID: 2963304145466470416}
   - component: {fileID: 7854219630147852362}
   - component: {fileID: 1669014086914449271}
-  - component: {fileID: 6550011111111111113}
   m_Layer: 7
   m_Name: Suv(Clone)
   m_TagString: Untagged
@@ -251,6 +251,19 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 27bf15b4a1e7b5b49abb4a144e3a8fe1, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::VehicleSpawnID
+--- !u!114 &6550011111111111113
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2154428240389558112}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6f8d3c2a9b714e5f8c1d2a7b4e9f6031, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VehicleAccessProfile
+  accessGroups: []
 --- !u!114 &2963304145466470416
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -325,19 +338,6 @@ MonoBehaviour:
   debugCollidersDisabled: 0
   debugStationaryTime: 0
   debugParkingWaitTime: 0
---- !u!114 &6550011111111111113
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2154428240389558112}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 6f8d3c2a9b714e5f8c1d2a7b4e9f6031, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::VehicleAccessProfile
-  accessGroups: []
 --- !u!1 &5891662375066281055
 GameObject:
   m_ObjectHideFlags: 0
