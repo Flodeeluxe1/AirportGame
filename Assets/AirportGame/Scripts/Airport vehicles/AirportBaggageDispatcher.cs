@@ -240,8 +240,10 @@ public class AirportBaggageDispatcher : MonoBehaviour
         AircraftFlightIdentity identity,
         AircraftGate actualGate)
     {
-        AircraftLoadingManifest manifest =
-            aircraft != null ? aircraft.LoadingManifest : null;
+        if (aircraft == null || identity == null || actualGate == null)
+            return;
+
+        AircraftLoadingManifest manifest = aircraft.LoadingManifest;
 
         if (manifest == null || !manifest.IsInitialized ||
             !manifest.HasIncomingBaggageRemaining)
@@ -292,8 +294,10 @@ public class AirportBaggageDispatcher : MonoBehaviour
         AircraftFlightIdentity identity,
         AircraftGate actualGate)
     {
-        AircraftLoadingManifest manifest =
-            aircraft != null ? aircraft.LoadingManifest : null;
+        if (aircraft == null || identity == null || actualGate == null)
+            return;
+
+        AircraftLoadingManifest manifest = aircraft.LoadingManifest;
 
         if (manifest == null || !manifest.IsInitialized ||
             !manifest.HasOutgoingBaggageRemaining ||
@@ -810,6 +814,13 @@ public class AirportBaggageDispatcher : MonoBehaviour
         string operationId,
         string requestKey)
     {
+        if (string.IsNullOrWhiteSpace(operationId) ||
+            !requestsByRequestKey.TryGetValue(requestKey, out BaggageRequest request) ||
+            request.OperationId != operationId)
+        {
+            return;
+        }
+
         CompleteRequest(vehicle, requestKey, RequestType.Outgoing);
     }
 
