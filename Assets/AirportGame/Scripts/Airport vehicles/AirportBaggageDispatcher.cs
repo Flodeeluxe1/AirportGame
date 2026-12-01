@@ -358,9 +358,16 @@ public class AirportBaggageDispatcher : MonoBehaviour
             if (vehicle == null)
                 continue;
 
+            AirportCargoVehicleDispatcherRegistration registration =
+                vehicle.GetComponent<AirportCargoVehicleDispatcherRegistration>();
+
+            int dispatchCapacity = registration != null
+                ? registration.AvailableCargoCapacityForDispatch
+                : vehicle.AvailableCargoCapacity;
+
             maximumCapacity = Mathf.Max(
                 maximumCapacity,
-                vehicle.AvailableCargoCapacity
+                dispatchCapacity
             );
         }
 
@@ -963,19 +970,6 @@ public class AirportBaggageDispatcher : MonoBehaviour
                 continue;
             }
 
-            // Some lot spawners attach purchased trailers when the tug
-            // first starts moving. In that case capacity is temporarily zero
-            // at dispatch time, so preserve the requested count and clamp it
-            // again when the tug reaches the aircraft/cargo zone.
-            int actualCapacity = vehicle.AvailableCargoCapacity;
-            if (actualCapacity > 0)
-            {
-                request.RequestedPackageCount = Mathf.Min(
-                    request.RequestedPackageCount,
-                    actualCapacity
-                );
-            }
-
             AirportCargoVehicleDispatcherRegistration registration =
                 vehicle.GetComponent<AirportCargoVehicleDispatcherRegistration>();
 
@@ -991,6 +985,20 @@ public class AirportBaggageDispatcher : MonoBehaviour
                     vehicle
                 );
                 continue;
+            }
+
+            // Use the live trailer capacity, or the lot's purchased-trailer
+            // capacity before those trailers are physically attached. The
+            // incoming/outgoing job clamps to live capacity once it arrives.
+            int dispatchCapacity =
+                registration.AvailableCargoCapacityForDispatch;
+
+            if (dispatchCapacity > 0)
+            {
+                request.RequestedPackageCount = Mathf.Min(
+                    request.RequestedPackageCount,
+                    dispatchCapacity
+                );
             }
 
             request.Status = RequestStatus.Assigned;
