@@ -1040,7 +1040,7 @@ public class AirportBaggageDispatcher : MonoBehaviour
                 vehicle.BeginReturnHomeIfIdle();
 
                 LogWarning(
-                    $"{name}: Could not start vehicle movement for "
+                    $"{name}: Could not start vehicle movement for " +
                     $"{request.Type} trip {request.RequestKey}.",
                     vehicle
                 );
@@ -1072,29 +1072,16 @@ public class AirportBaggageDispatcher : MonoBehaviour
     private AirportCargoVehicleController FindAvailableVehicle(
         BaggageRequest request)
     {
-        if (request != null)
+        // During incoming handling, prefer a different idle tug first so a tug
+        // that has delivered cargo can remain staged at the cargo zone.
+        // Reuse a staged tug only when no other tug is available.
+        if (request != null && request.Type == RequestType.Outgoing)
         {
-            // Prefer the earliest tug already staged at a cargo zone for
-            // this same aircraft operation.
-            for (int i = 0; i < stagedVehicleOrder.Count; i++)
-            {
-                AirportCargoVehicleController stagedVehicle =
-                    stagedVehicleOrder[i];
+            AirportCargoVehicleController stagedForOutgoing =
+                FindAvailableStagedVehicle(request.OperationId);
 
-                if (stagedVehicle == null ||
-                    skippedVehicles.Contains(stagedVehicle) ||
-                    !availableVehicles.Contains(stagedVehicle) ||
-                    !stagedVehicles.TryGetValue(
-                        stagedVehicle,
-                        out StagedVehicle staged) ||
-                    staged.OperationId != request.OperationId)
-                {
-                    continue;
-                }
-
-                if (!stagedVehicle.IsMoving || stagedVehicle.IsReturningHome)
-                    return stagedVehicle;
-            }
+            if (stagedForOutgoing != null)
+                return stagedForOutgoing;
         }
 
         foreach (AirportCargoVehicleController vehicle in availableVehicles)
@@ -1108,6 +1095,40 @@ public class AirportBaggageDispatcher : MonoBehaviour
 
             if (!vehicle.IsMoving || vehicle.IsReturningHome)
                 return vehicle;
+        }
+
+        // If every non-staged tug is busy, an incoming request may reuse a tug
+        // waiting at a cargo zone for this same aircraft operation.
+        if (request != null && request.Type == RequestType.Incoming)
+            return FindAvailableStagedVehicle(request.OperationId);
+
+        return null;
+    }
+
+    private AirportCargoVehicleController FindAvailableStagedVehicle(
+        string operationId)
+    {
+        if (string.IsNullOrWhiteSpace(operationId))
+            return null;
+
+        for (int i = 0; i < stagedVehicleOrder.Count; i++)
+        {
+            AirportCargoVehicleController stagedVehicle =
+                stagedVehicleOrder[i];
+
+            if (stagedVehicle == null ||
+                skippedVehicles.Contains(stagedVehicle) ||
+                !availableVehicles.Contains(stagedVehicle) ||
+                !stagedVehicles.TryGetValue(
+                    stagedVehicle,
+                    out StagedVehicle staged) ||
+                staged.OperationId != operationId)
+            {
+                continue;
+            }
+
+            if (!stagedVehicle.IsMoving || stagedVehicle.IsReturningHome)
+                return stagedVehicle;
         }
 
         return null;
