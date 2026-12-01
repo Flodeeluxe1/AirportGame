@@ -19,6 +19,10 @@ public sealed class PassengerDebugInspector : MonoBehaviour
     [SerializeField] private string transportStatus = "Not assigned";
     [SerializeField] private string journeyStatus = "No journey assigned";
 
+    [Header("Hobby Pilot Departure")]
+    [SerializeField] private string pilotDepartureStatus = "No hobby pilot departure controller";
+    [SerializeField] private string pilotAircraftAndRoute = "No aircraft assigned";
+
     [Header("Movement")]
     [SerializeField] private string movementStatus = "Movement component unavailable";
     [SerializeField] private string movementDestination = "None";
@@ -47,6 +51,9 @@ public sealed class PassengerDebugInspector : MonoBehaviour
 
     private AirlinePassengerAgent airlinePassenger;
     private SightseeingPassengerAgent sightseeingPassenger;
+    private PilotDepartureController pilotDeparture;
+    private PilotInteractionController pilotInteractions;
+    private PilotWanderingController pilotWandering;
     private PassengerIdentity identity;
     private PassengerJourneyController journey;
     private PedestrianMovementController movement;
@@ -80,6 +87,9 @@ public sealed class PassengerDebugInspector : MonoBehaviour
     {
         if (airlinePassenger == null) airlinePassenger = GetComponent<AirlinePassengerAgent>();
         if (sightseeingPassenger == null) sightseeingPassenger = GetComponent<SightseeingPassengerAgent>();
+        if (pilotDeparture == null) pilotDeparture = GetComponent<PilotDepartureController>();
+        if (pilotInteractions == null) pilotInteractions = GetComponent<PilotInteractionController>();
+        if (pilotWandering == null) pilotWandering = GetComponent<PilotWanderingController>();
         if (identity == null) identity = GetComponent<PassengerIdentity>();
         if (journey == null) journey = GetComponent<PassengerJourneyController>();
         if (movement == null) movement = GetComponent<PedestrianMovementController>();
@@ -118,6 +128,13 @@ public sealed class PassengerDebugInspector : MonoBehaviour
             passengerType = "Sightseeing Passenger";
             state = sightseeingPassenger.State.ToString();
         }
+        else if (pilotDeparture != null)
+        {
+            passengerType = "Hobby Aircraft Pilot";
+            state = pilotDeparture.IsDeparting
+                ? "Departing - " + pilotDeparture.CurrentStatus
+                : "Visiting / Available - " + pilotDeparture.CurrentStatus;
+        }
         else { passengerType = "Pedestrian / Other"; state = "No passenger agent attached"; }
 
         if (state != previousObservedState)
@@ -132,6 +149,23 @@ public sealed class PassengerDebugInspector : MonoBehaviour
 
     private void UpdateJourneyAndTransport()
     {
+        if (pilotDeparture != null)
+        {
+            transportStatus = "Aircraft: " + pilotDeparture.DebugAircraftName;
+            pilotDepartureStatus = pilotDeparture.CurrentStatus +
+                " / Departing: " + pilotDeparture.IsDeparting +
+                " / Security screening: " + pilotDeparture.DebugSecurityScreening +
+                " / Retry scheduled: " + pilotDeparture.DebugRetryScheduled;
+            pilotAircraftAndRoute = "Aircraft: " + pilotDeparture.DebugAircraftName +
+                " / Waypoint: " + pilotDeparture.DebugCurrentWaypoint + "/" +
+                pilotDeparture.DebugTotalWaypoints;
+            journeyStatus = "Hobby pilot return-to-aircraft route";
+            return;
+        }
+
+        pilotDepartureStatus = "No hobby pilot departure controller";
+        pilotAircraftAndRoute = "No aircraft assigned";
+
         transportStatus = identity != null
             ? "Arrival transport: " + identity.ArrivalTransportMode
             : "PassengerIdentity missing";
@@ -168,6 +202,16 @@ public sealed class PassengerDebugInspector : MonoBehaviour
 
     private void UpdateInteractions()
     {
+        if (interactions == null && pilotInteractions != null)
+        {
+            interactionStatus = "Activity: " + pilotInteractions.DebugActivity +
+                " / Source: " + pilotInteractions.DebugActivitySource +
+                " / Status: " + pilotInteractions.DebugActivityStatus +
+                " / Current: " + pilotInteractions.CurrentInteractionName;
+            interactionDecision = pilotInteractions.DebugDecisionStatus;
+            return;
+        }
+
         if (interactions == null)
         {
             interactionStatus = "InteractionController missing";
@@ -210,6 +254,17 @@ public sealed class PassengerDebugInspector : MonoBehaviour
 
     private void UpdateWandering()
     {
+        if (pilotWandering != null)
+        {
+            wanderingControllerStatus = "PilotWanderingController / Enabled: " +
+                pilotWandering.isActiveAndEnabled + " / Status: " +
+                pilotWandering.CurrentStatus;
+            wanderingDecision = pilotDeparture != null && pilotDeparture.IsDeparting
+                ? "Disabled while pilot is returning to aircraft"
+                : "Hobby pilot wandering and foundation-entry controller";
+            return;
+        }
+
         if (airlineWandering != null)
         {
             wanderingControllerStatus = "AirlinePassengerWanderingController / Enabled: " +
@@ -326,6 +381,18 @@ public sealed class PassengerDebugInspector : MonoBehaviour
                     nextIntendedAction = "Continue airline passenger journey"; waitingReason = "Current journey state controls next transition"; return;
             }
         }
+        if (pilotDeparture != null)
+        {
+            nextIntendedAction = pilotDeparture.IsDeparting
+                ? pilotDeparture.CurrentStatus
+                : "Wait for hobby aircraft visit to finish or continue terminal activities";
+            waitingReason = "Aircraft: " + pilotDeparture.DebugAircraftName +
+                " / Waypoint: " + pilotDeparture.DebugCurrentWaypoint + "/" +
+                pilotDeparture.DebugTotalWaypoints +
+                " / Security screening: " + pilotDeparture.DebugSecurityScreening +
+                " / Retry scheduled: " + pilotDeparture.DebugRetryScheduled;
+            return;
+        }
         if (sightseeingPassenger != null)
         {
             switch (sightseeingPassenger.State)
@@ -372,6 +439,9 @@ public sealed class PassengerDebugInspector : MonoBehaviour
         report.AppendLine("[Transport and Journey]");
         report.AppendLine("Transport: " + transportStatus);
         report.AppendLine("Journey: " + journeyStatus);
+        report.AppendLine("[Hobby Pilot Departure]");
+        report.AppendLine("Status: " + pilotDepartureStatus);
+        report.AppendLine("Aircraft / Route: " + pilotAircraftAndRoute);
         report.AppendLine();
         report.AppendLine("[Movement]");
         report.AppendLine("Status: " + movementStatus);
