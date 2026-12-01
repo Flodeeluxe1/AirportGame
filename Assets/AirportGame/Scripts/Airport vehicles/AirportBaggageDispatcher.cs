@@ -36,6 +36,13 @@ public class AirportBaggageDispatcher : MonoBehaviour
         public AirportCargoVehicleController AssignedVehicle;
     }
 
+    private sealed class StagedVehicle
+    {
+        public string OperationId;
+        public CargoZone CargoZone;
+        public AircraftTurnaroundController Aircraft;
+    }
+
     [Header("Runtime Status")]
     [SerializeField] private int queuedRequestCount;
     [SerializeField] private int activeRequestCount;
@@ -52,6 +59,16 @@ public class AirportBaggageDispatcher : MonoBehaviour
 
     private readonly HashSet<AirportCargoVehicleController> skippedVehicles =
         new HashSet<AirportCargoVehicleController>();
+
+    // Incoming tugs wait at their delivery zone while other incoming trips
+    // finish. They can then be reused for outgoing cargo without an empty
+    // return-to-lot and re-dispatch cycle.
+    private readonly Dictionary<AirportCargoVehicleController, StagedVehicle>
+        stagedVehicles =
+            new Dictionary<AirportCargoVehicleController, StagedVehicle>();
+
+    private readonly List<AirportCargoVehicleController> stagedVehicleOrder =
+        new List<AirportCargoVehicleController>();
 
     private int nextRequestSequence;
 
@@ -102,6 +119,7 @@ public class AirportBaggageDispatcher : MonoBehaviour
             return;
 
         availableVehicles.Remove(vehicle);
+        RemoveStagedVehicle(vehicle);
     }
 
     public bool RequestBaggageService(
@@ -716,87 +734,45 @@ public class AirportBaggageDispatcher : MonoBehaviour
             return;
         }
 
+        // Keep this tug at the cargo zone. If more incoming baggage is
+        // unassigned it can immediately return to the aircraft; otherwise
+        // it waits here for the outgoing phase.
+        StageVehicleAtCargoZone(
+            vehicle,
+            operationId,
+            completedCargoZone,
+            aircraft
+        );
+        availableVehicles.Add(vehicle);
+
         if (manifest.HasIncomingBaggageRemaining)
         {
-            availableVehicles.Add(vehicle);
-
             EnsureIncomingRequests(aircraft, identity, actualGate);
             ProcessQueue();
-
-            // If another tug already owns all remaining incoming packages,
-            // this tug is finished for now and returns to its own lot.
-            vehicle.BeginReturnHomeIfIdle();
             RefreshRuntimeStatus();
             return;
         }
 
         if (HasActiveRequests(operationId, RequestType.Incoming))
         {
-            availableVehicles.Add(vehicle);
+            // All remaining bags may already be reserved by another tug.
+            // Keep this tug staged until that final incoming trip is done.
             ProcessQueue();
-            vehicle.BeginReturnHomeIfIdle();
             RefreshRuntimeStatus();
             return;
         }
 
-        if (!manifest.HasOutgoingBaggageRemaining)
+        if (manifest.HasOutgoingBaggageRemaining)
         {
-            availableVehicles.Add(vehicle);
+            EnsureOutgoingRequests(aircraft, identity, actualGate);
             ProcessQueue();
-            vehicle.BeginReturnHomeIfIdle();
-            RefreshRuntimeStatus();
-            return;
+        }
+        else
+        {
+            ProcessQueue();
         }
 
-        // Incoming is fully complete. The last tug is already at a cargo
-        // zone, so give it the first outgoing load without returning to the
-        // aircraft gate or going home.
-        string outgoingKey = CreateRequestKey(operationId, RequestType.Outgoing);
-        BaggageRequest outgoingRequest = new BaggageRequest
-        {
-            RequestKey = outgoingKey,
-            OperationId = operationId,
-            Type = RequestType.Outgoing,
-            Aircraft = aircraft,
-            FlightIdentity = identity,
-            ActualGate = actualGate,
-            RequestedPackageCount = Mathf.Min(
-                vehicle.AvailableCargoCapacity,
-                manifest.RemainingOutgoingBaggage
-            ),
-            Status = RequestStatus.AtPickup,
-            AssignedVehicle = vehicle
-        };
-
-        requestsByRequestKey.Add(outgoingKey, outgoingRequest);
-
-        AirportCargoOutgoingBaggageJob outgoingJob =
-            vehicle.GetComponent<AirportCargoOutgoingBaggageJob>();
-
-        if (outgoingJob == null ||
-            !outgoingJob.BeginOutgoingBaggageJob(
-                aircraft,
-                actualGate,
-                operationId,
-                completedCargoZone,
-                outgoingKey
-            ))
-        {
-            if (requestsByRequestKey.ContainsKey(outgoingKey))
-            {
-                NotifyAssignmentFailed(
-                    vehicle,
-                    outgoingKey,
-                    "The outgoing baggage job could not start at the incoming cargo zone."
-                );
-            }
-
-            RefreshRuntimeStatus();
-            return;
-        }
-
-        EnsureOutgoingRequests(aircraft, identity, actualGate);
-        ProcessQueue();
+        ReturnUnusedStagedVehicles(operationId);
         RefreshRuntimeStatus();
     }
 
@@ -951,12 +927,14 @@ public class AirportBaggageDispatcher : MonoBehaviour
 
         while (requestQueue.Count > 0)
         {
-            AirportCargoVehicleController vehicle = FindAvailableVehicle();
+            BaggageRequest request = requestQueue.Peek();
+            AirportCargoVehicleController vehicle =
+                FindAvailableVehicle(request);
 
             if (vehicle == null)
                 break;
 
-            BaggageRequest request = requestQueue.Dequeue();
+            requestQueue.Dequeue();
 
             if (request == null || request.Status != RequestStatus.Queued)
                 continue;
@@ -1011,10 +989,45 @@ public class AirportBaggageDispatcher : MonoBehaviour
                 vehicle
             );
 
-            bool movementStarted = registration.MoveToGate(
-                request.ActualGate,
-                request.RequestKey
-            );
+            bool movementStarted = false;
+            bool startsDirectlyAtCargoZone =
+                request.Type == RequestType.Outgoing &&
+                stagedVehicles.TryGetValue(
+                    vehicle,
+                    out StagedVehicle stagedVehicle) &&
+                stagedVehicle.OperationId == request.OperationId &&
+                stagedVehicle.CargoZone != null;
+
+            if (startsDirectlyAtCargoZone)
+            {
+                AirportCargoOutgoingBaggageJob outgoingJob =
+                    vehicle.GetComponent<AirportCargoOutgoingBaggageJob>();
+
+                request.Status = RequestStatus.AtPickup;
+
+                movementStarted = outgoingJob != null &&
+                    outgoingJob.BeginOutgoingBaggageJob(
+                        request.Aircraft,
+                        request.ActualGate,
+                        request.OperationId,
+                        stagedVehicle.CargoZone,
+                        request.RequestKey
+                    );
+
+                if (movementStarted)
+                    RemoveStagedVehicle(vehicle);
+            }
+            else
+            {
+                // A staged tug for this aircraft is also preferred for
+                // another incoming run. It simply drives back to the gate.
+                RemoveStagedVehicle(vehicle);
+                request.Status = RequestStatus.Assigned;
+                movementStarted = registration.MoveToGate(
+                    request.ActualGate,
+                    request.RequestKey
+                );
+            }
 
             if (!movementStarted)
             {
@@ -1026,7 +1039,7 @@ public class AirportBaggageDispatcher : MonoBehaviour
                 vehicle.BeginReturnHomeIfIdle();
 
                 LogWarning(
-                    $"{name}: Could not start vehicle movement for "
+                    $"{name}: Could not start vehicle movement for " +
                     $"{request.Type} trip {request.RequestKey}.",
                     vehicle
                 );
@@ -1055,18 +1068,164 @@ public class AirportBaggageDispatcher : MonoBehaviour
         RefreshRuntimeStatus();
     }
 
-    private AirportCargoVehicleController FindAvailableVehicle()
+    private AirportCargoVehicleController FindAvailableVehicle(
+        BaggageRequest request)
     {
+        if (request != null)
+        {
+            // Prefer the earliest tug already staged at a cargo zone for
+            // this same aircraft operation.
+            for (int i = 0; i < stagedVehicleOrder.Count; i++)
+            {
+                AirportCargoVehicleController stagedVehicle =
+                    stagedVehicleOrder[i];
+
+                if (stagedVehicle == null ||
+                    skippedVehicles.Contains(stagedVehicle) ||
+                    !availableVehicles.Contains(stagedVehicle) ||
+                    !stagedVehicles.TryGetValue(
+                        stagedVehicle,
+                        out StagedVehicle staged) ||
+                    staged.OperationId != request.OperationId)
+                {
+                    continue;
+                }
+
+                if (!stagedVehicle.IsMoving || stagedVehicle.IsReturningHome)
+                    return stagedVehicle;
+            }
+        }
+
         foreach (AirportCargoVehicleController vehicle in availableVehicles)
         {
-            if (vehicle == null || skippedVehicles.Contains(vehicle))
+            if (vehicle == null ||
+                skippedVehicles.Contains(vehicle) ||
+                stagedVehicles.ContainsKey(vehicle))
+            {
                 continue;
+            }
 
             if (!vehicle.IsMoving || vehicle.IsReturningHome)
                 return vehicle;
         }
 
         return null;
+    }
+
+    private void StageVehicleAtCargoZone(
+        AirportCargoVehicleController vehicle,
+        string operationId,
+        CargoZone cargoZone,
+        AircraftTurnaroundController aircraft)
+    {
+        if (vehicle == null ||
+            string.IsNullOrWhiteSpace(operationId) ||
+            cargoZone == null ||
+            aircraft == null)
+        {
+            return;
+        }
+
+        stagedVehicles[vehicle] = new StagedVehicle
+        {
+            OperationId = operationId,
+            CargoZone = cargoZone,
+            Aircraft = aircraft
+        };
+
+        stagedVehicleOrder.Remove(vehicle);
+        stagedVehicleOrder.Add(vehicle);
+
+        Log(
+            $"{name}: Tug '{vehicle.name}' staged at cargo zone " +
+            $"'{cargoZone.name}' for operation {operationId}.",
+            vehicle
+        );
+    }
+
+    private void RemoveStagedVehicle(AirportCargoVehicleController vehicle)
+    {
+        if (vehicle == null)
+            return;
+
+        stagedVehicles.Remove(vehicle);
+        stagedVehicleOrder.Remove(vehicle);
+    }
+
+    private void ReturnUnusedStagedVehicles(string operationId)
+    {
+        if (string.IsNullOrWhiteSpace(operationId))
+            return;
+
+        AircraftLoadingManifest manifest = null;
+
+        for (int i = 0; i < stagedVehicleOrder.Count; i++)
+        {
+            AirportCargoVehicleController stagedVehicle =
+                stagedVehicleOrder[i];
+
+            if (stagedVehicle != null &&
+                stagedVehicles.TryGetValue(
+                    stagedVehicle,
+                    out StagedVehicle staged) &&
+                staged.OperationId == operationId &&
+                staged.Aircraft != null)
+            {
+                manifest = staged.Aircraft.LoadingManifest;
+                break;
+            }
+        }
+
+        if (manifest == null ||
+            !manifest.IsInitialized ||
+            manifest.HasIncomingBaggageRemaining ||
+            HasActiveRequests(operationId, RequestType.Incoming))
+        {
+            return;
+        }
+
+        int outstandingOutgoing = GetOutstandingRequestedCount(
+            operationId,
+            RequestType.Outgoing
+        );
+
+        // Keep spare tugs staged if any outgoing packages still need an
+        // assignment. Otherwise send every unused tug back to its own lot.
+        if (manifest.RemainingOutgoingBaggage > outstandingOutgoing)
+            return;
+
+        List<AirportCargoVehicleController> returning =
+            new List<AirportCargoVehicleController>();
+
+        for (int i = stagedVehicleOrder.Count - 1; i >= 0; i--)
+        {
+            AirportCargoVehicleController stagedVehicle =
+                stagedVehicleOrder[i];
+
+            if (stagedVehicle == null ||
+                !stagedVehicles.TryGetValue(
+                    stagedVehicle,
+                    out StagedVehicle staged) ||
+                staged.OperationId != operationId)
+            {
+                continue;
+            }
+
+            stagedVehicles.Remove(stagedVehicle);
+            stagedVehicleOrder.RemoveAt(i);
+            returning.Add(stagedVehicle);
+        }
+
+        for (int i = 0; i < returning.Count; i++)
+        {
+            AirportCargoVehicleController stagedVehicle = returning[i];
+
+            if (stagedVehicle != null &&
+                availableVehicles.Contains(stagedVehicle))
+            {
+                stagedVehicle.BeginReturnHomeIfIdle();
+            }
+        }
     }
 
     private void RefreshRuntimeStatus()
