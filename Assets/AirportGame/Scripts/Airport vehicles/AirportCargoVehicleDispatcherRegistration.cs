@@ -19,13 +19,13 @@ public class AirportCargoVehicleDispatcherRegistration : MonoBehaviour
             if (vehicle == null)
                 return 0;
 
-            // Prefer live capacity once the trailer chain is attached. If the
-            // lot has spawned purchased trailers but has not attached them yet,
-            // use their configured capacity so the dispatcher can send the tug
-            // out; the spawner attaches them as soon as movement begins.
-            if (vehicle.MaximumCargoCapacity > 0 ||
-                vehicle.CarriedPackageCount > 0 ||
-                trailerAvailabilitySource == null)
+            // Purchased trailers may be parked separately until the tug
+            // starts moving. Use the lot's full purchased capacity for dispatch
+            // when the tug is empty; actual job capacity is checked again after
+            // the spawner attaches the trailer chain.
+            if (vehicle.CarriedPackageCount > 0 ||
+                trailerAvailabilitySource == null ||
+                trailerAvailabilitySource.PurchasedTrailerCount <= 0)
             {
                 return vehicle.AvailableCargoCapacity;
             }
@@ -36,7 +36,7 @@ public class AirportCargoVehicleDispatcherRegistration : MonoBehaviour
             return follower != null
                 ? trailerAvailabilitySource.PurchasedTrailerCount *
                     follower.CargoCapacityPerTrailer
-                : 0;
+                : vehicle.AvailableCargoCapacity;
         }
     }
     private AirportCargoVehicleController vehicle;
