@@ -58,8 +58,11 @@ public class GuidedCargoTrailerFollower : MonoBehaviour
     public int AttachedTrailerCount =>
         trailers.FindAll(item => item != null).Count;
 
+    public int CargoCapacityPerTrailer =>
+        Mathf.Max(1, cargoCapacityPerTrailer);
+
     public int TotalCargoCapacity =>
-        AttachedTrailerCount * Mathf.Max(1, cargoCapacityPerTrailer);
+        AttachedTrailerCount * CargoCapacityPerTrailer;
 
     public void SetTrailer(Transform trailerTransform)
     {
