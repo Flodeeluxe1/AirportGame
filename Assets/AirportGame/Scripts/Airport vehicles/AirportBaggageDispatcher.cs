@@ -963,18 +963,18 @@ public class AirportBaggageDispatcher : MonoBehaviour
                 continue;
             }
 
+            // Some lot spawners attach purchased trailers when the tug
+            // first starts moving. In that case capacity is temporarily zero
+            // at dispatch time, so preserve the requested count and clamp it
+            // again when the tug reaches the aircraft/cargo zone.
             int actualCapacity = vehicle.AvailableCargoCapacity;
-            if (actualCapacity <= 0)
+            if (actualCapacity > 0)
             {
-                requestQueue.Enqueue(request);
-                skippedVehicles.Add(vehicle);
-                continue;
+                request.RequestedPackageCount = Mathf.Min(
+                    request.RequestedPackageCount,
+                    actualCapacity
+                );
             }
-
-            request.RequestedPackageCount = Mathf.Min(
-                request.RequestedPackageCount,
-                actualCapacity
-            );
 
             AirportCargoVehicleDispatcherRegistration registration =
                 vehicle.GetComponent<AirportCargoVehicleDispatcherRegistration>();
