@@ -26,6 +26,8 @@ public class PilotDepartureController : MonoBehaviour
 
     private readonly List<Vector3> route = new List<Vector3>();
     private PedestrianMovementController movement;
+    private PedestrianPathfinder pathfinder;
+    private GridManager gridManager;
     private Transform aircraft;
     private Action boardedCallback;
     private double nextRetryTime;
@@ -449,32 +451,55 @@ public class PilotDepartureController : MonoBehaviour
     {
         route.Clear();
 
+        if (pathfinder == null)
+            pathfinder = FindAnyObjectByType<PedestrianPathfinder>();
+        if (gridManager == null)
+            gridManager = FindAnyObjectByType<GridManager>();
+
+        if (pathfinder == null || gridManager == null)
+        {
+            currentStatus = "Cannot build walk-around route: pathfinding references unavailable";
+            return false;
+        }
+
         BoxCollider aircraftCollider =
             aircraft.GetComponentInChildren<BoxCollider>(true);
 
-        Bounds bounds = aircraftCollider != null
-            ? aircraftCollider.bounds
-            : new Bounds(aircraft.position, new Vector3(2f, 1f, 4f));
+        Transform boundsTransform = aircraftCollider != null
+            ? aircraftCollider.transform
+            : aircraft;
 
-        float halfWidth = bounds.extents.x + aircraftClearance;
-        float halfDepth = bounds.extents.z + aircraftClearance;
+        Vector3 center = aircraftCollider != null
+            ? aircraftCollider.transform.TransformPoint(aircraftCollider.center)
+            : aircraft.position;
+        Vector3 right = boundsTransform.right;
+        Vector3 forward = boundsTransform.forward;
+
+        float halfWidth = aircraftCollider != null
+            ? aircraftCollider.size.x * Mathf.Abs(boundsTransform.lossyScale.x) * 0.5f
+            : 1f;
+        float halfDepth = aircraftCollider != null
+            ? aircraftCollider.size.z * Mathf.Abs(boundsTransform.lossyScale.z) * 0.5f
+            : 2f;
+
+        halfWidth += aircraftClearance;
+        halfDepth += aircraftClearance;
+
         float y = transform.position.y;
-
-        Vector3 center = bounds.center;
         center.y = y;
 
-        // Eight perimeter points keep each leg short and make the walk-around
-        // visibly follow the aircraft's outline rather than cutting across it.
+        // Build the perimeter in the aircraft's local orientation. BoxCollider.bounds
+        // is world-axis-aligned and can greatly overestimate a rotated aircraft.
         Vector3[] perimeter =
         {
-            center + new Vector3(0f, 0f, halfDepth),
-            center + new Vector3(halfWidth, 0f, halfDepth),
-            center + new Vector3(halfWidth, 0f, 0f),
-            center + new Vector3(halfWidth, 0f, -halfDepth),
-            center + new Vector3(0f, 0f, -halfDepth),
-            center + new Vector3(-halfWidth, 0f, -halfDepth),
-            center + new Vector3(-halfWidth, 0f, 0f),
-            center + new Vector3(-halfWidth, 0f, halfDepth)
+            center + forward * halfDepth,
+            center + right * halfWidth + forward * halfDepth,
+            center + right * halfWidth,
+            center + right * halfWidth - forward * halfDepth,
+            center - forward * halfDepth,
+            center - right * halfWidth - forward * halfDepth,
+            center - right * halfWidth,
+            center - right * halfWidth + forward * halfDepth
         };
 
         Vector3 boardingPosition = aircraft.TransformPoint(boardingLocalOffset);
@@ -483,28 +508,127 @@ public class PilotDepartureController : MonoBehaviour
         int startIndex = FindNearestPerimeterPoint(perimeter, transform.position);
         int boardingIndex = FindNearestPerimeterPoint(perimeter, boardingPosition);
 
-        // Approach the nearest side, complete one full clockwise circuit,
-        // then continue to the side nearest the boarding position.
-        for (int i = 0; i <= perimeter.Length; i++)
-            route.Add(perimeter[(startIndex + i) % perimeter.Length]);
+        // Resolve every perimeter point to a nearby walkable cell that the pilot
+        // can actually access. Each selected point must also be reachable from
+        // the previously selected point using the normal pedestrian pathfinder.
+        Vector3 previousPosition = transform.position;
+        List<Vector3> validatedPerimeter = new List<Vector3>(perimeter.Length);
 
-        if (boardingIndex != startIndex)
+        for (int i = 0; i < perimeter.Length; i++)
         {
-            int index = (startIndex + 1) % perimeter.Length;
-
-            while (true)
+            int perimeterIndex = (startIndex + i) % perimeter.Length;
+            if (!TryFindAccessibleWalkAroundPoint(
+                    perimeter[perimeterIndex],
+                    center,
+                    right,
+                    forward,
+                    halfWidth,
+                    halfDepth,
+                    previousPosition,
+                    out Vector3 accessiblePoint))
             {
-                route.Add(perimeter[index]);
-
-                if (index == boardingIndex)
-                    break;
-
-                index = (index + 1) % perimeter.Length;
+                currentStatus =
+                    $"Could not find accessible route around aircraft near perimeter point {perimeterIndex + 1}";
+                route.Clear();
+                return false;
             }
+
+            validatedPerimeter.Add(accessiblePoint);
+            previousPosition = accessiblePoint;
         }
 
+        // Approach the nearest side, complete one full clockwise circuit,
+        // then continue around to the side nearest the boarding position.
+        for (int i = 0; i <= validatedPerimeter.Count; i++)
+            route.Add(validatedPerimeter[i % validatedPerimeter.Count]);
+
+        int validatedBoardingIndex = (boardingIndex - startIndex +
+            validatedPerimeter.Count) % validatedPerimeter.Count;
+
+        if (validatedBoardingIndex != 0)
+        {
+            for (int i = 1; i <= validatedBoardingIndex; i++)
+                route.Add(validatedPerimeter[i % validatedPerimeter.Count]);
+        }
+
+        // Keep the designated boarding point unchanged; it is a separate final
+        // target, not a walk-around waypoint.
         route.Add(boardingPosition);
         return route.Count > 0;
+    }
+
+    private bool TryFindAccessibleWalkAroundPoint(
+        Vector3 desiredPosition,
+        Vector3 aircraftCenter,
+        Vector3 aircraftRight,
+        Vector3 aircraftForward,
+        float expandedHalfWidth,
+        float expandedHalfDepth,
+        Vector3 fromPosition,
+        out Vector3 selectedPosition)
+    {
+        selectedPosition = Vector3.zero;
+        Vector2Int originCell = gridManager.WorldToGrid(desiredPosition);
+        float bestDistance = float.PositiveInfinity;
+        bool found = false;
+        const float perimeterTolerance = 0.05f;
+        const int searchRadius = 4;
+
+        for (int radius = 0; radius <= searchRadius; radius++)
+        {
+            for (int x = -radius; x <= radius; x++)
+            {
+                for (int z = -radius; z <= radius; z++)
+                {
+                    if (Mathf.Max(Mathf.Abs(x), Mathf.Abs(z)) != radius)
+                        continue;
+
+                    Vector2Int cell = originCell + new Vector2Int(x, z);
+                    if (!pathfinder.IsWalkable(cell))
+                        continue;
+
+                    Vector3 candidate = gridManager.GridToWorldCenter(cell);
+                    candidate.y = transform.position.y;
+
+                    if (!pathfinder.IsSecurityAreaAccessibleAtWorldPosition(
+                            candidate, accessProfile))
+                        continue;
+
+                    Vector3 relative = candidate - aircraftCenter;
+                    float localX = Mathf.Abs(Vector3.Dot(relative, aircraftRight));
+                    float localZ = Mathf.Abs(Vector3.Dot(relative, aircraftForward));
+
+                    // Never move a perimeter point back inside the expanded
+                    // aircraft footprint while searching for a nearby cell.
+                    if (localX < expandedHalfWidth - perimeterTolerance &&
+                        localZ < expandedHalfDepth - perimeterTolerance)
+                        continue;
+
+                    float distance = (candidate - desiredPosition).sqrMagnitude;
+                    if (distance >= bestDistance)
+                        continue;
+
+                    List<Vector3> candidatePath = pathfinder.FindWorldPath(
+                        fromPosition,
+                        candidate,
+                        accessProfile);
+
+                    if (candidatePath == null || candidatePath.Count == 0)
+                        continue;
+
+                    bestDistance = distance;
+                    selectedPosition = candidate;
+                    found = true;
+                }
+            }
+
+            // The first radius containing a reachable candidate is sufficient:
+            // farther rings cannot improve the local correction.
+            if (found)
+                break;
+        }
+
+        return found;
     }
 
     private int FindNearestPerimeterPoint(Vector3[] points, Vector3 position)
