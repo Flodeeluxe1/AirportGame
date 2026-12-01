@@ -170,6 +170,30 @@ public class InteractionQueue : MonoBehaviour
         return activeEntry != null && activeEntry.Agent == agent;
     }
 
+    /// <summary>Returns a compact snapshot of this agent's current queue state for diagnostics.</summary>
+    public string GetDebugStatus(MonoBehaviour agent)
+    {
+        QueueEntry entry = FindEntry(agent);
+        if (entry == null)
+            return "Not registered in this queue";
+
+        int index = GetEntryIndex(agent);
+        string activeName = activeEntry != null && activeEntry.Agent != null
+            ? activeEntry.Agent.name
+            : "<none>";
+        string role = entry == activeEntry ? "ACTIVE USER" : "WAITING";
+        string definitionName = entry.Definition != null
+            ? entry.Definition.DisplayName
+            : "<none>";
+
+        return role +
+            " / Interaction: " + definitionName +
+            " / Position: " + (index + 1) + " of " + entries.Count +
+            " / Active user: " + activeName +
+            " / Waiting behind active: " + WaitingCount +
+            " / Queue enabled: " + QueueEnabled;
+    }
+
     /// <summary>
     /// Returns the assigned world position for an active user or waiting agent.
     /// </summary>
