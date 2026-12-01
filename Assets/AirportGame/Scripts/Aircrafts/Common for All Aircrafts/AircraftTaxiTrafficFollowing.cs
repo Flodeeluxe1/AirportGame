@@ -77,21 +77,15 @@ public class AircraftTaxiTrafficFollowing : MonoBehaviour
     {
         RegisterActiveAircraft(this);
     }
-    [Header("Traffic Layer")]
-    [SerializeField] private LayerMask trafficLayer;
-
-    [Header("Detection")]
+    [Header("Route Matching")]
     [Min(0.1f)]
-    [SerializeField] private float trafficDetectionDistance = 8f;
+    [Tooltip("Maximum lateral distance from a shared directed taxi route segment for an aircraft to be considered on that route.")]
+    [SerializeField] private float routeMatchTolerance = 2f;
 
+    [Header("Following Distance")]
     [Min(0.1f)]
+    [Tooltip("Additional nose-to-tail safety gap after accounting for both aircraft BoxColliders.")]
     [SerializeField] private float safeFollowingDistance = 3f;
-
-    [Min(0f)]
-    [SerializeField] private float rayOriginHeight = 0.5f;
-
-    [Min(0f)]
-    [SerializeField] private float rayOriginForwardOffset = 1f;
 
     [Header("Speed Adjustment")]
     [Min(0.01f)]
@@ -110,23 +104,20 @@ public class AircraftTaxiTrafficFollowing : MonoBehaviour
 
     private GridManager gridManager;
 
-    [TextArea(2, 5)]
-    [SerializeField] private string debugForwardRay = "Not scanned";
-
-    [TextArea(2, 5)]
-    [SerializeField] private string debugLeftRay = "Not scanned";
-
-    [TextArea(2, 5)]
-    [SerializeField] private string debugRightRay = "Not scanned";
-
-    [TextArea(4, 12)]
-    [SerializeField] private string debugRaycastSummary = "No raycast performed yet.";
+    [SerializeField] private string debugRouteMatch = "Not evaluated";
+    [SerializeField] private float debugFollowingGap;
+    [SerializeField] private string debugFollowingAircraft = "None";
 
     private AircraftStatus aircraftStatus;
+    private BoxCollider aircraftCollider;
 
     private void Awake()
     {
         aircraftStatus = GetComponent<AircraftStatus>();
+        aircraftCollider = GetComponent<BoxCollider>();
+        if (aircraftCollider == null)
+            aircraftCollider = GetComponentInChildren<BoxCollider>(true);
+
         gridManager = FindAnyObjectByType<GridManager>();
         UpdateDebugGridCell();
     }
@@ -283,17 +274,15 @@ public class AircraftTaxiTrafficFollowing : MonoBehaviour
             debugCurrentSpeed = runwayEntrySpeed;
             debugATCClearance = atcDecision;
 
-            debugBlockingAircraft = "Raycasts disabled";
+            debugBlockingAircraft = "Route following disabled";
             debugBlockingDistance = 0f;
             debugTrafficDecision = hasATCClearance
-                ? "Runway entry: traffic raycasts disabled"
+                ? "Runway entry: route following disabled"
                 : "ATC hold: " + atcDecision;
 
-            debugForwardRay = "Disabled: runway entry";
-            debugLeftRay = "Disabled: runway entry";
-            debugRightRay = "Disabled: runway entry";
-            debugRaycastSummary =
-                "Traffic raycasts disabled during runway entry and alignment.";
+            debugRouteMatch = "Disabled during runway entry and alignment";
+            debugFollowingGap = 0f;
+            debugFollowingAircraft = "None";
 
             return runwayEntrySpeed;
         }
@@ -308,34 +297,35 @@ public class AircraftTaxiTrafficFollowing : MonoBehaviour
         {
             debugBlockingAircraft = blockingAircraft.name;
             debugBlockingDistance = distance;
+            debugFollowingAircraft = blockingAircraft.name;
+            debugFollowingGap = distance;
 
             float safeDistance = Mathf.Max(0.1f, safeFollowingDistance);
-            float detectionDistance = Mathf.Max(
-                safeDistance + 0.1f,
-                trafficDetectionDistance
-            );
+            float availableBrakingDistance = Mathf.Max(
+                0f,
+                distance - safeDistance);
 
-            float speedFactor = Mathf.InverseLerp(
-                safeDistance,
-                detectionDistance,
-                distance
-            );
+            float safeWorldSpeed = Mathf.Sqrt(
+                2f * Mathf.Max(0.1f, braking) * availableBrakingDistance);
 
-            targetSpeedKnots = cruisingSpeedKnots * speedFactor;
+            float safeSpeedKnots =
+                safeWorldSpeed / AircraftStatus.WorldUnitsPerSecondPerKnot;
+
+            targetSpeedKnots = Mathf.Min(
+                targetSpeedKnots,
+                safeSpeedKnots);
 
             if (distance <= safeDistance)
-            {
-                targetSpeedKnots = 0f;
                 debugTrafficDecision = "Stopped: aircraft too close";
-            }
             else if (targetSpeedKnots < cruisingSpeedKnots * 0.95f)
-            {
                 debugTrafficDecision = "Slowing to follow aircraft";
-            }
             else
-            {
                 debugTrafficDecision = "Aircraft detected; near cruising speed";
-            }
+        }
+        else
+        {
+            debugFollowingAircraft = "None";
+            debugFollowingGap = 0f;
         }
 
         if (ATCGroundTrafficManager.Instance != null)
@@ -413,158 +403,350 @@ public class AircraftTaxiTrafficFollowing : MonoBehaviour
 
     private bool TryFindAircraftAhead(
         out Transform blockingAircraft,
-        out float closestDistance)
+        out float closestGap)
     {
         blockingAircraft = null;
-        closestDistance = float.MaxValue;
+        closestGap = float.PositiveInfinity;
 
-        Vector3 origin =
-            transform.position +
-            Vector3.up * rayOriginHeight +
-            transform.forward * rayOriginForwardOffset;
+        if (gridManager == null)
+            gridManager = FindAnyObjectByType<GridManager>();
 
-        Vector3[] directions =
+        if (gridManager == null ||
+            plannedTaxiRoute.Count < 2 ||
+            !TryGetRouteProgress(
+                plannedTaxiRoute,
+                transform.position,
+                transform.forward,
+                out float ownProgress,
+                out Vector3 ownDirection))
         {
-            transform.forward,
-            Quaternion.AngleAxis(-35f, Vector3.up) * transform.forward,
-            Quaternion.AngleAxis(35f, Vector3.up) * transform.forward
-        };
+            debugRouteMatch = "No usable current taxi route";
+            return false;
+        }
 
-        string[] directionNames =
-        {
-            "Forward",
-            "Forward-Left",
-            "Forward-Right"
-        };
-
-        string[] rayResults = new string[directions.Length];
         bool foundAircraft = false;
-        List<string> scanSummary = new List<string>();
+        int matchedAircraftCount = 0;
 
-        for (int i = 0; i < directions.Length; i++)
+        for (int i = activeAircraft.Count - 1; i >= 0; i--)
         {
-            Ray ray = new Ray(origin, directions[i].normalized);
+            AircraftTaxiTrafficFollowing other = activeAircraft[i];
 
-            RaycastHit[] hits = Physics.RaycastAll(
-                ray,
-                trafficDetectionDistance,
-                trafficLayer,
-                QueryTriggerInteraction.Ignore
-            );
-
-            System.Array.Sort(
-                hits,
-                (a, b) => a.distance.CompareTo(b.distance)
-            );
-
-            System.Text.StringBuilder rayReport =
-                new System.Text.StringBuilder();
-
-            rayReport.AppendLine(
-                $"{directionNames[i]} | Range: {trafficDetectionDistance:F2}"
-            );
-
-            if (hits.Length == 0)
+            if (other == null)
             {
-                rayReport.AppendLine("No colliders hit.");
-                rayResults[i] = rayReport.ToString();
-                scanSummary.Add($"{directionNames[i]}: no hits");
+                activeAircraft.RemoveAt(i);
                 continue;
             }
 
-            bool reportedHit = false;
+            if (other == this ||
+                !other.isActiveAndEnabled ||
+                !other.gameObject.activeInHierarchy)
+                continue;
 
-            foreach (RaycastHit hit in hits)
+            AircraftStatus otherStatus = other.aircraftStatus;
+            if (otherStatus == null)
+                otherStatus = other.GetComponent<AircraftStatus>();
+
+            if (otherStatus == null ||
+                otherStatus.IsParked ||
+                IsAircraftTakingOff(other.transform))
+                continue;
+
+            float leaderProgress;
+            Vector3 leaderDirection;
+            bool matchedRoute;
+
+            if (other.plannedTaxiRoute.Count >= 2)
             {
-                Collider hitCollider = hit.collider;
-
-                if (hitCollider == null)
-                    continue;
-
-                Transform colliderRoot = hitCollider.transform.root;
-
-                if (colliderRoot == transform.root)
-                    continue;
-
-                reportedHit = true;
-
-                bool isAircraft = IsMovingAircraft(
-                    hitCollider,
-                    out Transform detectedAircraft
-                );
-
-                string layerName =
-                    LayerMask.LayerToName(hitCollider.gameObject.layer);
-
-                string hitDescription =
-                    $"{hitCollider.name} | {hit.distance:F2} units | " +
-                    $"Layer: {layerName} | " +
-                    (isAircraft
-                        ? $"BLOCKING: {detectedAircraft.name}"
-                        : "Not blocking");
-
-                rayReport.AppendLine(hitDescription);
-                scanSummary.Add($"{directionNames[i]}: {hitDescription}");
-
-                if (!isAircraft || detectedAircraft == null)
-                    continue;
-
-                if (hit.distance >= closestDistance)
-                    continue;
-
-                closestDistance = hit.distance;
-                blockingAircraft = detectedAircraft;
-                foundAircraft = true;
-
-                // Hits are sorted nearest-first.
-                break;
+                matchedRoute = TryGetLeaderProgressOnRoute(
+                    other,
+                    plannedTaxiRoute,
+                    out leaderProgress,
+                    out leaderDirection);
+            }
+            else
+            {
+                // Preserve the old behaviour for a non-parked aircraft that
+                // has stopped on a taxiway but has no published route.
+                matchedRoute = TryGetPositionProgressOnRoute(
+                    plannedTaxiRoute,
+                    other.transform.position,
+                    other.transform.forward,
+                    out leaderProgress,
+                    out leaderDirection);
             }
 
-            if (!reportedHit)
-                rayReport.AppendLine("No other colliders hit.");
+            if (!matchedRoute)
+                continue;
 
-            rayResults[i] = rayReport.ToString();
+            float centerGap = leaderProgress - ownProgress;
+            if (centerGap <= 0f)
+                continue;
+
+            matchedAircraftCount++;
+
+            float gap = centerGap;
+            if (aircraftCollider != null &&
+                other.aircraftCollider != null &&
+                TryGetProjectedColliderExtents(
+                    transform,
+                    aircraftCollider,
+                    ownDirection,
+                    out _,
+                    out float followerFrontExtent) &&
+                TryGetProjectedColliderExtents(
+                    other.transform,
+                    other.aircraftCollider,
+                    leaderDirection,
+                    out float leaderRearExtent,
+                    out _))
+            {
+                gap -= followerFrontExtent + leaderRearExtent;
+            }
+
+            if (gap >= closestGap)
+                continue;
+
+            closestGap = gap;
+            blockingAircraft = other.transform;
+            foundAircraft = true;
         }
 
-        debugForwardRay = rayResults[0];
-        debugLeftRay = rayResults[1];
-        debugRightRay = rayResults[2];
-
-        debugRaycastSummary = string.Join("\n", scanSummary);
+        debugRouteMatch = foundAircraft
+            ? "Shared directed route; matched aircraft: " + matchedAircraftCount
+            : "No aircraft ahead on the same directed route";
 
         return foundAircraft;
     }
 
-    private bool IsMovingAircraft(
-        Collider hitCollider,
-        out Transform aircraftRoot)
+    private bool TryGetLeaderProgressOnRoute(
+        AircraftTaxiTrafficFollowing leader,
+        IReadOnlyList<Vector2Int> followerRoute,
+        out float leaderProgress,
+        out Vector3 leaderDirection)
     {
-        aircraftRoot = null;
+        leaderProgress = 0f;
+        leaderDirection = Vector3.zero;
 
-        if (hitCollider == null)
+        if (leader == null || leader.plannedTaxiRoute.Count < 2)
             return false;
 
-        AircraftStatus status =
-            hitCollider.GetComponentInParent<AircraftStatus>();
+        float bestDistanceSqr = float.PositiveInfinity;
+        float cumulativeDistance = 0f;
+        bool found = false;
 
-        if (status == null)
+        for (int i = 0; i < followerRoute.Count - 1; i++)
+        {
+            Vector3 a = GetCellPosition(followerRoute[i]);
+            Vector3 b = GetCellPosition(followerRoute[i + 1]);
+            Vector3 segment = b - a;
+            float length = segment.magnitude;
+
+            if (length <= 0.001f)
+                continue;
+
+            if (!ContainsDirectedSegment(
+                    leader.plannedTaxiRoute,
+                    followerRoute[i],
+                    followerRoute[i + 1]))
+            {
+                cumulativeDistance += length;
+                continue;
+            }
+
+            Vector3 toLeader = leader.transform.position - a;
+            float t = Mathf.Clamp01(
+                Vector3.Dot(toLeader, segment) / (length * length));
+
+            Vector3 closest = a + segment * t;
+            Vector3 offset = leader.transform.position - closest;
+            float distanceSqr = offset.sqrMagnitude;
+            Vector3 direction = segment / length;
+
+            float headingAgreement = Vector3.Dot(
+                leader.transform.forward.normalized,
+                direction);
+
+            if (headingAgreement >= 0.2f &&
+                distanceSqr < bestDistanceSqr)
+            {
+                bestDistanceSqr = distanceSqr;
+                leaderProgress = cumulativeDistance + t * length;
+                leaderDirection = direction;
+                found = true;
+            }
+
+            cumulativeDistance += length;
+        }
+
+        return found &&
+               bestDistanceSqr <= routeMatchTolerance * routeMatchTolerance;
+    }
+
+    private bool TryGetPositionProgressOnRoute(
+        IReadOnlyList<Vector2Int> route,
+        Vector3 position,
+        Vector3 forward,
+        out float progress,
+        out Vector3 routeDirection)
+    {
+        progress = 0f;
+        routeDirection = Vector3.zero;
+
+        float bestDistanceSqr = float.PositiveInfinity;
+        float cumulativeDistance = 0f;
+        bool found = false;
+
+        for (int i = 0; i < route.Count - 1; i++)
+        {
+            Vector3 a = GetCellPosition(route[i]);
+            Vector3 b = GetCellPosition(route[i + 1]);
+            Vector3 segment = b - a;
+            float length = segment.magnitude;
+
+            if (length <= 0.001f)
+                continue;
+
+            Vector3 toPosition = position - a;
+            float t = Mathf.Clamp01(
+                Vector3.Dot(toPosition, segment) / (length * length));
+
+            Vector3 closest = a + segment * t;
+            Vector3 offset = position - closest;
+            float distanceSqr = offset.sqrMagnitude;
+            Vector3 direction = segment / length;
+
+            float headingAgreement = Vector3.Dot(
+                forward.normalized,
+                direction);
+
+            if (headingAgreement >= 0.2f &&
+                distanceSqr < bestDistanceSqr)
+            {
+                bestDistanceSqr = distanceSqr;
+                progress = cumulativeDistance + t * length;
+                routeDirection = direction;
+                found = true;
+            }
+
+            cumulativeDistance += length;
+        }
+
+        return found &&
+               bestDistanceSqr <= routeMatchTolerance * routeMatchTolerance;
+    }
+
+    private bool TryGetRouteProgress(
+        IReadOnlyList<Vector2Int> route,
+        Vector3 position,
+        Vector3 forward,
+        out float progress,
+        out Vector3 routeDirection)
+    {
+        progress = 0f;
+        routeDirection = Vector3.zero;
+
+        float bestDistanceSqr = float.PositiveInfinity;
+        float cumulativeDistance = 0f;
+        bool found = false;
+
+        for (int i = 0; i < route.Count - 1; i++)
+        {
+            Vector3 a = GetCellPosition(route[i]);
+            Vector3 b = GetCellPosition(route[i + 1]);
+            Vector3 segment = b - a;
+            float length = segment.magnitude;
+
+            if (length <= 0.001f)
+                continue;
+
+            Vector3 toPosition = position - a;
+            float t = Mathf.Clamp01(
+                Vector3.Dot(toPosition, segment) / (length * length));
+
+            Vector3 closest = a + segment * t;
+            Vector3 offset = position - closest;
+            float distanceSqr = offset.sqrMagnitude;
+            Vector3 direction = segment / length;
+
+            float headingAgreement = Vector3.Dot(
+                forward.normalized,
+                direction);
+
+            if (headingAgreement >= -0.25f &&
+                distanceSqr < bestDistanceSqr)
+            {
+                bestDistanceSqr = distanceSqr;
+                progress = cumulativeDistance + t * length;
+                routeDirection = direction;
+                found = true;
+            }
+
+            cumulativeDistance += length;
+        }
+
+        return found &&
+               bestDistanceSqr <= routeMatchTolerance * routeMatchTolerance;
+    }
+
+    private Vector3 GetCellPosition(Vector2Int cell)
+    {
+        Vector3 position = gridManager.GridToWorldCenter(cell);
+        position.y = 0f;
+        return position;
+    }
+
+    private static bool ContainsDirectedSegment(
+        IReadOnlyList<Vector2Int> route,
+        Vector2Int from,
+        Vector2Int to)
+    {
+        for (int i = 0; i < route.Count - 1; i++)
+        {
+            if (route[i] == from && route[i + 1] == to)
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool TryGetProjectedColliderExtents(
+        Transform aircraftRoot,
+        BoxCollider collider,
+        Vector3 routeDirection,
+        out float rearExtent,
+        out float frontExtent)
+    {
+        rearExtent = 0f;
+        frontExtent = 0f;
+
+        if (aircraftRoot == null || collider == null)
             return false;
 
-        aircraftRoot = status.transform;
-
-        if (aircraftRoot.root == transform.root)
+        routeDirection.y = 0f;
+        if (routeDirection.sqrMagnitude <= 0.0001f)
             return false;
 
-        // Parked aircraft must not block taxi traffic.
-        if (status.IsParked)
-            return false;
+        routeDirection.Normalize();
 
-        // Ignore aircraft that are actively taking off.
-        if (IsAircraftTakingOff(aircraftRoot))
-            return false;
+        Transform colliderTransform = collider.transform;
+        Vector3 scale = colliderTransform.lossyScale;
+        Vector3 size = collider.size;
 
-        // Other aircraft, including stationary aircraft on a taxiway,
-        // are treated as traffic obstacles.
+        float halfLength =
+            Mathf.Abs(Vector3.Dot(routeDirection, colliderTransform.right)) *
+                size.x * Mathf.Abs(scale.x) * 0.5f +
+            Mathf.Abs(Vector3.Dot(routeDirection, colliderTransform.up)) *
+                size.y * Mathf.Abs(scale.y) * 0.5f +
+            Mathf.Abs(Vector3.Dot(routeDirection, colliderTransform.forward)) *
+                size.z * Mathf.Abs(scale.z) * 0.5f;
+
+        Vector3 colliderCenter = colliderTransform.TransformPoint(collider.center);
+        float centerOffset = Vector3.Dot(
+            colliderCenter - aircraftRoot.position,
+            routeDirection);
+
+        frontExtent = centerOffset + halfLength;
+        rearExtent = halfLength - centerOffset;
         return true;
     }
 
@@ -614,26 +796,21 @@ public class AircraftTaxiTrafficFollowing : MonoBehaviour
         if (!Application.isPlaying)
             return;
 
-        Vector3 origin =
-            transform.position +
-            Vector3.up * rayOriginHeight +
-            transform.forward * rayOriginForwardOffset;
+        Gizmos.color = Color.cyan;
+        Gizmos.DrawWireSphere(transform.position, routeMatchTolerance);
 
-        Vector3[] directions =
+        if (debugFollowingAircraft == "None")
+            return;
+
+        for (int i = 0; i < activeAircraft.Count; i++)
         {
-            transform.forward,
-            Quaternion.AngleAxis(-35f, Vector3.up) * transform.forward,
-            Quaternion.AngleAxis(35f, Vector3.up) * transform.forward
-        };
-
-        Gizmos.color = Color.yellow;
-
-        foreach (Vector3 direction in directions)
-        {
-            Gizmos.DrawRay(
-                origin,
-                direction.normalized * trafficDetectionDistance
-            );
+            AircraftTaxiTrafficFollowing aircraft = activeAircraft[i];
+            if (aircraft != null && aircraft.name == debugFollowingAircraft)
+            {
+                Gizmos.color = Color.yellow;
+                Gizmos.DrawLine(transform.position, aircraft.transform.position);
+                break;
+            }
         }
     }
 
