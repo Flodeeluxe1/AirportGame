@@ -134,7 +134,12 @@ public class PilotDepartureController : MonoBehaviour
 
         if (!BuildWalkAroundRoute(boardingLocalOffset))
         {
-            currentStatus = "Could not create aircraft walk-around route";
+            isDeparting = false;
+            boardedCallback = null;
+            movement.Stop();
+            if (string.IsNullOrEmpty(currentStatus) ||
+                currentStatus == "Returning to aircraft")
+                currentStatus = "Could not create aircraft walk-around route";
             return false;
         }
 
