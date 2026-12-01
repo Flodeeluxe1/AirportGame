@@ -21,5 +21,5 @@ MonoBehaviour:
   needEffects:
   - need: 9
     satisfactionAmount: 60
-    maximumNeedValueToConsider: 90
+    maximumNeedValueToConsider: 75
   needConflicts: []

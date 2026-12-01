@@ -15,13 +15,14 @@ MonoBehaviour:
   interactionId: use_toilet
   displayName: Use Toilet
   description: Use a toilet to satisfy the bladder need.
-  durationSeconds: 10
+  durationSeconds: 120
   maxConcurrentUsers: 1
   interactionRange: 1.5
   needEffects:
   - need: 2
-    satisfactionAmount: 50
+    satisfactionAmount: 100
     maximumNeedValueToConsider: 80
   - need: 9
     satisfactionAmount: -50
     maximumNeedValueToConsider: 100
+  needConflicts: []
