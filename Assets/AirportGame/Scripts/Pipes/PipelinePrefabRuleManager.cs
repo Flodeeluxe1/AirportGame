@@ -20,6 +20,7 @@ public sealed class PipelinePrefabRuleManager : MonoBehaviour
     [SerializeField] private GridManager gridManager;
     [SerializeField] private GridOccupancy gridOccupancy;
     [SerializeField] private GridSurface gridSurface;
+    [SerializeField] private bool blocksPathfinding = true;
 
     [Header("Visual Parent")]
     [SerializeField] private Transform pipeParent;
@@ -80,6 +81,7 @@ public sealed class PipelinePrefabRuleManager : MonoBehaviour
         FuelConnector.ConnectorRegistered -= HandleConnectorRegistered;
         FuelConnector.ConnectorUnregistered -= HandleConnectorUnregistered;
         connectorCellCounts.Clear();
+        ReleasePathfindingObstacles();
     }
 
     private void HandleConnectorRegistered(FuelConnector connector)
@@ -134,6 +136,33 @@ public sealed class PipelinePrefabRuleManager : MonoBehaviour
             gridSurface = gridManager.GetComponent<GridSurface>();
     }
 
+    public void SetPathfindingBlocking(bool blocks)
+    {
+        if (blocksPathfinding == blocks)
+            return;
+
+        blocksPathfinding = blocks;
+        SynchronizePathfindingObstacles();
+    }
+
+    private void SynchronizePathfindingObstacles()
+    {
+        ResolveReferences();
+        ReleasePathfindingObstacles();
+
+        if (!blocksPathfinding || gridSurface == null || !isActiveAndEnabled)
+            return;
+
+        foreach (Vector2Int cell in pipeCells)
+            gridSurface.SetObstacleArea(cell, 1, 1, gameObject);
+    }
+
+    private void ReleasePathfindingObstacles()
+    {
+        if (gridSurface != null)
+            gridSurface.ReleaseObstacleOwner(gameObject);
+    }
+
     public bool CanPlacePipe(Vector2Int cell)
     {
         ResolveReferences();
@@ -160,6 +189,7 @@ public sealed class PipelinePrefabRuleManager : MonoBehaviour
             return true;
 
         RebuildVisuals();
+        SynchronizePathfindingObstacles();
         PipeTopologyChanged?.Invoke();
 
         if (logPlacement)
@@ -189,6 +219,7 @@ public sealed class PipelinePrefabRuleManager : MonoBehaviour
         if (changed)
         {
             RebuildVisuals();
+            SynchronizePathfindingObstacles();
             PipeTopologyChanged?.Invoke();
         }
 
@@ -204,6 +235,7 @@ public sealed class PipelinePrefabRuleManager : MonoBehaviour
             return false;
 
         RebuildVisuals();
+        SynchronizePathfindingObstacles();
         PipeTopologyChanged?.Invoke();
         return true;
     }
@@ -324,6 +356,7 @@ public sealed class PipelinePrefabRuleManager : MonoBehaviour
         }
 
         RebuildVisuals();
+        SynchronizePathfindingObstacles();
         PipeTopologyChanged?.Invoke();
     }
 
@@ -332,6 +365,7 @@ public sealed class PipelinePrefabRuleManager : MonoBehaviour
         bool changed = pipeCells.Count > 0;
         pipeCells.Clear();
         ClearVisuals();
+        SynchronizePathfindingObstacles();
         if (changed)
             PipeTopologyChanged?.Invoke();
     }
