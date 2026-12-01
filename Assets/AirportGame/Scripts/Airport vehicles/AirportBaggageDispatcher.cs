@@ -1036,10 +1036,11 @@ public class AirportBaggageDispatcher : MonoBehaviour
                 requestsByRequestKey.Remove(request.RequestKey);
                 availableVehicles.Add(vehicle);
                 skippedVehicles.Add(vehicle);
+                RemoveStagedVehicle(vehicle);
                 vehicle.BeginReturnHomeIfIdle();
 
                 LogWarning(
-                    $"{name}: Could not start vehicle movement for " +
+                    $"{name}: Could not start vehicle movement for "
                     $"{request.Type} trip {request.RequestKey}.",
                     vehicle
                 );
@@ -1176,23 +1177,26 @@ public class AirportBaggageDispatcher : MonoBehaviour
             }
         }
 
-        if (manifest == null ||
-            !manifest.IsInitialized ||
-            manifest.HasIncomingBaggageRemaining ||
-            HasActiveRequests(operationId, RequestType.Incoming))
+        if (manifest != null &&
+            manifest.IsInitialized &&
+            (manifest.HasIncomingBaggageRemaining ||
+             HasActiveRequests(operationId, RequestType.Incoming)))
         {
             return;
         }
 
-        int outstandingOutgoing = GetOutstandingRequestedCount(
-            operationId,
-            RequestType.Outgoing
-        );
+        if (manifest != null && manifest.IsInitialized)
+        {
+            int outstandingOutgoing = GetOutstandingRequestedCount(
+                operationId,
+                RequestType.Outgoing
+            );
 
-        // Keep spare tugs staged if any outgoing packages still need an
-        // assignment. Otherwise send every unused tug back to its own lot.
-        if (manifest.RemainingOutgoingBaggage > outstandingOutgoing)
-            return;
+            // Keep spare tugs staged if any outgoing packages still need an
+            // assignment. Otherwise send every unused tug back to its own lot.
+            if (manifest.RemainingOutgoingBaggage > outstandingOutgoing)
+                return;
+        }
 
         List<AirportCargoVehicleController> returning =
             new List<AirportCargoVehicleController>();
