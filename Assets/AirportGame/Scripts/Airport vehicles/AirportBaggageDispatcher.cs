@@ -628,6 +628,7 @@ public class AirportBaggageDispatcher : MonoBehaviour
         );
 
         ProcessQueue();
+        vehicle.BeginReturnHomeIfIdle();
         RefreshRuntimeStatus();
     }
 
