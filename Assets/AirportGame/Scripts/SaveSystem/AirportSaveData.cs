@@ -203,6 +203,7 @@ public class FlightScheduleSaveData
     public int startMinute;
     public string contractId = "";
     public string obligationId = "";
+    public FlightOperationType operationType = FlightOperationType.CargoOnly;
 }
 
 [Serializable]
