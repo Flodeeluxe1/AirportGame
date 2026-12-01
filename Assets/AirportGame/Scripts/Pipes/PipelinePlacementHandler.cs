@@ -52,6 +52,7 @@ public sealed class PipelinePlacementHandler : IPlacementHandler
         PlacementPreview placementPreview)
     {
         this.definition = definition;
+        pipelineManager?.SetPathfindingBlocking(definition != null && definition.blocksPathfinding);
         this.previewObject = previewObject;
         this.placementPreview = placementPreview;
 
