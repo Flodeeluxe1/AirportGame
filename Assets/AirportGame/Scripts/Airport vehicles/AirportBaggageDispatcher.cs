@@ -1,4 +1,3 @@
-
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -45,11 +44,16 @@ public class AirportBaggageDispatcher : MonoBehaviour
     private readonly Queue<BaggageRequest> requestQueue =
         new Queue<BaggageRequest>();
 
-    private readonly Dictionary<string, BaggageRequest> requestsByOperationId =
+    private readonly Dictionary<string, BaggageRequest> requestsByRequestKey =
         new Dictionary<string, BaggageRequest>();
 
     private readonly HashSet<AirportCargoVehicleController> availableVehicles =
         new HashSet<AirportCargoVehicleController>();
+
+    private readonly HashSet<AirportCargoVehicleController> skippedVehicles =
+        new HashSet<AirportCargoVehicleController>();
+
+    private int nextRequestSequence;
 
     public int QueuedRequestCount => queuedRequestCount;
     public int ActiveRequestCount => activeRequestCount;
@@ -71,7 +75,6 @@ public class AirportBaggageDispatcher : MonoBehaviour
 
         Instance = this;
         dispatcherStatus = "Ready";
-
         Log($"{name}: Baggage dispatcher initialized.", this);
     }
 
@@ -87,12 +90,9 @@ public class AirportBaggageDispatcher : MonoBehaviour
             return;
 
         availableVehicles.Add(vehicle);
+        Log($"{name}: Registered cargo vehicle '{vehicle.name}'.", this);
 
-        Log(
-            $"{name}: Registered cargo vehicle '{vehicle.name}'.",
-            this
-        );
-
+        EnsureRequestsForActiveOperations();
         ProcessQueue();
     }
 
@@ -108,11 +108,73 @@ public class AirportBaggageDispatcher : MonoBehaviour
         AircraftTurnaroundController aircraft,
         AircraftGate actualGate)
     {
-        if (aircraft == null || actualGate == null)
+        if (!TryValidateAircraftRequest(aircraft, actualGate, out AircraftFlightIdentity identity))
             return false;
 
-        AircraftFlightIdentity identity =
-            aircraft.GetComponent<AircraftFlightIdentity>();
+        AircraftLoadingManifest manifest = aircraft.LoadingManifest;
+
+        if (manifest == null || !manifest.IsInitialized ||
+            !manifest.HasIncomingBaggageRemaining)
+        {
+            return false;
+        }
+
+        EnsureIncomingRequests(aircraft, identity, actualGate);
+        ProcessQueue();
+        RefreshRuntimeStatus();
+        return HasActiveRequests(identity.OperationId, RequestType.Incoming);
+    }
+
+    public bool RequestOutgoingBaggageService(
+        AircraftTurnaroundController aircraft,
+        AircraftGate actualGate)
+    {
+        if (!TryValidateAircraftRequest(aircraft, actualGate, out AircraftFlightIdentity identity))
+            return false;
+
+        AircraftLoadingManifest manifest = aircraft.LoadingManifest;
+
+        if (manifest == null || !manifest.IsInitialized ||
+            !manifest.HasOutgoingBaggageRemaining)
+        {
+            return false;
+        }
+
+        // The last incoming tug calls CompleteIncomingBaggageTransfer before
+        // its delivery callback. Defer outgoing dispatch until that assignment
+        // has been released, allowing that same tug to take outgoing cargo
+        // directly from the cargo zone.
+        if (manifest.HasIncomingBaggageRemaining ||
+            HasActiveRequests(identity.OperationId, RequestType.Incoming))
+        {
+            Log(
+                $"{name}: Deferring outgoing baggage for {identity.OperationId} " +
+                "until all incoming tug assignments have completed.",
+                aircraft
+            );
+            return true;
+        }
+
+        EnsureOutgoingRequests(aircraft, identity, actualGate);
+        ProcessQueue();
+        RefreshRuntimeStatus();
+        return HasActiveRequests(identity.OperationId, RequestType.Outgoing);
+    }
+
+    private bool TryValidateAircraftRequest(
+        AircraftTurnaroundController aircraft,
+        AircraftGate actualGate,
+        out AircraftFlightIdentity identity)
+    {
+        identity = null;
+
+        if (aircraft == null || actualGate == null ||
+            !aircraft.TurnaroundStarted)
+        {
+            return false;
+        }
+
+        identity = aircraft.GetComponent<AircraftFlightIdentity>();
 
         if (identity == null ||
             !identity.IsInitialized ||
@@ -123,141 +185,260 @@ public class AirportBaggageDispatcher : MonoBehaviour
                 $"{name}: The aircraft's actual gate assignment is invalid.",
                 aircraft
             );
-
+            identity = null;
             return false;
         }
-
-        if (!aircraft.TurnaroundStarted)
-            return false;
-
-        AircraftLoadingManifest manifest = aircraft.LoadingManifest;
-
-        if (manifest == null || !manifest.IsInitialized)
-            return false;
-
-        string operationId = identity.OperationId;
-        int packageCount = manifest.RemainingIncomingBaggage;
-
-        if (packageCount <= 0)
-            return false;
-
-        return QueueRequest(
-            aircraft,
-            identity,
-            actualGate,
-            operationId,
-            RequestType.Incoming,
-            packageCount
-        );
-    }
-
-    public bool RequestOutgoingBaggageService(
-        AircraftTurnaroundController aircraft,
-        AircraftGate actualGate)
-    {
-        if (aircraft == null || actualGate == null ||
-            !aircraft.TurnaroundStarted)
-        {
-            return false;
-        }
-
-        AircraftFlightIdentity identity =
-            aircraft.GetComponent<AircraftFlightIdentity>();
-
-        if (identity == null ||
-            !identity.IsInitialized ||
-            !identity.HasActualGate ||
-            identity.ActualGateStableId != actualGate.StableId)
-        {
-            LogWarning(
-                $"{name}: The aircraft's actual gate assignment is invalid for outgoing baggage.",
-                aircraft
-            );
-
-            return false;
-        }
-
-        AircraftLoadingManifest manifest = aircraft.LoadingManifest;
-
-        if (manifest == null ||
-            !manifest.IsInitialized ||
-            !manifest.HasOutgoingBaggageRemaining)
-        {
-            return false;
-        }
-
-        return QueueRequest(
-            aircraft,
-            identity,
-            actualGate,
-            identity.OperationId,
-            RequestType.Outgoing,
-            manifest.RemainingOutgoingBaggage
-        );
-    }
-
-    private bool QueueRequest(
-        AircraftTurnaroundController aircraft,
-        AircraftFlightIdentity identity,
-        AircraftGate actualGate,
-        string operationId,
-        RequestType type,
-        int packageCount)
-    {
-        string requestKey = GetRequestKey(operationId, type);
-
-        if (requestsByOperationId.TryGetValue(
-                requestKey,
-                out BaggageRequest existingRequest))
-        {
-            if (existingRequest.Status != RequestStatus.Cancelled)
-            {
-                Log(
-                    $"{name}: Duplicate {type} baggage request ignored " +
-                    $"for {operationId}. Status: {existingRequest.Status}.",
-                    aircraft
-                );
-
-                return true;
-            }
-
-            requestsByOperationId.Remove(requestKey);
-        }
-
-        BaggageRequest request = new BaggageRequest
-        {
-            RequestKey = requestKey,
-            OperationId = operationId,
-            Type = type,
-            Aircraft = aircraft,
-            FlightIdentity = identity,
-            ActualGate = actualGate,
-            RequestedPackageCount = Mathf.Max(0, packageCount),
-            Status = RequestStatus.Queued
-        };
-
-        requestsByOperationId.Add(requestKey, request);
-        requestQueue.Enqueue(request);
-
-        Log(
-            $"{name}: {type} baggage request queued for " +
-            $"{identity.FlightNumber} ({operationId}). " +
-            $"Actual gate: {actualGate.StableId}. " +
-            $"Packages requested: {request.RequestedPackageCount}.",
-            aircraft
-        );
-
-        ProcessQueue();
-        RefreshRuntimeStatus();
 
         return true;
     }
 
-    private string GetRequestKey(string operationId, RequestType type)
+    private string CreateRequestKey(string operationId, RequestType type)
     {
-        return type == RequestType.Incoming
-            ? operationId
-            : operationId + ":OUTGOING";
+        string typeCode = type == RequestType.Incoming ? "IN" : "OUT";
+        nextRequestSequence++;
+        return $"{operationId}:{typeCode}:{nextRequestSequence}";
+    }
+
+    private void QueueRequest(
+        AircraftTurnaroundController aircraft,
+        AircraftFlightIdentity identity,
+        AircraftGate actualGate,
+        RequestType type,
+        int packageCount)
+    {
+        if (aircraft == null || identity == null || actualGate == null ||
+            packageCount <= 0)
+        {
+            return;
+        }
+
+        string requestKey = CreateRequestKey(identity.OperationId, type);
+        BaggageRequest request = new BaggageRequest
+        {
+            RequestKey = requestKey,
+            OperationId = identity.OperationId,
+            Type = type,
+            Aircraft = aircraft,
+            FlightIdentity = identity,
+            ActualGate = actualGate,
+            RequestedPackageCount = packageCount,
+            Status = RequestStatus.Queued
+        };
+
+        requestsByRequestKey.Add(requestKey, request);
+        requestQueue.Enqueue(request);
+
+        Log(
+            $"{name}: Queued {type} baggage trip {requestKey} for " +
+            $"{identity.FlightNumber}. Packages: {packageCount}.",
+            aircraft
+        );
+    }
+
+    private void EnsureIncomingRequests(
+        AircraftTurnaroundController aircraft,
+        AircraftFlightIdentity identity,
+        AircraftGate actualGate)
+    {
+        AircraftLoadingManifest manifest =
+            aircraft != null ? aircraft.LoadingManifest : null;
+
+        if (manifest == null || !manifest.IsInitialized ||
+            !manifest.HasIncomingBaggageRemaining)
+        {
+            return;
+        }
+
+        int outstanding = GetOutstandingRequestedCount(
+            identity.OperationId,
+            RequestType.Incoming
+        );
+
+        int unassignedPackages =
+            Mathf.Max(0, manifest.RemainingIncomingBaggage - outstanding);
+
+        if (unassignedPackages <= 0)
+            return;
+
+        int requestSlots = Mathf.Max(1, availableVehicles.Count);
+        int capacity = GetLargestAvailableVehicleCapacity();
+
+        // With no currently free tug, leave one capacity-neutral request
+        // waiting. It is clamped to the actual tug capacity when assigned.
+        if (capacity <= 0)
+            capacity = unassignedPackages;
+
+        int requestsCreated = 0;
+
+        while (unassignedPackages > 0 && requestsCreated < requestSlots)
+        {
+            int requestedCount = Mathf.Min(unassignedPackages, capacity);
+
+            QueueRequest(
+                aircraft,
+                identity,
+                actualGate,
+                RequestType.Incoming,
+                requestedCount
+            );
+
+            unassignedPackages -= requestedCount;
+            requestsCreated++;
+        }
+    }
+
+    private void EnsureOutgoingRequests(
+        AircraftTurnaroundController aircraft,
+        AircraftFlightIdentity identity,
+        AircraftGate actualGate)
+    {
+        AircraftLoadingManifest manifest =
+            aircraft != null ? aircraft.LoadingManifest : null;
+
+        if (manifest == null || !manifest.IsInitialized ||
+            !manifest.HasOutgoingBaggageRemaining ||
+            manifest.HasIncomingBaggageRemaining ||
+            HasActiveRequests(identity.OperationId, RequestType.Incoming))
+        {
+            return;
+        }
+
+        int outstanding = GetOutstandingRequestedCount(
+            identity.OperationId,
+            RequestType.Outgoing
+        );
+
+        int unassignedPackages =
+            Mathf.Max(0, manifest.RemainingOutgoingBaggage - outstanding);
+
+        if (unassignedPackages <= 0)
+            return;
+
+        int requestSlots = Mathf.Max(1, availableVehicles.Count);
+        int capacity = GetLargestAvailableVehicleCapacity();
+
+        if (capacity <= 0)
+            capacity = unassignedPackages;
+
+        int requestsCreated = 0;
+
+        while (unassignedPackages > 0 && requestsCreated < requestSlots)
+        {
+            int requestedCount = Mathf.Min(unassignedPackages, capacity);
+
+            QueueRequest(
+                aircraft,
+                identity,
+                actualGate,
+                RequestType.Outgoing,
+                requestedCount
+            );
+
+            unassignedPackages -= requestedCount;
+            requestsCreated++;
+        }
+    }
+
+    private int GetLargestAvailableVehicleCapacity()
+    {
+        int maximumCapacity = 0;
+
+        foreach (AirportCargoVehicleController vehicle in availableVehicles)
+        {
+            if (vehicle == null)
+                continue;
+
+            maximumCapacity = Mathf.Max(
+                maximumCapacity,
+                vehicle.AvailableCargoCapacity
+            );
+        }
+
+        return maximumCapacity;
+    }
+
+    private int GetOutstandingRequestedCount(
+        string operationId,
+        RequestType type)
+    {
+        int count = 0;
+
+        foreach (BaggageRequest request in requestsByRequestKey.Values)
+        {
+            if (request == null ||
+                request.OperationId != operationId ||
+                request.Type != type ||
+                (request.Status != RequestStatus.Queued &&
+                 request.Status != RequestStatus.Assigned &&
+                 request.Status != RequestStatus.AtPickup))
+            {
+                continue;
+            }
+
+            count += Mathf.Max(0, request.RequestedPackageCount);
+        }
+
+        return count;
+    }
+
+    private bool HasActiveRequests(string operationId, RequestType type)
+    {
+        foreach (BaggageRequest request in requestsByRequestKey.Values)
+        {
+            if (request != null &&
+                request.OperationId == operationId &&
+                request.Type == type &&
+                (request.Status == RequestStatus.Queued ||
+                 request.Status == RequestStatus.Assigned ||
+                 request.Status == RequestStatus.AtPickup))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void EnsureRequestsForActiveOperations()
+    {
+        HashSet<string> incomingOperations = new HashSet<string>();
+        HashSet<string> outgoingOperations = new HashSet<string>();
+        List<BaggageRequest> snapshot =
+            new List<BaggageRequest>(requestsByRequestKey.Values);
+
+        foreach (BaggageRequest request in snapshot)
+        {
+            if (request == null ||
+                (request.Status != RequestStatus.Queued &&
+                 request.Status != RequestStatus.Assigned &&
+                 request.Status != RequestStatus.AtPickup) ||
+                request.Aircraft == null ||
+                request.FlightIdentity == null ||
+                request.ActualGate == null)
+            {
+                continue;
+            }
+
+            if (request.Type == RequestType.Incoming)
+            {
+                if (incomingOperations.Add(request.OperationId))
+                {
+                    EnsureIncomingRequests(
+                        request.Aircraft,
+                        request.FlightIdentity,
+                        request.ActualGate
+                    );
+                }
+            }
+            else if (outgoingOperations.Add(request.OperationId))
+            {
+                EnsureOutgoingRequests(
+                    request.Aircraft,
+                    request.FlightIdentity,
+                    request.ActualGate
+                );
+            }
+        }
     }
 
     public void NotifyVehicleArrivedAtPickup(
@@ -267,16 +448,12 @@ public class AirportBaggageDispatcher : MonoBehaviour
         if (vehicle == null || string.IsNullOrWhiteSpace(requestKey))
             return;
 
-        if (!requestsByOperationId.TryGetValue(
-                requestKey,
-                out BaggageRequest request))
+        if (!requestsByRequestKey.TryGetValue(requestKey, out BaggageRequest request))
         {
             LogWarning(
-                $"{name}: Arrival received for unknown request " +
-                $"'{requestKey}'.",
+                $"{name}: Arrival received for unknown request '{requestKey}'.",
                 vehicle
             );
-
             return;
         }
 
@@ -288,7 +465,6 @@ public class AirportBaggageDispatcher : MonoBehaviour
                 $"for an assignment it does not own: {requestKey}.",
                 vehicle
             );
-
             return;
         }
 
@@ -296,7 +472,7 @@ public class AirportBaggageDispatcher : MonoBehaviour
 
         Log(
             $"{name}: Vehicle '{vehicle.name}' arrived at gate " +
-            $"{request.ActualGate.StableId} for {request.Type} task " +
+            $"{request.ActualGate.StableId} for {request.Type} trip " +
             $"{request.OperationId}.",
             vehicle
         );
@@ -305,50 +481,33 @@ public class AirportBaggageDispatcher : MonoBehaviour
 
         if (request.Type == RequestType.Incoming)
         {
-            AirportCargoIncomingBaggageJob baggageJob =
+            AirportCargoIncomingBaggageJob incomingJob =
                 vehicle.GetComponent<AirportCargoIncomingBaggageJob>();
 
-            if (baggageJob == null)
-            {
-                NotifyAssignmentFailed(
-                    vehicle,
-                    requestKey,
-                    "AirportCargoIncomingBaggageJob is missing from the vehicle."
+            jobStarted = incomingJob != null &&
+                incomingJob.BeginIncomingBaggageJob(
+                    request.Aircraft,
+                    request.OperationId,
+                    Mathf.Min(
+                        request.RequestedPackageCount,
+                        vehicle.AvailableCargoCapacity
+                    ),
+                    request.RequestKey
                 );
-
-                return;
-            }
-
-            jobStarted = baggageJob.BeginIncomingBaggageJob(
-                request.Aircraft,
-                request.OperationId,
-                Mathf.Min(
-                    request.RequestedPackageCount,
-                    vehicle.AvailableCargoCapacity
-                )
-            );
         }
         else
         {
             AirportCargoOutgoingBaggageJob outgoingJob =
                 vehicle.GetComponent<AirportCargoOutgoingBaggageJob>();
 
-            if (outgoingJob == null)
-            {
-                NotifyAssignmentFailed(
-                    vehicle,
-                    requestKey,
-                    "AirportCargoOutgoingBaggageJob is missing from the vehicle."
+            jobStarted = outgoingJob != null &&
+                outgoingJob.BeginOutgoingBaggageJob(
+                    request.Aircraft,
+                    request.ActualGate,
+                    request.OperationId,
+                    null,
+                    request.RequestKey
                 );
-
-                return;
-            }
-
-            jobStarted = outgoingJob.BeginOutgoingBaggageJob(
-                request.Aircraft,
-                request.ActualGate,
-                request.OperationId
-            );
         }
 
         if (!jobStarted)
@@ -356,12 +515,83 @@ public class AirportBaggageDispatcher : MonoBehaviour
             NotifyAssignmentFailed(
                 vehicle,
                 requestKey,
-                $"The {request.Type.ToString().ToLowerInvariant()} " +
-                "baggage job could not be started."
+                $"The {request.Type.ToString().ToLowerInvariant()} baggage job could not be started."
             );
         }
 
         RefreshRuntimeStatus();
+    }
+
+    public void NotifyIncomingPackagesReserved(
+        AirportCargoVehicleController vehicle,
+        string requestKey,
+        int reservedCount)
+    {
+        if (!TryGetOwnedRequest(vehicle, requestKey, RequestType.Incoming, out BaggageRequest request))
+            return;
+
+        request.RequestedPackageCount = Mathf.Max(0, reservedCount);
+
+        EnsureIncomingRequests(
+            request.Aircraft,
+            request.FlightIdentity,
+            request.ActualGate
+        );
+
+        ProcessQueue();
+        RefreshRuntimeStatus();
+    }
+
+    public void NotifyOutgoingPackagesReserved(
+        AirportCargoVehicleController vehicle,
+        string requestKey,
+        int reservedCount)
+    {
+        if (!TryGetOwnedRequest(vehicle, requestKey, RequestType.Outgoing, out BaggageRequest request))
+            return;
+
+        request.RequestedPackageCount = Mathf.Max(0, reservedCount);
+
+        EnsureOutgoingRequests(
+            request.Aircraft,
+            request.FlightIdentity,
+            request.ActualGate
+        );
+
+        ProcessQueue();
+        RefreshRuntimeStatus();
+    }
+
+    public void NotifyOutgoingPackageLoaded(
+        AirportCargoVehicleController vehicle,
+        string requestKey)
+    {
+        if (!TryGetOwnedRequest(vehicle, requestKey, RequestType.Outgoing, out BaggageRequest request))
+            return;
+
+        request.RequestedPackageCount =
+            Mathf.Max(0, request.RequestedPackageCount - 1);
+
+        RefreshRuntimeStatus();
+    }
+
+    private bool TryGetOwnedRequest(
+        AirportCargoVehicleController vehicle,
+        string requestKey,
+        RequestType expectedType,
+        out BaggageRequest request)
+    {
+        request = null;
+
+        if (vehicle == null || string.IsNullOrWhiteSpace(requestKey) ||
+            !requestsByRequestKey.TryGetValue(requestKey, out request))
+        {
+            return false;
+        }
+
+        return request.Type == expectedType &&
+               request.AssignedVehicle == vehicle &&
+               request.Status == RequestStatus.AtPickup;
     }
 
     public void NotifyAssignmentFailed(
@@ -369,12 +599,8 @@ public class AirportBaggageDispatcher : MonoBehaviour
         string requestKey,
         string reason)
     {
-        if (vehicle == null || string.IsNullOrWhiteSpace(requestKey))
-            return;
-
-        if (!requestsByOperationId.TryGetValue(
-                requestKey,
-                out BaggageRequest request))
+        if (vehicle == null || string.IsNullOrWhiteSpace(requestKey) ||
+            !requestsByRequestKey.TryGetValue(requestKey, out BaggageRequest request))
         {
             return;
         }
@@ -388,7 +614,7 @@ public class AirportBaggageDispatcher : MonoBehaviour
 
         request.Status = RequestStatus.Cancelled;
         request.AssignedVehicle = null;
-
+        requestsByRequestKey.Remove(requestKey);
         availableVehicles.Add(vehicle);
 
         LogWarning(
@@ -405,233 +631,245 @@ public class AirportBaggageDispatcher : MonoBehaviour
         AirportCargoVehicleController vehicle,
         string operationId)
     {
-        CompleteRequest(
+        string requestKey = FindActiveRequestKey(
             vehicle,
-            GetRequestKey(operationId, RequestType.Incoming),
+            operationId,
             RequestType.Incoming
         );
+
+        if (!string.IsNullOrEmpty(requestKey))
+            CompleteRequest(vehicle, requestKey, RequestType.Incoming);
     }
 
-    // Called when incoming baggage has been delivered to a known cargo zone.
-    // If outgoing baggage remains, the same vehicle immediately starts that
-    // job at the supplied zone without becoming available to other requests.
     public void NotifyIncomingRequestCompletedAtCargoZone(
         AirportCargoVehicleController vehicle,
         string operationId,
-        CargoZone completedCargoZone)
+        CargoZone completedCargoZone,
+        string requestKey)
     {
-        if (vehicle == null ||
-            string.IsNullOrWhiteSpace(operationId) ||
-            completedCargoZone == null)
+        if (vehicle == null || string.IsNullOrWhiteSpace(operationId) ||
+            completedCargoZone == null ||
+            string.IsNullOrWhiteSpace(requestKey) ||
+            !requestsByRequestKey.TryGetValue(requestKey, out BaggageRequest incomingRequest))
         {
             LogWarning(
-                $"{name}: Incoming completion could not be processed because " +
-                "the vehicle, operation ID, or cargo zone is missing.",
+                $"{name}: Incoming completion could not be matched to an active tug assignment.",
                 this
             );
-
-            return;
-        }
-
-        string incomingKey =
-            GetRequestKey(operationId, RequestType.Incoming);
-
-        if (!requestsByOperationId.TryGetValue(
-                incomingKey,
-                out BaggageRequest incomingRequest))
-        {
-            LogWarning(
-                $"{name}: Completion received for unknown incoming request " +
-                $"'{incomingKey}'.",
-                vehicle
-            );
-
             return;
         }
 
         if (incomingRequest.Status != RequestStatus.AtPickup ||
             incomingRequest.AssignedVehicle != vehicle ||
-            incomingRequest.Type != RequestType.Incoming)
+            incomingRequest.Type != RequestType.Incoming ||
+            incomingRequest.OperationId != operationId)
         {
             LogWarning(
                 $"{name}: Vehicle '{vehicle.name}' attempted to complete " +
-                $"an incoming assignment it does not own: {incomingKey}.",
+                $"an incoming assignment it does not own: {requestKey}.",
                 vehicle
             );
-
             return;
         }
 
         incomingRequest.Status = RequestStatus.Completed;
         incomingRequest.AssignedVehicle = null;
+        requestsByRequestKey.Remove(requestKey);
 
+        AircraftTurnaroundController aircraft = incomingRequest.Aircraft;
+        AircraftFlightIdentity identity = incomingRequest.FlightIdentity;
+        AircraftGate actualGate = incomingRequest.ActualGate;
         AircraftLoadingManifest manifest =
-            incomingRequest.Aircraft != null
-                ? incomingRequest.Aircraft.LoadingManifest
-                : null;
+            aircraft != null ? aircraft.LoadingManifest : null;
 
         Log(
-            $"{name}: Incoming baggage request completed for " +
-            $"{operationId} at cargo zone '{completedCargoZone.name}'.",
+            $"{name}: Incoming trip {requestKey} delivered at " +
+            $"'{completedCargoZone.name}'. Remaining on aircraft: " +
+            $"{(manifest != null ? manifest.RemainingIncomingBaggage : 0)}.",
             vehicle
         );
 
-        if (manifest != null &&
-            manifest.IsInitialized &&
-            manifest.HasIncomingBaggageRemaining)
-        {
-            // The vehicle completed one capacity-limited trip. Queue another
-            // incoming trip until every package has reached a cargo zone.
-            requestsByOperationId.Remove(incomingKey);
-            availableVehicles.Add(vehicle);
-
-            Log(
-                $"{name}: {manifest.RemainingIncomingBaggage} incoming package(s) remain for {operationId}. Queuing another collection trip.",
-                vehicle
-            );
-
-            QueueRequest(
-                incomingRequest.Aircraft,
-                incomingRequest.FlightIdentity,
-                incomingRequest.ActualGate,
-                operationId,
-                RequestType.Incoming,
-                manifest.RemainingIncomingBaggage
-            );
-
-            RefreshRuntimeStatus();
-            return;
-        }
-
-        if (manifest == null ||
-            !manifest.IsInitialized ||
-            !manifest.HasOutgoingBaggageRemaining)
+        if (manifest == null || !manifest.IsInitialized)
         {
             availableVehicles.Add(vehicle);
-            Log(
-                $"{name}: Vehicle '{vehicle.name}' is available.",
-                vehicle
-            );
-
             ProcessQueue();
+            vehicle.BeginReturnHomeIfIdle();
             RefreshRuntimeStatus();
             return;
         }
 
-        string outgoingKey =
-            GetRequestKey(operationId, RequestType.Outgoing);
-
-        if (requestsByOperationId.TryGetValue(
-                outgoingKey,
-                out BaggageRequest existingOutgoing))
+        if (manifest.HasIncomingBaggageRemaining)
         {
-            if (existingOutgoing.Status == RequestStatus.Queued)
-            {
-                // The aircraft may have queued an outgoing retry as soon
-                // as unloading completed. Prefer the vehicle already at
-                // this cargo zone and cancel the queued duplicate.
-                existingOutgoing.Status = RequestStatus.Cancelled;
-                requestsByOperationId.Remove(outgoingKey);
-            }
-            else if (existingOutgoing.Status != RequestStatus.Cancelled)
-            {
-                LogWarning(
-                    $"{name}: An outgoing request is already active for " +
-                    $"{operationId}. The incoming vehicle will be released.",
-                    vehicle
-                );
+            availableVehicles.Add(vehicle);
 
-                availableVehicles.Add(vehicle);
-                ProcessQueue();
-                RefreshRuntimeStatus();
-                return;
-            }
-            else
-            {
-                requestsByOperationId.Remove(outgoingKey);
-            }
+            EnsureIncomingRequests(aircraft, identity, actualGate);
+            ProcessQueue();
+
+            // If another tug already owns all remaining incoming packages,
+            // this tug is finished for now and returns to its own lot.
+            vehicle.BeginReturnHomeIfIdle();
+            RefreshRuntimeStatus();
+            return;
         }
 
+        if (HasActiveRequests(operationId, RequestType.Incoming))
+        {
+            availableVehicles.Add(vehicle);
+            ProcessQueue();
+            vehicle.BeginReturnHomeIfIdle();
+            RefreshRuntimeStatus();
+            return;
+        }
+
+        if (!manifest.HasOutgoingBaggageRemaining)
+        {
+            availableVehicles.Add(vehicle);
+            ProcessQueue();
+            vehicle.BeginReturnHomeIfIdle();
+            RefreshRuntimeStatus();
+            return;
+        }
+
+        // Incoming is fully complete. The last tug is already at a cargo
+        // zone, so give it the first outgoing load without returning to the
+        // aircraft gate or going home.
+        string outgoingKey = CreateRequestKey(operationId, RequestType.Outgoing);
         BaggageRequest outgoingRequest = new BaggageRequest
         {
             RequestKey = outgoingKey,
             OperationId = operationId,
             Type = RequestType.Outgoing,
-            Aircraft = incomingRequest.Aircraft,
-            FlightIdentity = incomingRequest.FlightIdentity,
-            ActualGate = incomingRequest.ActualGate,
-            RequestedPackageCount = manifest.RemainingOutgoingBaggage,
+            Aircraft = aircraft,
+            FlightIdentity = identity,
+            ActualGate = actualGate,
+            RequestedPackageCount = Mathf.Min(
+                vehicle.AvailableCargoCapacity,
+                manifest.RemainingOutgoingBaggage
+            ),
             Status = RequestStatus.AtPickup,
             AssignedVehicle = vehicle
         };
 
-        requestsByOperationId.Add(outgoingKey, outgoingRequest);
+        requestsByRequestKey.Add(outgoingKey, outgoingRequest);
 
-        // Deliberately do not add the vehicle to availableVehicles here.
-        // It remains assigned while the outgoing job starts at this zone.
         AirportCargoOutgoingBaggageJob outgoingJob =
             vehicle.GetComponent<AirportCargoOutgoingBaggageJob>();
 
-        if (outgoingJob == null)
+        if (outgoingJob == null ||
+            !outgoingJob.BeginOutgoingBaggageJob(
+                aircraft,
+                actualGate,
+                operationId,
+                completedCargoZone,
+                outgoingKey
+            ))
         {
-            NotifyAssignmentFailed(
-                vehicle,
-                outgoingKey,
-                "AirportCargoOutgoingBaggageJob is missing from the vehicle."
-            );
+            if (requestsByRequestKey.ContainsKey(outgoingKey))
+            {
+                NotifyAssignmentFailed(
+                    vehicle,
+                    outgoingKey,
+                    "The outgoing baggage job could not start at the incoming cargo zone."
+                );
+            }
 
+            RefreshRuntimeStatus();
             return;
         }
 
-        Log(
-            $"{name}: Starting outgoing baggage for {operationId} directly " +
-            $"from cargo zone '{completedCargoZone.name}'. " +
-            $"The vehicle will drive straight to gate " +
-            $"'{outgoingRequest.ActualGate.StableId}' after collection.",
-            vehicle
+        EnsureOutgoingRequests(aircraft, identity, actualGate);
+        ProcessQueue();
+        RefreshRuntimeStatus();
+    }
+
+    // Compatibility overload for any older caller that only has an operation ID.
+    public void NotifyIncomingRequestCompletedAtCargoZone(
+        AirportCargoVehicleController vehicle,
+        string operationId,
+        CargoZone completedCargoZone)
+    {
+        string requestKey = FindActiveRequestKey(
+            vehicle,
+            operationId,
+            RequestType.Incoming
         );
 
-        bool jobStarted = outgoingJob.BeginOutgoingBaggageJob(
-            outgoingRequest.Aircraft,
-            outgoingRequest.ActualGate,
-            outgoingRequest.OperationId,
-            completedCargoZone
-        );
-
-        if (!jobStarted)
+        if (!string.IsNullOrEmpty(requestKey))
         {
-            NotifyAssignmentFailed(
+            NotifyIncomingRequestCompletedAtCargoZone(
                 vehicle,
-                outgoingKey,
-                "The outgoing baggage job could not be started at the " +
-                "current cargo zone."
+                operationId,
+                completedCargoZone,
+                requestKey
             );
         }
+    }
 
-        RefreshRuntimeStatus();
+    public void NotifyOutgoingRequestCompleted(
+        AirportCargoVehicleController vehicle,
+        string operationId,
+        string requestKey)
+    {
+        CompleteRequest(vehicle, requestKey, RequestType.Outgoing);
     }
 
     public void NotifyOutgoingRequestCompleted(
         AirportCargoVehicleController vehicle,
         string operationId)
     {
-        CompleteRequest(
+        string requestKey = FindActiveRequestKey(
             vehicle,
-            GetRequestKey(operationId, RequestType.Outgoing),
+            operationId,
             RequestType.Outgoing
         );
+
+        if (!string.IsNullOrEmpty(requestKey))
+            CompleteRequest(vehicle, requestKey, RequestType.Outgoing);
+    }
+
+    public void NotifyOutgoingAssignmentFailed(
+        AirportCargoVehicleController vehicle,
+        string requestKey,
+        string reason)
+    {
+        NotifyAssignmentFailed(vehicle, requestKey, reason);
     }
 
     public void NotifyOutgoingAssignmentFailed(
         AirportCargoVehicleController vehicle,
         string operationId,
-        string reason)
+        string reason,
+        bool legacyOperationId = true)
     {
-        NotifyAssignmentFailed(
+        string requestKey = FindActiveRequestKey(
             vehicle,
-            GetRequestKey(operationId, RequestType.Outgoing),
-            reason
+            operationId,
+            RequestType.Outgoing
         );
+
+        if (!string.IsNullOrEmpty(requestKey))
+            NotifyAssignmentFailed(vehicle, requestKey, reason);
+    }
+
+    private string FindActiveRequestKey(
+        AirportCargoVehicleController vehicle,
+        string operationId,
+        RequestType type)
+    {
+        foreach (BaggageRequest request in requestsByRequestKey.Values)
+        {
+            if (request != null &&
+                request.OperationId == operationId &&
+                request.Type == type &&
+                request.AssignedVehicle == vehicle &&
+                (request.Status == RequestStatus.Assigned ||
+                 request.Status == RequestStatus.AtPickup))
+            {
+                return request.RequestKey;
+            }
+        }
+
+        return null;
     }
 
     private void CompleteRequest(
@@ -639,19 +877,9 @@ public class AirportBaggageDispatcher : MonoBehaviour
         string requestKey,
         RequestType expectedType)
     {
-        if (vehicle == null || string.IsNullOrWhiteSpace(requestKey))
-            return;
-
-        if (!requestsByOperationId.TryGetValue(
-                requestKey,
-                out BaggageRequest request))
+        if (vehicle == null || string.IsNullOrWhiteSpace(requestKey) ||
+            !requestsByRequestKey.TryGetValue(requestKey, out BaggageRequest request))
         {
-            LogWarning(
-                $"{name}: Completion received for unknown request " +
-                $"'{requestKey}'.",
-                vehicle
-            );
-
             return;
         }
 
@@ -664,128 +892,101 @@ public class AirportBaggageDispatcher : MonoBehaviour
                 $"an assignment it does not own: {requestKey}.",
                 vehicle
             );
-
             return;
         }
 
         request.Status = RequestStatus.Completed;
         request.AssignedVehicle = null;
-
+        requestsByRequestKey.Remove(requestKey);
         availableVehicles.Add(vehicle);
 
         Log(
-            $"{name}: {request.Type} baggage request completed for " +
-            $"{request.OperationId}. Vehicle '{vehicle.name}' is available.",
+            $"{name}: {request.Type} trip completed for {request.OperationId}. " +
+            $"Vehicle '{vehicle.name}' is available.",
             vehicle
         );
 
-        // Retained as a fallback for any existing caller that still uses
-        // NotifyRequestCompleted instead of the explicit zone handoff.
+        AircraftLoadingManifest manifest =
+            request.Aircraft != null ? request.Aircraft.LoadingManifest : null;
+
         if (request.Type == RequestType.Incoming &&
-            request.Aircraft != null &&
-            request.FlightIdentity != null &&
-            request.ActualGate != null)
+            manifest != null && manifest.IsInitialized &&
+            manifest.HasIncomingBaggageRemaining)
         {
-            AircraftLoadingManifest manifest =
-                request.Aircraft.LoadingManifest;
-
-            if (manifest != null &&
-                manifest.IsInitialized &&
-                manifest.HasOutgoingBaggageRemaining)
-            {
-                QueueRequest(
-                    request.Aircraft,
-                    request.FlightIdentity,
-                    request.ActualGate,
-                    request.OperationId,
-                    RequestType.Outgoing,
-                    manifest.RemainingOutgoingBaggage
-                );
-            }
+            EnsureIncomingRequests(
+                request.Aircraft,
+                request.FlightIdentity,
+                request.ActualGate
+            );
         }
-
-        // Outgoing baggage can exceed one tug load. Once this trip has
-        // delivered its packages, replace the completed request with
-        // another request while the aircraft manifest still has bags.
-        if (request.Type == RequestType.Outgoing &&
-            request.Aircraft != null &&
-            request.FlightIdentity != null &&
-            request.ActualGate != null)
+        else if (request.Type == RequestType.Outgoing &&
+                 manifest != null && manifest.IsInitialized &&
+                 manifest.HasOutgoingBaggageRemaining)
         {
-            AircraftLoadingManifest manifest =
-                request.Aircraft.LoadingManifest;
-
-            if (manifest != null &&
-                manifest.IsInitialized &&
-                manifest.HasOutgoingBaggageRemaining)
-            {
-                requestsByOperationId.Remove(requestKey);
-
-                Log(
-                    $"{name}: {manifest.RemainingOutgoingBaggage} outgoing package(s) remain for {request.OperationId}. Queuing another collection trip.",
-                    vehicle
-                );
-
-                QueueRequest(
-                    request.Aircraft,
-                    request.FlightIdentity,
-                    request.ActualGate,
-                    request.OperationId,
-                    RequestType.Outgoing,
-                    manifest.RemainingOutgoingBaggage
-                );
-
-                RefreshRuntimeStatus();
-                return;
-            }
+            EnsureOutgoingRequests(
+                request.Aircraft,
+                request.FlightIdentity,
+                request.ActualGate
+            );
         }
 
         ProcessQueue();
+        vehicle.BeginReturnHomeIfIdle();
         RefreshRuntimeStatus();
     }
 
     private void ProcessQueue()
     {
         availableVehicles.RemoveWhere(vehicle => vehicle == null);
+        skippedVehicles.Clear();
 
         while (requestQueue.Count > 0)
         {
-            AirportCargoVehicleController vehicle =
-                FindAvailableVehicle();
+            AirportCargoVehicleController vehicle = FindAvailableVehicle();
 
             if (vehicle == null)
                 break;
 
             BaggageRequest request = requestQueue.Dequeue();
 
-            if (request == null ||
-                request.Status != RequestStatus.Queued)
-            {
+            if (request == null || request.Status != RequestStatus.Queued)
                 continue;
-            }
 
             if (request.Aircraft == null ||
                 request.FlightIdentity == null ||
                 request.ActualGate == null)
             {
                 request.Status = RequestStatus.Cancelled;
+                requestsByRequestKey.Remove(request.RequestKey);
                 continue;
             }
 
+            int actualCapacity = vehicle.AvailableCargoCapacity;
+            if (actualCapacity <= 0)
+            {
+                skippedVehicles.Add(vehicle);
+                continue;
+            }
+
+            request.RequestedPackageCount = Mathf.Min(
+                request.RequestedPackageCount,
+                actualCapacity
+            );
+
             AirportCargoVehicleDispatcherRegistration registration =
-                vehicle.GetComponent<
-                    AirportCargoVehicleDispatcherRegistration>();
+                vehicle.GetComponent<AirportCargoVehicleDispatcherRegistration>();
 
             if (registration == null)
             {
                 request.Status = RequestStatus.Cancelled;
+                requestsByRequestKey.Remove(request.RequestKey);
+                skippedVehicles.Add(vehicle);
 
                 LogError(
                     $"{name}: Vehicle '{vehicle.name}' has no " +
                     "AirportCargoVehicleDispatcherRegistration component.",
                     vehicle
                 );
-
                 continue;
             }
 
@@ -794,11 +995,8 @@ public class AirportBaggageDispatcher : MonoBehaviour
             availableVehicles.Remove(vehicle);
 
             Log(
-                $"{name}: Assigned vehicle '{vehicle.name}' to " +
-                $"{request.Type} task for flight operation " +
-                $"{request.OperationId}. Gate: " +
-                $"{request.ActualGate.StableId}. Packages requested: " +
-                $"{request.RequestedPackageCount}.",
+                $"{name}: Assigned '{vehicle.name}' to {request.Type} trip " +
+                $"{request.RequestKey}. Packages: {request.RequestedPackageCount}.",
                 vehicle
             );
 
@@ -811,44 +1009,60 @@ public class AirportBaggageDispatcher : MonoBehaviour
             {
                 request.Status = RequestStatus.Cancelled;
                 request.AssignedVehicle = null;
+                requestsByRequestKey.Remove(request.RequestKey);
                 availableVehicles.Add(vehicle);
+                skippedVehicles.Add(vehicle);
 
                 LogWarning(
                     $"{name}: Could not start vehicle movement for " +
-                    $"{request.Type} task {request.OperationId}.",
+                    $"{request.Type} trip {request.RequestKey}.",
                     vehicle
+                );
+                continue;
+            }
+
+            if (request.Type == RequestType.Incoming)
+            {
+                EnsureIncomingRequests(
+                    request.Aircraft,
+                    request.FlightIdentity,
+                    request.ActualGate
+                );
+            }
+            else
+            {
+                EnsureOutgoingRequests(
+                    request.Aircraft,
+                    request.FlightIdentity,
+                    request.ActualGate
                 );
             }
         }
 
+        skippedVehicles.Clear();
         RefreshRuntimeStatus();
     }
-
 
     private AirportCargoVehicleController FindAvailableVehicle()
     {
         foreach (AirportCargoVehicleController vehicle in availableVehicles)
         {
-            if (vehicle == null)
+            if (vehicle == null || skippedVehicles.Contains(vehicle))
                 continue;
 
-            if (!vehicle.IsMoving)
-                return vehicle;
-
-            if (vehicle.IsReturningHome)
+            if (!vehicle.IsMoving || vehicle.IsReturningHome)
                 return vehicle;
         }
 
         return null;
     }
 
-
     private void RefreshRuntimeStatus()
     {
         queuedRequestCount = 0;
         activeRequestCount = 0;
 
-        foreach (BaggageRequest request in requestsByOperationId.Values)
+        foreach (BaggageRequest request in requestsByRequestKey.Values)
         {
             if (request == null)
                 continue;
@@ -868,8 +1082,27 @@ public class AirportBaggageDispatcher : MonoBehaviour
             dispatcherStatus = "Ready";
     }
 
-    private void Log(object message, UnityEngine.Object context = null) { if (!logToConsole) return; if (context != null) Debug.Log(message, context); else Debug.Log(message); }
-    private void LogWarning(object message, UnityEngine.Object context = null) { if (!logToConsole) return; if (context != null) Debug.LogWarning(message, context); else Debug.LogWarning(message); }
-    private void LogError(object message, UnityEngine.Object context = null) { if (!logToConsole) return; if (context != null) Debug.LogError(message, context); else Debug.LogError(message); }
-    private void LogException(System.Exception exception, UnityEngine.Object context = null) { if (!logToConsole) return; if (context != null) Debug.LogException(exception, context); else Debug.LogException(exception); }
+    private void Log(object message, UnityEngine.Object context = null)
+    {
+        if (!logToConsole) return;
+        if (context != null) Debug.Log(message, context); else Debug.Log(message);
+    }
+
+    private void LogWarning(object message, UnityEngine.Object context = null)
+    {
+        if (!logToConsole) return;
+        if (context != null) Debug.LogWarning(message, context); else Debug.LogWarning(message);
+    }
+
+    private void LogError(object message, UnityEngine.Object context = null)
+    {
+        if (!logToConsole) return;
+        if (context != null) Debug.LogError(message, context); else Debug.LogError(message);
+    }
+
+    private void LogException(System.Exception exception, UnityEngine.Object context = null)
+    {
+        if (!logToConsole) return;
+        if (context != null) Debug.LogException(exception, context); else Debug.LogException(exception);
+    }
 }
