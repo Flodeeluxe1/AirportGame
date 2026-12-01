@@ -1,3 +1,4 @@
+using System.Text;
 using UnityEngine;
 
 [DisallowMultipleComponent]
@@ -343,6 +344,63 @@ public sealed class PassengerDebugInspector : MonoBehaviour
         }
         nextIntendedAction = "No passenger agent detected";
         waitingReason = "No airline or sightseeing agent is attached";
+    }
+
+    [ContextMenu("Print Debug Info to Console")]
+    private void PrintDebugInfoToConsole()
+    {
+        // Refresh immediately so the report reflects the selected passenger now,
+        // rather than the last timed Inspector refresh.
+        RefreshSnapshot();
+
+        StringBuilder report = new StringBuilder(2048);
+        report.AppendLine("========== PASSENGER DEBUG REPORT ==========");
+        report.AppendLine("GameObject: " + gameObject.name);
+        report.AppendLine("Instance ID: " + GetInstanceID());
+        report.AppendLine("Active: " + gameObject.activeInHierarchy +
+            " / Component enabled: " + isActiveAndEnabled);
+        report.AppendLine("World position: " + transform.position.ToString("F3"));
+        report.AppendLine("Simulation time: " + GameTimeManager.SimulationTime.ToString("F2"));
+        report.AppendLine();
+        report.AppendLine("[Passenger Overview]");
+        report.AppendLine("Type: " + passengerType);
+        report.AppendLine("Current state: " + currentState);
+        report.AppendLine("Last observed change: " + lastObservedChange);
+        report.AppendLine("Next intended action: " + nextIntendedAction);
+        report.AppendLine("Waiting reason: " + waitingReason);
+        report.AppendLine();
+        report.AppendLine("[Transport and Journey]");
+        report.AppendLine("Transport: " + transportStatus);
+        report.AppendLine("Journey: " + journeyStatus);
+        report.AppendLine();
+        report.AppendLine("[Movement]");
+        report.AppendLine("Status: " + movementStatus);
+        report.AppendLine("Destination: " + movementDestination);
+        report.AppendLine("Path: " + pathStatus);
+        report.AppendLine();
+        report.AppendLine("[Interactions]");
+        report.AppendLine("Status: " + interactionStatus);
+        report.AppendLine("Decision: " + interactionDecision);
+        report.AppendLine();
+        report.AppendLine("[Post-Interaction Position]");
+        report.AppendLine("Last completed interaction: " + lastCompletedInteraction);
+        report.AppendLine("Completion position: " + lastCompletionPosition);
+        report.AppendLine("Distance from completion: " + distanceFromLastCompletion);
+        report.AppendLine();
+        report.AppendLine("[Wandering]");
+        report.AppendLine("Controller: " + wanderingControllerStatus);
+        report.AppendLine("Decision: " + wanderingDecision);
+        report.AppendLine();
+        report.AppendLine("[Security]");
+        report.AppendLine("Profile: " + securityStatus);
+        report.AppendLine("Access: " + accessStatus);
+        report.AppendLine();
+        report.AppendLine("[Needs]");
+        report.AppendLine("Most urgent: " + mostUrgentNeed);
+        report.AppendLine("Overview: " + needsOverview);
+        report.AppendLine("============================================");
+
+        Debug.Log(report.ToString(), this);
     }
 
     private static string FormatPosition(Vector3 p)
