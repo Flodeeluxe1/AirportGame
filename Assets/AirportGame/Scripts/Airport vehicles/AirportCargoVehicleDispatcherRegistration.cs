@@ -8,6 +8,37 @@ public class AirportCargoVehicleDispatcherRegistration : MonoBehaviour
     [SerializeField] private bool logToConsole = false;
 
     public bool HasActiveAssignment => waitingForPickupArrival;
+
+    public int AvailableCargoCapacityForDispatch
+    {
+        get
+        {
+            if (vehicle == null)
+                vehicle = GetComponent<AirportCargoVehicleController>();
+
+            if (vehicle == null)
+                return 0;
+
+            // Prefer live capacity once the trailer chain is attached. If the
+            // lot has spawned purchased trailers but has not attached them yet,
+            // use their configured capacity so the dispatcher can send the tug
+            // out; the spawner attaches them as soon as movement begins.
+            if (vehicle.MaximumCargoCapacity > 0 ||
+                vehicle.CarriedPackageCount > 0 ||
+                trailerAvailabilitySource == null)
+            {
+                return vehicle.AvailableCargoCapacity;
+            }
+
+            GuidedCargoTrailerFollower follower =
+                vehicle.GetComponent<GuidedCargoTrailerFollower>();
+
+            return follower != null
+                ? trailerAvailabilitySource.PurchasedTrailerCount *
+                    follower.CargoCapacityPerTrailer
+                : 0;
+        }
+    }
     private AirportCargoVehicleController vehicle;
     private CargoTugLotSpawner trailerAvailabilitySource;
 
