@@ -448,6 +448,7 @@ public class AircraftTaxiTrafficFollowing : MonoBehaviour
 
             if (otherStatus == null ||
                 otherStatus.IsParked ||
+                otherStatus.IsFlying ||
                 IsAircraftTakingOff(other.transform))
                 continue;
 
