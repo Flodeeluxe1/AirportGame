@@ -48,6 +48,7 @@ public class FlightManagementUIController : MonoBehaviour
         public int startMinute;
         public string contractId;
         public string obligationId;
+        public FlightOperationType operationType;
     }
 
     // Must match the JSON format expected by ScheduledAircraftSpawner.
@@ -201,7 +202,8 @@ public class FlightManagementUIController : MonoBehaviour
                 gateStableId = scheduled.GateStableId,
                 startMinute = scheduled.StartMinute,
                 contractId = scheduled.ContractId,
-                obligationId = scheduled.ObligationId
+                obligationId = scheduled.ObligationId,
+                operationType = scheduled.Definition.OperationType
             });
         }
 
@@ -372,7 +374,8 @@ public class FlightManagementUIController : MonoBehaviour
                     gateStableId = scheduled.GateStableId,
                     startMinute = scheduled.StartMinute,
                     contractId = scheduled.ContractId,
-                    obligationId = scheduled.ObligationId
+                    obligationId = scheduled.ObligationId,
+                    operationType = scheduled.Definition.OperationType
                 });
             }
 
@@ -1949,7 +1952,8 @@ public class FlightManagementUIController : MonoBehaviour
                     gateStableId = scheduled.GateStableId,
                     startMinute = scheduled.StartMinute,
                     contractId = scheduled.ContractId,
-                    obligationId = scheduled.ObligationId
+                    obligationId = scheduled.ObligationId,
+                    operationType = scheduled.Definition.OperationType
                 });
             }
 
