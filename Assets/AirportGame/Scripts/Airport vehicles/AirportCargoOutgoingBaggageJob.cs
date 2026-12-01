@@ -680,6 +680,8 @@ private void CollectAndReservePackages()
             !manifest.HasOutgoingBaggageRemaining;
 
         if (allOutgoingBaggageLoaded &&
+            aircraft.BaggageLoadingStatus !=
+                AircraftTurnaroundTaskStatus.Completed &&
             !aircraft.CompleteOutgoingBaggageTransfer())
         {
             AbortJob(
