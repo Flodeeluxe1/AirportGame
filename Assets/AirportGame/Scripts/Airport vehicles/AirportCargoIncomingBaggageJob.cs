@@ -27,6 +27,7 @@ public class AirportCargoIncomingBaggageJob : MonoBehaviour
 
     [Header("Runtime Status")]
     [SerializeField] private string currentOperationId;
+    [SerializeField] private string currentRequestKey;
     [SerializeField] private string jobStatus = "Idle";
     [SerializeField] private int reservedPackageCount;
     [SerializeField] private int transferredPackageCount;
@@ -57,7 +58,8 @@ public class AirportCargoIncomingBaggageJob : MonoBehaviour
     public bool BeginIncomingBaggageJob(
         AircraftTurnaroundController requestingAircraft,
         string operationId,
-        int requestedCount)
+        int requestedCount,
+        string requestKey = null)
     {
         if (state != JobState.Idle)
         {
@@ -101,6 +103,9 @@ public class AirportCargoIncomingBaggageJob : MonoBehaviour
         aircraft = requestingAircraft;
         manifest = aircraft.LoadingManifest;
         currentOperationId = operationId;
+        currentRequestKey = string.IsNullOrWhiteSpace(requestKey)
+            ? operationId
+            : requestKey;
 
         if (manifest == null || !manifest.IsInitialized)
         {
@@ -168,6 +173,15 @@ public class AirportCargoIncomingBaggageJob : MonoBehaviour
 
         state = JobState.OpeningCargoDoors;
         jobStatus = "Opening aircraft cargo doors";
+
+        if (AirportBaggageDispatcher.Instance != null)
+        {
+            AirportBaggageDispatcher.Instance.NotifyIncomingPackagesReserved(
+                vehicle,
+                currentRequestKey,
+                reservedPackageCount
+            );
+        }
 
         Log(
             $"{name}: Arrived at aircraft for {operationId}. " +
@@ -446,6 +460,7 @@ public class AirportCargoIncomingBaggageJob : MonoBehaviour
         );
 
         string completedOperationId = currentOperationId;
+        string completedRequestKey = currentRequestKey;
         CargoZone completedZone = targetZone;
 
         reservedPackageIds.Clear();
@@ -459,7 +474,8 @@ public class AirportCargoIncomingBaggageJob : MonoBehaviour
                 .NotifyIncomingRequestCompletedAtCargoZone(
                     vehicle,
                     completedOperationId,
-                    completedZone
+                    completedZone,
+                    completedRequestKey
                 );
         }
 
@@ -467,6 +483,7 @@ public class AirportCargoIncomingBaggageJob : MonoBehaviour
         manifest = null;
         targetZone = null;
         currentOperationId = string.Empty;
+        currentRequestKey = string.Empty;
         nextPackageIndex = 0;
         phaseElapsedGameSeconds = 0f;
     }
@@ -480,16 +497,18 @@ public class AirportCargoIncomingBaggageJob : MonoBehaviour
             this
         );
 
+        string failedOperationId = currentOperationId;
+        string failedRequestKey = currentRequestKey;
+        ResetJob();
+
         if (AirportBaggageDispatcher.Instance != null)
         {
             AirportBaggageDispatcher.Instance.NotifyAssignmentFailed(
                 vehicle,
-                currentOperationId,
+                failedRequestKey,
                 reason
             );
         }
-
-        ResetJob();
     }
 
     private void ReleaseUntransferredReservations()
@@ -515,6 +534,7 @@ public class AirportCargoIncomingBaggageJob : MonoBehaviour
         manifest = null;
         targetZone = null;
         currentOperationId = string.Empty;
+        currentRequestKey = string.Empty;
         reservedPackageIds.Clear();
         reservedPackageCount = 0;
         transferredPackageCount = 0;
