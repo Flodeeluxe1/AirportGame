@@ -356,7 +356,7 @@ public sealed class PassengerDebugInspector : MonoBehaviour
         StringBuilder report = new StringBuilder(2048);
         report.AppendLine("========== PASSENGER DEBUG REPORT ==========");
         report.AppendLine("GameObject: " + gameObject.name);
-        report.AppendLine("Instance ID: " + GetInstanceID());
+        report.AppendLine("Instance ID: " + GetEntityId());
         report.AppendLine("Active: " + gameObject.activeInHierarchy +
             " / Component enabled: " + isActiveAndEnabled);
         report.AppendLine("World position: " + transform.position.ToString("F3"));
