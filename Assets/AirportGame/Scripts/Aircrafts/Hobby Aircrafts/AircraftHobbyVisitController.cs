@@ -53,6 +53,8 @@ public class AircraftHobbyVisitController : MonoBehaviour
     private double parkedAtGameSeconds;
     private double departureAtGameSeconds;
     private double pilotBoardedAtGameSeconds;
+    private double nextPilotDepartureRetryTime;
+    private const double PilotDepartureRetrySeconds = 2.0;
     private GameObject spawnedPilot;
 
     public bool DepartureRequested => departureRequested;
@@ -169,45 +171,63 @@ public class AircraftHobbyVisitController : MonoBehaviour
 
         if (now >= departureAtGameSeconds)
         {
-            BeginDepartureSequence();
-
-            Log(
-                $"{flightIdentity.FlightNumber}: planned visit completed after " +
-                $"{totalVisitSeconds / 60.0:F0} in-game minutes. Pilot departure sequence started.",
-                this);
+            if (now >= nextPilotDepartureRetryTime &&
+                BeginDepartureSequence())
+            {
+                Log(
+                    $"{flightIdentity.FlightNumber}: planned visit completed after " +
+                    $"{totalVisitSeconds / 60.0:F0} in-game minutes. Pilot departure sequence started.",
+                    this);
+            }
             return;
         }
 
         debugStatus = $"Parked; {visitMinutesRemaining:F0} in-game minutes remaining";
     }
 
-    private void BeginDepartureSequence()
+    private bool BeginDepartureSequence()
     {
         if (departureSequenceStarted)
-            return;
+            return true;
 
-        departureSequenceStarted = true;
         debugStatus = "Departure: calling pilot back to aircraft";
 
         if (spawnedPilot == null)
         {
+            departureSequenceStarted = true;
             HandlePilotBoarded(null);
-            return;
+            return true;
         }
 
         PilotDepartureController pilotDeparture =
             spawnedPilot.GetComponent<PilotDepartureController>();
 
-        if (pilotDeparture == null ||
-            !pilotDeparture.BeginDeparture(
+        // Preserve the legacy fallback only for prefabs that genuinely do not
+        // have a departure controller. A controller reporting a route failure
+        // must never be treated as if the pilot has boarded.
+        if (pilotDeparture == null)
+        {
+            departureSequenceStarted = true;
+            HandlePilotBoarded(spawnedPilot);
+            return true;
+        }
+
+        if (!pilotDeparture.BeginDeparture(
                 transform,
                 pilotSpawnLocalOffset,
                 () => HandlePilotBoarded(spawnedPilot)))
         {
-            // Keep the aircraft departure timer safe if an older pilot prefab
-            // without the departure controller is assigned.
-            HandlePilotBoarded(spawnedPilot);
+            departureSequenceStarted = false;
+            nextPilotDepartureRetryTime =
+                GetCurrentGameSeconds() + PilotDepartureRetrySeconds;
+            debugStatus =
+                $"Departure waiting: {pilotDeparture.CurrentStatus}; retrying in " +
+                $"{PilotDepartureRetrySeconds:F0} in-game seconds";
+            return false;
         }
+
+        departureSequenceStarted = true;
+        return true;
     }
 
     private void UpdateDepartureSequence()
