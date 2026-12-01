@@ -1023,9 +1023,10 @@ public class AirportBaggageDispatcher : MonoBehaviour
                 requestsByRequestKey.Remove(request.RequestKey);
                 availableVehicles.Add(vehicle);
                 skippedVehicles.Add(vehicle);
+                vehicle.BeginReturnHomeIfIdle();
 
                 LogWarning(
-                    $"{name}: Could not start vehicle movement for " +
+                    $"{name}: Could not start vehicle movement for "
                     $"{request.Type} trip {request.RequestKey}.",
                     vehicle
                 );
