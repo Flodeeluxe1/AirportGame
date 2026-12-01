@@ -664,11 +664,13 @@ public class AircraftTaxiTrafficFollowing : MonoBehaviour
                 continue;
 
             Vector3 toPosition = position - a;
+            toPosition.y = 0f;
             float t = Mathf.Clamp01(
                 Vector3.Dot(toPosition, segment) / (length * length));
 
             Vector3 closest = a + segment * t;
             Vector3 offset = position - closest;
+            offset.y = 0f;
             float distanceSqr = offset.sqrMagnitude;
             Vector3 direction = segment / length;
 
