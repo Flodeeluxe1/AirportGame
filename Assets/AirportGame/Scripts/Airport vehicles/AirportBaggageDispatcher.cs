@@ -262,7 +262,10 @@ public class AirportBaggageDispatcher : MonoBehaviour
         if (unassignedPackages <= 0)
             return;
 
-        int requestSlots = Mathf.Max(1, availableVehicles.Count);
+        // Queue one capacity-sized trip at a time. ProcessQueue assigns it,
+        // then creates the next trip using the remaining vehicles' actual
+        // trailer capacity. This avoids underusing a larger tug when capacities differ.
+        const int requestSlots = 1;
         int capacity = GetLargestAvailableVehicleCapacity();
 
         // With no currently free tug, leave one capacity-neutral request
@@ -318,7 +321,10 @@ public class AirportBaggageDispatcher : MonoBehaviour
         if (unassignedPackages <= 0)
             return;
 
-        int requestSlots = Mathf.Max(1, availableVehicles.Count);
+        // Queue one capacity-sized trip at a time. ProcessQueue assigns it,
+        // then creates the next trip using the remaining vehicles' actual
+        // trailer capacity. This avoids underusing a larger tug when capacities differ.
+        const int requestSlots = 1;
         int capacity = GetLargestAvailableVehicleCapacity();
 
         if (capacity <= 0)
