@@ -68,6 +68,7 @@ public class FlightSchoolStudentAgent : MonoBehaviour
     private bool walkingToNeedInteraction;
     private bool performingNeedInteraction;
     private bool atSeat;
+    private bool atAircraft;
     private double nextNeedDecisionTime;
     private double nextQueuePositionRefresh;
     private Vector3 lastQueueDestination;
@@ -237,6 +238,7 @@ public class FlightSchoolStudentAgent : MonoBehaviour
         atSeat = false;
         walkingToAircraft = true;
         walkingToCar = false;
+        atAircraft = false;
 
         Vector3 aircraftApproach =
             aircraft.transform.position +
@@ -281,6 +283,7 @@ public class FlightSchoolStudentAgent : MonoBehaviour
 
         CancelNeedInteraction();
         atSeat = false;
+        atAircraft = false;
         walkingToSeat = true;
         walkingToAircraft = false;
         walkingToCar = false;
@@ -355,6 +358,7 @@ public class FlightSchoolStudentAgent : MonoBehaviour
         walkingToSeat = false;
         walkingToAircraft = false;
         walkingToCar = true;
+        atAircraft = false;
 
         Vector3 carSidePosition =
             vehicle.ParkingPosition +
@@ -435,6 +439,7 @@ public class FlightSchoolStudentAgent : MonoBehaviour
         if (walkingToAircraft)
         {
             walkingToAircraft = false;
+            atAircraft = true;
             AircraftReached?.Invoke(this);
             return;
         }
@@ -514,6 +519,7 @@ public class FlightSchoolStudentAgent : MonoBehaviour
         walkingToAircraft = false;
         walkingToCar = false;
         atSeat = false;
+        atAircraft = false;
         PathFailed?.Invoke(this);
     }
 
@@ -529,7 +535,7 @@ public class FlightSchoolStudentAgent : MonoBehaviour
     private void Update()
     {
         if (departureStarted || groupConversationActive || instructorConversationActive ||
-            walkingToAircraft || walkingToCar || walkingToSeat || walkingToNeedInteraction ||
+            atAircraft || walkingToAircraft || walkingToCar || walkingToSeat || walkingToNeedInteraction ||
             performingNeedInteraction || movement == null || needs == null || movement.IsMoving)
             return;
 
