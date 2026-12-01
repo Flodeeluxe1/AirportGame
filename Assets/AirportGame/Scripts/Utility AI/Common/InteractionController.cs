@@ -258,6 +258,12 @@ public class InteractionController : MonoBehaviour
         reservedInteraction = definition;
         currentInteractionName = definition.DisplayName;
 
+        if (movement.IsAtInteractionApproach(provider))
+        {
+            HandleMovementArrived();
+            return true;
+        }
+
         if (!movement.MoveToQueued(provider, PedestrianPathfinder.PathRequestPriority.Mandatory, false))
         {
             FailMandatoryInteraction(provider, definition,
@@ -774,6 +780,12 @@ public class InteractionController : MonoBehaviour
         reservedProvider = selected.Provider;
         reservedInteraction = selected.Definition;
         currentInteractionName = selected.Definition.DisplayName;
+
+        if (movement.IsAtInteractionApproach(selected.Provider))
+        {
+            HandleMovementArrived();
+            return true;
+        }
 
         if (!movement.MoveToQueued(selected.Provider, PedestrianPathfinder.PathRequestPriority.Optional))
         {
