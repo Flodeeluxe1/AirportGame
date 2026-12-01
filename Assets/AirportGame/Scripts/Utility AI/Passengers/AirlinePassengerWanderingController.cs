@@ -105,7 +105,7 @@ public class AirlinePassengerWanderingController : MonoBehaviour
                 return "Paused: interaction activity is " + interactions.DebugActivity;
             if (GameTimeManager.SimulationTime < nextWanderTime)
                 return "Waiting for next decision interval";
-            return "Eligible: next Update will choose seat-rest, random need or wander";
+            return "Eligible: next Update checks unmet needs before seat-rest or wandering";
         }
     }
 
@@ -124,6 +124,9 @@ public class AirlinePassengerWanderingController : MonoBehaviour
             movement.Arrived += HandleMovementArrived;
             movement.PathFailed += HandlePathFailed;
         }
+        if (interactions != null)
+            interactions.InteractionCompleted += HandleInteractionCompleted;
+
         waitingStateActive = false;
         currentStatus = "Idle";
     }
@@ -136,6 +139,8 @@ public class AirlinePassengerWanderingController : MonoBehaviour
             movement.PathFailed -= HandlePathFailed;
             StopOwnWanderMovement();
         }
+        if (interactions != null)
+            interactions.InteractionCompleted -= HandleInteractionCompleted;
 
         CancelSeatRest();
 
@@ -175,6 +180,15 @@ public class AirlinePassengerWanderingController : MonoBehaviour
         nextWanderTime = GameTimeManager.SimulationTime +
             Random.Range(minimumIdleIntervalSeconds, maximumIdleIntervalSeconds);
 
+        // Remaining needs take priority over optional seat-rest and wandering.
+        // This lets a passenger visit another nearby provider before returning
+        // to a chair after drinking, eating, washing, or using another station.
+        if (interactions.TryStartUrgentNeedInteraction())
+        {
+            currentStatus = "Handling another passenger need";
+            return;
+        }
+
         float activityRoll = Random.value;
         if (activityRoll < 0.95f && TryBeginSeatRest())
             return;
@@ -184,6 +198,20 @@ public class AirlinePassengerWanderingController : MonoBehaviour
             return;
 
         TryStartWander();
+    }
+
+    private void HandleInteractionCompleted(
+        InteractionProvider provider,
+        InteractionDefinition definition)
+    {
+        if (waitingStateActive &&
+            passenger != null &&
+            passenger.State == AirlinePassengerAgent.JourneyState.WaitingForBoarding)
+        {
+            // Re-evaluate needs on the next Update instead of waiting for the
+            // normal idle interval before considering another provider.
+            nextWanderTime = GameTimeManager.SimulationTime;
+        }
     }
 
     private void CacheComponents()
