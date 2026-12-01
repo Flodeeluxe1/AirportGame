@@ -904,14 +904,21 @@ public class InteractionController : MonoBehaviour
             reservedProvider = queuedProvider;
             reservedInteraction = queuedInteraction;
 
-            // The pilot is already using the provider at its AnimationPoint.
-            // Do not send it back to the InteractionPoint until the interaction
-            // routine has completed and explicitly returns it there.
+            // The passenger may already be standing at this provider's
+            // approach point (for example, after choosing the same station
+            // again). In that case there will be no new Arrived event to start
+            // the interaction, so begin it directly instead of leaving the
+            // passenger holding the active queue slot indefinitely.
             if (interactionRoutine != null)
                 return;
 
+            if (movement.IsAtInteractionApproach(queuedProvider))
+            {
+                HandleMovementArrived();
+                return;
+            }
+
             if (!movement.IsMoving && !movement.IsPathPending &&
-                !movement.IsAtInteractionApproach(queuedProvider) &&
                 GameTimeManager.SimulationTime >= nextQueuePositionRefresh)
             {
                 nextQueuePositionRefresh = GameTimeManager.SimulationTime + queuePositionRefreshInterval;
