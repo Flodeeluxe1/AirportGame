@@ -990,11 +990,13 @@ public class AirportBaggageDispatcher : MonoBehaviour
             );
 
             bool movementStarted = false;
+            StagedVehicle stagedVehicle = null;
             bool startsDirectlyAtCargoZone =
                 request.Type == RequestType.Outgoing &&
                 stagedVehicles.TryGetValue(
                     vehicle,
-                    out StagedVehicle stagedVehicle) &&
+                    out stagedVehicle) &&
+                stagedVehicle != null &&
                 stagedVehicle.OperationId == request.OperationId &&
                 stagedVehicle.CargoZone != null;
 
