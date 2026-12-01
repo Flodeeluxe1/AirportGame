@@ -159,6 +159,30 @@ public class AirportBaggageDispatcher : MonoBehaviour
         return null;
     }
 
+    private void ClearCargoZoneAssignmentIfComplete(
+        string operationId,
+        AircraftLoadingManifest manifest)
+    {
+        if (string.IsNullOrWhiteSpace(operationId) ||
+            (manifest != null && manifest.IsInitialized &&
+             (manifest.HasIncomingBaggageRemaining ||
+              manifest.HasOutgoingBaggageRemaining)) ||
+            HasActiveRequests(operationId, RequestType.Incoming) ||
+            HasActiveRequests(operationId, RequestType.Outgoing))
+        {
+            return;
+        }
+
+        if (operationCargoZones.Remove(operationId))
+        {
+            Log(
+                $"{name}: Released cargo-zone assignment for completed " +
+                $"{operationId}.",
+                this
+            );
+        }
+    }
+
     public void RegisterVehicle(AirportCargoVehicleController vehicle)
     {
         if (vehicle == null)
@@ -788,6 +812,7 @@ public class AirportBaggageDispatcher : MonoBehaviour
             availableVehicles.Add(vehicle);
             ProcessQueue();
             vehicle.BeginReturnHomeIfIdle();
+            ClearCargoZoneAssignmentIfComplete(operationId, manifest);
             RefreshRuntimeStatus();
             return;
         }
@@ -831,6 +856,7 @@ public class AirportBaggageDispatcher : MonoBehaviour
         }
 
         ReturnUnusedStagedVehicles(operationId);
+        ClearCargoZoneAssignmentIfComplete(operationId, manifest);
         RefreshRuntimeStatus();
     }
 
@@ -975,6 +1001,7 @@ public class AirportBaggageDispatcher : MonoBehaviour
 
         ProcessQueue();
         vehicle.BeginReturnHomeIfIdle();
+        ClearCargoZoneAssignmentIfComplete(request.OperationId, manifest);
         RefreshRuntimeStatus();
     }
 
