@@ -115,7 +115,7 @@ public class AirportCargoVehicleDispatcherRegistration : MonoBehaviour
 
     public bool MoveToGate(
         AircraftGate actualGate,
-        string operationId)
+        string requestKey)
     {
         if (vehicle == null)
             vehicle = GetComponent<AirportCargoVehicleController>();
@@ -123,7 +123,7 @@ public class AirportCargoVehicleDispatcherRegistration : MonoBehaviour
         if (vehicle == null || actualGate == null)
             return false;
 
-        if (string.IsNullOrWhiteSpace(operationId))
+        if (string.IsNullOrWhiteSpace(requestKey))
             return false;
 
         bool interruptingReturn = vehicle.IsReturningHome;
@@ -155,12 +155,12 @@ public class AirportCargoVehicleDispatcherRegistration : MonoBehaviour
             return false;
         }
 
-        assignedRequestKey = operationId;
+        assignedRequestKey = requestKey;
         waitingForPickupArrival = true;
 
         Log(
             $"{name}: Driving to CargoVehicleStopPoint at gate " +
-            $"'{actualGate.StableId}' for request {operationId}.",
+            $"'{actualGate.StableId}' for request {requestKey}.",
             this
         );
 
