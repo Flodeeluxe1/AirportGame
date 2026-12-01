@@ -497,7 +497,6 @@ public class AirportCargoIncomingBaggageJob : MonoBehaviour
             this
         );
 
-        string failedOperationId = currentOperationId;
         string failedRequestKey = currentRequestKey;
         ResetJob();
 
