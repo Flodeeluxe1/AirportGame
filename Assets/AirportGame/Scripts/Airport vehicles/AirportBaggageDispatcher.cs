@@ -835,22 +835,6 @@ public class AirportBaggageDispatcher : MonoBehaviour
         NotifyAssignmentFailed(vehicle, requestKey, reason);
     }
 
-    public void NotifyOutgoingAssignmentFailed(
-        AirportCargoVehicleController vehicle,
-        string operationId,
-        string reason,
-        bool legacyOperationId = true)
-    {
-        string requestKey = FindActiveRequestKey(
-            vehicle,
-            operationId,
-            RequestType.Outgoing
-        );
-
-        if (!string.IsNullOrEmpty(requestKey))
-            NotifyAssignmentFailed(vehicle, requestKey, reason);
-    }
-
     private string FindActiveRequestKey(
         AirportCargoVehicleController vehicle,
         string operationId,
@@ -964,6 +948,7 @@ public class AirportBaggageDispatcher : MonoBehaviour
             int actualCapacity = vehicle.AvailableCargoCapacity;
             if (actualCapacity <= 0)
             {
+                requestQueue.Enqueue(request);
                 skippedVehicles.Add(vehicle);
                 continue;
             }
