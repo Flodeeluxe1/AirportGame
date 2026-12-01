@@ -29,6 +29,7 @@ public class PilotDepartureController : MonoBehaviour
     private PedestrianPathfinder pathfinder;
     private GridManager gridManager;
     private Transform aircraft;
+    private Vector3 boardingLocalOffset;
     private Action boardedCallback;
     private double nextRetryTime;
     private GameTimeManager gameTimeManager;
@@ -123,6 +124,7 @@ public class PilotDepartureController : MonoBehaviour
             return false;
 
         aircraft = aircraftTransform;
+        this.boardingLocalOffset = boardingLocalOffset;
         boardedCallback = onBoarded;
         isDeparting = true;
         currentStatus = "Returning to aircraft";
@@ -131,21 +133,6 @@ public class PilotDepartureController : MonoBehaviour
         // Their OnDisable handlers release reservations and stop their routes.
         DisablePilotActivityControllers();
         movement.Stop();
-
-        if (!BuildWalkAroundRoute(boardingLocalOffset))
-        {
-            isDeparting = false;
-            boardedCallback = null;
-            movement.Stop();
-            if (string.IsNullOrEmpty(currentStatus) ||
-                currentStatus == "Returning to aircraft")
-                currentStatus = "Could not create aircraft walk-around route";
-            return false;
-        }
-
-        currentWaypoint = 0;
-        totalWaypoints = route.Count;
-        nextRetryTime = GameTimeManager.SimulationTime;
 
         if (airportSecurityManager == null)
             airportSecurityManager = FindAnyObjectByType<AirportSecurityManager>();
@@ -175,7 +162,26 @@ public class PilotDepartureController : MonoBehaviour
             accessProfile.SetUnsecureAreaAccess(true);
         }
 
+        if (!PrepareWalkAroundRoute())
+        {
+            isDeparting = false;
+            boardedCallback = null;
+            movement.Stop();
+            return false;
+        }
+
         MoveToCurrentWaypoint();
+        return true;
+    }
+
+    private bool PrepareWalkAroundRoute()
+    {
+        if (!BuildWalkAroundRoute(boardingLocalOffset))
+            return false;
+
+        currentWaypoint = 0;
+        totalWaypoints = route.Count;
+        nextRetryTime = GameTimeManager.SimulationTime;
         return true;
     }
 
@@ -399,6 +405,17 @@ public class PilotDepartureController : MonoBehaviour
                         accessProfile.SetCriticalAreaAccess(true);
                         ReleaseSecurityReservation();
                         securityScreeningRoutine = null;
+                        if (!PrepareWalkAroundRoute())
+                        {
+                            // Keep the pilot screened, but let the aircraft visit
+                            // controller retry route generation without treating
+                            // this failed attempt as a completed boarding.
+                            isDeparting = false;
+                            boardedCallback = null;
+                            movement.Stop();
+                            yield break;
+                        }
+
                         currentStatus = "Screened - returning to aircraft";
                         MoveToCurrentWaypoint();
                         yield break;
