@@ -381,6 +381,7 @@ public sealed class PassengerDebugInspector : MonoBehaviour
         report.AppendLine("[Interactions]");
         report.AppendLine("Status: " + interactionStatus);
         report.AppendLine("Decision: " + interactionDecision);
+        report.AppendLine("Queue: " + (interactions != null ? interactions.DebugQueueStatus : "InteractionController missing"));
         report.AppendLine();
         report.AppendLine("[Post-Interaction Position]");
         report.AppendLine("Last completed interaction: " + lastCompletedInteraction);
