@@ -20,6 +20,10 @@ public class AirlineAirportSnapshot
     [Min(0f)]
     public float longestRunwayLengthMeters;
 
+    [Header("Airport Security")]
+    [Range(0, 1)]
+    public int airportSecurityLevel;
+
     [Header("Passenger Airport Size")]
     [Min(0)]
     public int foundationCellCount;
