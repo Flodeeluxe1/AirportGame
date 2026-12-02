@@ -60,7 +60,7 @@ public class AirlineContractTemplate : ScriptableObject
     [Min(0f)]
     [SerializeField] private float minimumRunwayLengthMeters = 100f;
     [Tooltip("Minimum airport security level required for this contract offer.")]
-    [Range(0, 1)]
+    [Range(0, 3)]
     [SerializeField] private int securityLevel;
     [Tooltip("Minimum developed foundation cells required. This value is also the passenger-capacity target for this contract's interest score.")]
     [Min(0)]
@@ -130,7 +130,7 @@ public class AirlineContractTemplate : ScriptableObject
         durationDays = Mathf.Max(1, durationDays);
         turnaroundMinutes = Mathf.Max(0, turnaroundMinutes);
         minimumRunwayLengthMeters = Mathf.Max(0f, minimumRunwayLengthMeters);
-        securityLevel = Mathf.Clamp(securityLevel, 0, 1);
+        securityLevel = Mathf.Clamp(securityLevel, 0, 3);
         minimumFoundationCells = Mathf.Max(0, minimumFoundationCells);
         minimumCargoStorageCapacity = Mathf.Max(0f, minimumCargoStorageCapacity);
         minimumCargoHandlingThroughputPerHour =
