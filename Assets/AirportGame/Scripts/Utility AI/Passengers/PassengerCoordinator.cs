@@ -129,6 +129,8 @@ public class PassengerCoordinator : MonoBehaviour
         new Dictionary<string, FlightOperationType>();
     private readonly Dictionary<string, CheckedBaggageManifest> checkedBaggageManifests =
         new Dictionary<string, CheckedBaggageManifest>();
+    private readonly Dictionary<string, PendingCheckedBaggageTransfer> pendingCheckedBaggageTransfers =
+        new Dictionary<string, PendingCheckedBaggageTransfer>();
     private readonly Dictionary<string, int> registeredIncomingPassengerCounts =
         new Dictionary<string, int>();
     private readonly Dictionary<string, int> spawnedOutgoingCarPassengerCounts =
@@ -243,6 +245,12 @@ public class PassengerCoordinator : MonoBehaviour
     {
         public bool[] Assignments;
         public int NextPassengerIndex;
+    }
+
+    private sealed class PendingCheckedBaggageTransfer
+    {
+        public ScheduledPassengerFlight Flight;
+        public AircraftGate Gate;
     }
 
     public float PassengerCarParkingFeePerMinute => passengerCarParkingFeePerMinute;
@@ -982,6 +990,7 @@ public class PassengerCoordinator : MonoBehaviour
         registeredPassengerCounts.Clear();
         registeredOperationTypes.Clear();
         checkedBaggageManifests.Clear();
+        pendingCheckedBaggageTransfers.Clear();
         bookedPassengerCounts.Clear();
         boardingReadyOperationIds.Clear();
         registeredIncomingPassengerCounts.Clear();
@@ -1169,6 +1178,28 @@ public class PassengerCoordinator : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Completes checked-baggage transfers that reached check-in closure
+    /// before the assigned aircraft had landed and begun its turnaround.
+    /// </summary>
+    public void NotifyAircraftTurnaroundStarted(string operationId)
+    {
+        if (string.IsNullOrWhiteSpace(operationId) ||
+            !pendingCheckedBaggageTransfers.TryGetValue(
+                operationId,
+                out PendingCheckedBaggageTransfer pending))
+        {
+            return;
+        }
+
+        pendingCheckedBaggageTransfers.Remove(operationId);
+
+        if (pending != null && pending.Gate != null)
+            TransferCheckedBaggageAtCheckInClosure(
+                pending.Flight,
+                pending.Gate);
+    }
+
     private void TransferCheckedBaggageAtCheckInClosure(
         ScheduledPassengerFlight flight,
         AircraftGate actualGate)
@@ -1207,14 +1238,21 @@ public class PassengerCoordinator : MonoBehaviour
             }
         }
 
-        if (matchingAircraft == null ||
-            matchingAircraft.LoadingManifest == null)
+        if (matchingAircraft == null)
         {
+            pendingCheckedBaggageTransfers[operationId] =
+                new PendingCheckedBaggageTransfer
+                {
+                    Flight = flight,
+                    Gate = actualGate
+                };
+
             if (logToConsole)
             {
-                Debug.LogWarning(
-                    $"PassengerCoordinator: Could not find the aircraft " +
-                    $"loading manifest for checked baggage on {operationId}.",
+                Debug.Log(
+                    $"PassengerCoordinator: Checked-baggage transfer for " +
+                    $"{operationId} is waiting for the aircraft to arrive " +
+                    "at its gate.",
                     this);
             }
 
@@ -1223,6 +1261,19 @@ public class PassengerCoordinator : MonoBehaviour
 
         AircraftLoadingManifest manifest =
             matchingAircraft.LoadingManifest;
+
+        if (manifest == null)
+        {
+            if (logToConsole)
+            {
+                Debug.LogWarning(
+                    $"PassengerCoordinator: Aircraft for {operationId} " +
+                    "arrived without an AircraftLoadingManifest component.",
+                    matchingAircraft);
+            }
+
+            return;
+        }
 
         if (!manifest.IsInitialized && !manifest.InitializeManifest())
             return;
