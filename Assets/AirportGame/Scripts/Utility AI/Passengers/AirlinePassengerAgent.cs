@@ -517,7 +517,8 @@ public class AirlinePassengerAgent : MonoBehaviour
     public bool Initialize(
         string operationId,
         PassengerIdentity.TransportMode transportMode,
-        bool isArrivingPassenger = false)
+        bool isArrivingPassenger = false,
+        bool hasCheckedBaggage = false)
     {
         CacheComponents();
 
@@ -548,7 +549,7 @@ public class AirlinePassengerAgent : MonoBehaviour
         }
         else
         {
-            passengerJourney.InitializeDeparture(false);
+            passengerJourney.InitializeDeparture(hasCheckedBaggage);
             if (accessProfile == null)
                 accessProfile = GetComponent<PedestrianAccessProfile>();
             if (accessProfile != null)
