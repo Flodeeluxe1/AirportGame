@@ -59,6 +59,9 @@ public class AirlineContractTemplate : ScriptableObject
     [SerializeField] private AircraftGateSize minimumGateSize = AircraftGateSize.Grass;
     [Min(0f)]
     [SerializeField] private float minimumRunwayLengthMeters = 100f;
+    [Tooltip("Minimum airport security level required for this contract offer.")]
+    [Range(0, 1)]
+    [SerializeField] private int securityLevel;
     [Tooltip("Minimum developed foundation cells required. This value is also the passenger-capacity target for this contract's interest score.")]
     [Min(0)]
     [SerializeField] private int minimumFoundationCells;
@@ -107,6 +110,7 @@ public class AirlineContractTemplate : ScriptableObject
     public int TurnaroundMinutes => turnaroundMinutes;
     public AircraftGateSize MinimumGateSize => minimumGateSize;
     public float MinimumRunwayLengthMeters => minimumRunwayLengthMeters;
+    public int SecurityLevel => securityLevel;
     public int MinimumFoundationCells => minimumFoundationCells;
     public float MinimumCargoStorageCapacity => minimumCargoStorageCapacity;
     public float MinimumCargoHandlingThroughputPerHour => minimumCargoHandlingThroughputPerHour;
@@ -126,6 +130,7 @@ public class AirlineContractTemplate : ScriptableObject
         durationDays = Mathf.Max(1, durationDays);
         turnaroundMinutes = Mathf.Max(0, turnaroundMinutes);
         minimumRunwayLengthMeters = Mathf.Max(0f, minimumRunwayLengthMeters);
+        securityLevel = Mathf.Clamp(securityLevel, 0, 1);
         minimumFoundationCells = Mathf.Max(0, minimumFoundationCells);
         minimumCargoStorageCapacity = Mathf.Max(0f, minimumCargoStorageCapacity);
         minimumCargoHandlingThroughputPerHour =
