@@ -24,8 +24,8 @@ public sealed class CheckinLuggageVisualDropOff : MonoBehaviour
     [Range(0f, 25f)]
     [SerializeField] private float randomYawDegrees = 12f;
 
-    private readonly HashSet<AirlinePassengerAgent> spawnedPassengers =
-        new HashSet<AirlinePassengerAgent>();
+    private readonly HashSet<int> spawnedPassengerIds =
+        new HashSet<int>();
     private readonly List<CargoPackageData> stagedPackages =
         new List<CargoPackageData>();
 
@@ -59,7 +59,8 @@ public sealed class CheckinLuggageVisualDropOff : MonoBehaviour
             return false;
         }
 
-        if (spawnedPassengers.Contains(passenger))
+        int passengerInstanceId = passenger.GetInstanceID();
+        if (spawnedPassengerIds.Contains(passengerInstanceId))
             return true;
 
         string operationId = passenger.FlightOperationId;
@@ -132,7 +133,7 @@ public sealed class CheckinLuggageVisualDropOff : MonoBehaviour
         }
 
         stagedPackages.Add(package);
-        spawnedPassengers.Add(passenger);
+        spawnedPassengerIds.Add(passengerInstanceId);
         return true;
     }
 
@@ -280,7 +281,7 @@ public sealed class CheckinLuggageVisualDropOff : MonoBehaviour
         }
 
         stagedPackages.Clear();
-        spawnedPassengers.Clear();
+        spawnedPassengerIds.Clear();
     }
 
     private void OnDestroy()
