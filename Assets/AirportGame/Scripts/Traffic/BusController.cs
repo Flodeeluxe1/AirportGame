@@ -190,6 +190,24 @@ public class BusController : MonoBehaviour
         return true;
     }
 
+    /// <summary>
+    /// Cancels a queued stop disembarkation without removing the passenger
+    /// from the bus, allowing them to remain onboard until the bus exits.
+    /// </summary>
+    public void CancelPassengerDisembarking(AirlinePassengerAgent passenger)
+    {
+        if (passenger == null || disembarkingQueue.Count == 0)
+            return;
+
+        int queuedCount = disembarkingQueue.Count;
+        for (int i = 0; i < queuedCount; i++)
+        {
+            DisembarkRequest request = disembarkingQueue.Dequeue();
+            if (request.Passenger != passenger)
+                disembarkingQueue.Enqueue(request);
+        }
+    }
+
     private void CompleteDisembarkingPhase()
     {
         if (!disembarkingPhaseActive)
