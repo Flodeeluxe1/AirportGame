@@ -21,6 +21,9 @@ public class AirlineContractOfferManager : MonoBehaviour
     [SerializeField] private GameTimeManager gameTimeManager;
     [SerializeField] private AirlineContractPerformanceTracker performanceTracker;
 
+    [Header("Debugging")]
+    [SerializeField] private bool logToConsole;
+
     [Header("Passenger Contract Unlock")]
     [Tooltip("Passenger-only airline contracts become available at this airport level.")]
     [Range(0, 5)]
@@ -226,28 +229,36 @@ public class AirlineContractOfferManager : MonoBehaviour
         failureReason = null;
         ResolveReferences();
 
+        if (logToConsole)
+        {
+            Debug.Log(
+                "AirlineContractOfferManager: Manual offer requested for " +
+                (airline != null ? airline.DisplayName : "MISSING AIRLINE") + " / " +
+                (template != null ? template.TemplateId : "MISSING TEMPLATE") + ".");
+        }
+
         if (airline == null || template == null)
         {
             failureReason = "Airline or contract template is missing.";
-            return false;
+            return RejectManualOffer(airline, template, failureReason);
         }
 
         if (snapshotCollector == null || gameTimeManager == null)
         {
             failureReason = "Airline contract systems are not available.";
-            return false;
+            return RejectManualOffer(airline, template, failureReason);
         }
 
         if (HasActiveContract(airline, template.OperationType))
         {
             failureReason = "This airline already has an active contract of this type.";
-            return false;
+            return RejectManualOffer(airline, template, failureReason);
         }
 
         if (HasPendingOffer(airline, template))
         {
             failureReason = "An offer for this contract is already pending.";
-            return false;
+            return RejectManualOffer(airline, template, failureReason);
         }
 
         AirlineInterestResult interest =
@@ -255,13 +266,13 @@ public class AirlineContractOfferManager : MonoBehaviour
         if (interest.totalInterest < template.MinimumAirlineInterest)
         {
             failureReason = "Airline interest is below the template requirement.";
-            return false;
+            return RejectManualOffer(airline, template, failureReason);
         }
 
         if (!MeetsTemplateRequirements(airline, template))
         {
             failureReason = "The airport does not meet this contract's requirements.";
-            return false;
+            return RejectManualOffer(airline, template, failureReason);
         }
 
         AirlineContractOffer offer = new AirlineContractOffer
@@ -278,12 +289,43 @@ public class AirlineContractOfferManager : MonoBehaviour
         if (offer.terms == null)
         {
             failureReason = "Could not create contract terms for this template.";
-            return false;
+            return RejectManualOffer(airline, template, failureReason);
         }
 
         pendingOffers.Add(offer);
         OfferGenerated?.Invoke(offer);
+
+        if (logToConsole)
+        {
+            Debug.Log(
+                "AirlineContractOfferManager: Offer created for " +
+                airline.DisplayName + " / " + template.TemplateId +
+                " (" + template.OperationType + "). Pending offers: " +
+                pendingOffers.Count + "; active contracts: " +
+                activeContracts.Count + ".");
+        }
+
         return true;
+    }
+
+    private bool RejectManualOffer(
+        AirlineDefinition airline,
+        AirlineContractTemplate template,
+        string reason)
+    {
+        if (logToConsole)
+        {
+            Debug.LogWarning(
+                "AirlineContractOfferManager: Offer rejected for " +
+                (airline != null ? airline.DisplayName : "MISSING AIRLINE") + " / " +
+                (template != null ? template.TemplateId : "MISSING TEMPLATE") +
+                ". Reason: " + reason + ". Pending offers: " +
+                pendingOffers.Count + "; active contracts: " +
+                activeContracts.Count + ".",
+                this);
+        }
+
+        return false;
     }
 
     public AirlineManagementSaveData GetSaveData()
