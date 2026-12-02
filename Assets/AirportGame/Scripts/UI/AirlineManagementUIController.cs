@@ -36,6 +36,7 @@ public class AirlineManagementUIController : MonoBehaviour
     private Button activeTab;
     private Button airlinesTab;
     private bool windowOpen;
+    private bool creatingOfferFromUI;
     private int selectedTab;
 
     private void Awake()
@@ -157,7 +158,13 @@ public class AirlineManagementUIController : MonoBehaviour
         }
     }
 
-    private void HandleOfferChanged(AirlineContractOffer offer) => RefreshIfOpen();
+    private void HandleOfferChanged(AirlineContractOffer offer)
+    {
+        // TryCreateOffer raises this event synchronously. Avoid rebuilding the
+        // visual tree while the originating button callback is still running.
+        if (!creatingOfferFromUI)
+            RefreshIfOpen();
+    }
     private void HandleOfferExpired(AirlineContractOffer offer) => RefreshIfOpen();
     private void HandleContractChanged(ActiveAirlineContract contract) => RefreshIfOpen();
     private void HandleContractsRestored() => RefreshIfOpen();
@@ -685,8 +692,25 @@ public class AirlineManagementUIController : MonoBehaviour
                 Button offerAction = new Button(() =>
                 {
                     string failureReason = null;
-                    if (contractManager != null &&
-                        contractManager.TryCreateOffer(airline, contractTemplate, out failureReason))
+                    bool created = false;
+
+                    // OfferGenerated is synchronous. Suppress its UI refresh until
+                    // this callback has finished using the current menu elements.
+                    creatingOfferFromUI = true;
+                    try
+                    {
+                        created = contractManager != null &&
+                            contractManager.TryCreateOffer(
+                                airline,
+                                contractTemplate,
+                                out failureReason);
+                    }
+                    finally
+                    {
+                        creatingOfferFromUI = false;
+                    }
+
+                    if (created)
                     {
                         selectedTab = 0;
                         RefreshWindow();
