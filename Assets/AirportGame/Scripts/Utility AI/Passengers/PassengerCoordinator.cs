@@ -1159,7 +1159,7 @@ public class PassengerCoordinator : MonoBehaviour
 
         TrySpawnPendingIncomingCarPickups();
 
-        TransferCheckedBaggageAtCheckInClosure(operationId, actualGate);
+        TransferCheckedBaggageAtCheckInClosure(flight, actualGate);
 
         if (logToConsole)
         {
@@ -1170,15 +1170,20 @@ public class PassengerCoordinator : MonoBehaviour
     }
 
     private void TransferCheckedBaggageAtCheckInClosure(
-        string operationId,
+        ScheduledPassengerFlight flight,
         AircraftGate actualGate)
     {
-        if (string.IsNullOrWhiteSpace(operationId) ||
+        if (string.IsNullOrWhiteSpace(flight.OperationId) ||
             actualGate == null ||
-            AirportBaggageDispatcher.Instance == null)
+            AirportBaggageDispatcher.Instance == null ||
+            flight.Definition == null ||
+            flight.Definition.OperationType !=
+                FlightOperationType.CargoAndPassengers)
         {
             return;
         }
+
+        string operationId = flight.OperationId;
 
         AircraftTurnaroundController matchingAircraft = null;
         AircraftTurnaroundController[] aircraft =
