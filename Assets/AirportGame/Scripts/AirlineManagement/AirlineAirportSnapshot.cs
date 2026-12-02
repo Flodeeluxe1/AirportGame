@@ -21,7 +21,7 @@ public class AirlineAirportSnapshot
     public float longestRunwayLengthMeters;
 
     [Header("Airport Security")]
-    [Range(0, 1)]
+    [Range(0, 3)]
     public int airportSecurityLevel;
 
     [Header("Passenger Airport Size")]
