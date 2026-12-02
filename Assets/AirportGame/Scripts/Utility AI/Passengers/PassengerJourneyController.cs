@@ -196,7 +196,9 @@ public sealed class PassengerJourneyController : MonoBehaviour
                 continue;
 
             InteractionProvider candidateProvider = candidate.Provider;
-            if (candidateProvider != null && candidateProvider.InteractionsEnabled)
+            if (candidateProvider != null &&
+                candidateProvider.InteractionsEnabled &&
+                candidateProvider.Interactions.Count > 0)
                 return true;
         }
 
