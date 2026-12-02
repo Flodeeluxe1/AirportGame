@@ -22,7 +22,7 @@ public class AirlineContractOfferManager : MonoBehaviour
     [SerializeField] private AirlineContractPerformanceTracker performanceTracker;
 
     [Header("Debugging")]
-    [SerializeField] private bool logToConsole;
+    [SerializeField, InspectorName("Log to console")] private bool logToConsole;
 
     [Header("Passenger Contract Unlock")]
     [Tooltip("Passenger-only airline contracts become available at this airport level.")]
