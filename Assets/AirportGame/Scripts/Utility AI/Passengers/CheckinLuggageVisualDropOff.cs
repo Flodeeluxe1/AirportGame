@@ -24,7 +24,7 @@ public sealed class CheckinLuggageVisualDropOff : MonoBehaviour
     [Range(0f, 25f)]
     [SerializeField] private float randomYawDegrees = 12f;
 
-    private readonly HashSet<int> spawnedPassengerIds =
+    private readonly HashSet<string> spawnedPassengerIds =
         new HashSet<int>();
     private readonly List<CargoPackageData> stagedPackages =
         new List<CargoPackageData>();
@@ -59,7 +59,7 @@ public sealed class CheckinLuggageVisualDropOff : MonoBehaviour
             return false;
         }
 
-        int passengerEntityId = passenger.GetEntityId();
+        string passengerEntityId = passenger.GetEntityId().ToString();
         if (spawnedPassengerIds.Contains(passengerEntityId))
             return true;
 
