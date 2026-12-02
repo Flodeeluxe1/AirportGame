@@ -54,7 +54,7 @@ public class AircraftLoadingManifest : MonoBehaviour
         remainingIncomingBaggage - reservedIncomingBaggage;
 
     public int ExpectedOutgoingBaggageCount =>
-        expectedOutgoingBaggageCount;
+        expectedOutgoingBaggageCount + passengerBaggagePackageIds.Count;
 
     public int TotalOutgoingBaggageLoaded =>
         totalOutgoingBaggageLoaded;
