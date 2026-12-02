@@ -624,6 +624,50 @@ public class AirlinePassengerAgent : MonoBehaviour
         }
     }
 
+    /// <summary>Sets the visitor's remaining airport experience to zero.</summary>
+    public void SetVisitorExperienceToZero()
+    {
+        if (visitorExperience == null)
+            visitorExperience = GetComponent<AirportVisitorExperience>();
+
+        if (visitorExperience != null)
+            visitorExperience.SetExperienceToZero();
+    }
+
+    /// <summary>
+    /// Converts a departing passenger who missed the aircraft into an arriving
+    /// visitor so the coordinator can return them using their original transport.
+    /// </summary>
+    public bool PrepareForMissedFlightReturn()
+    {
+        if (state == JourneyState.OnAircraft ||
+            state == JourneyState.Completed ||
+            state == JourneyState.Abandoned)
+            return false;
+
+        CacheComponents();
+        if (passengerJourney == null)
+            passengerJourney = gameObject.AddComponent<PassengerJourneyController>();
+
+        SetVisitorExperienceToZero();
+        passengerJourney.InitializeArrival(false);
+
+        if (accessProfile == null)
+            accessProfile = GetComponent<PedestrianAccessProfile>();
+        if (accessProfile == null)
+            accessProfile = gameObject.AddComponent<PedestrianAccessProfile>();
+
+        accessProfile.SetSecurityScreened(true);
+        accessProfile.SetCriticalAreaAccess(true);
+        accessProfile.SetUnsecureAreaAccess(true);
+
+        if (interactions != null)
+            interactions.SetExternallyControlled(false);
+
+        boardingCallReceived = false;
+        return true;
+    }
+
     /// <summary>Called by the flight coordinator when this passenger's aircraft starts boarding.</summary>
     public void NotifyBoardingStarted()
     {
