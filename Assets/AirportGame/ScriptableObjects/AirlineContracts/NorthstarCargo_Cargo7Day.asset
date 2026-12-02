@@ -10,7 +10,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 3510f664bdb488d4f973069d17c7bab9, type: 3}
-  m_Name: NorthstarCargo_Standard7Day
+  m_Name: NorthstarCargo_Cargo7Day
   m_EditorClassIdentifier: Assembly-CSharp::AirlineContractTemplate
   templateId: northstar_cargo_7_day
   displayName: Northstar - Cargo 7 Day Contract
@@ -21,9 +21,14 @@ MonoBehaviour:
     flightsPerDay: 1
   - window: 1
     flightsPerDay: 1
+  - window: 1
+    flightsPerDay: 1
+  - window: 1
+    flightsPerDay: 1
   turnaroundMinutes: 60
   minimumGateSize: 0
   minimumRunwayLengthMeters: 70
+  securityLevel: 0
   minimumFoundationCells: 20
   minimumCargoStorageCapacity: 100
   minimumCargoHandlingThroughputPerHour: 10

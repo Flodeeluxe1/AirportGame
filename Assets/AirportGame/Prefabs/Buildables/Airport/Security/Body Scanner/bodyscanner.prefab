@@ -241,7 +241,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::InteractionProvider
   interactions:
-  - {fileID: 11400000, guid: 33333333333343338333333333333333, type: 2}
+  - {fileID: 11400000, guid: 53c1045106051bd4d9c80af3030df41f, type: 2}
   interactionPoint: {fileID: 0}
   interactionsEnabled: 1
 --- !u!114 &-825467249785307257
@@ -260,6 +260,7 @@ MonoBehaviour:
   maximumWaitingAgents: 20
   queueSpacing: 0.5
   firstQueuePosition: {fileID: 0}
+  logQueueLifecycle: 0
 --- !u!114 &7654321
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -270,7 +271,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 9b7d4a2c6e8f41b0a3d5c7e9f102468a, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SecurityBoundaryVisualizer
   showBoundaryGizmo: 1
   lineHeight: 0.05

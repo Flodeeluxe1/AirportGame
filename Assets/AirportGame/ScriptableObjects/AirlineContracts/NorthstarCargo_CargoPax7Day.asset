@@ -21,13 +21,18 @@ MonoBehaviour:
     flightsPerDay: 1
   - window: 1
     flightsPerDay: 1
+  - window: 1
+    flightsPerDay: 1
+  - window: 1
+    flightsPerDay: 1
   turnaroundMinutes: 60
   minimumGateSize: 0
   minimumRunwayLengthMeters: 70
+  securityLevel: 0
   minimumFoundationCells: 60
   minimumCargoStorageCapacity: 100
   minimumCargoHandlingThroughputPerHour: 50
-  paymentPerCompletedFlight: 500
-  missedFlightPenalty: 250
-  completionBonus: 0
+  paymentPerCompletedFlight: 800
+  missedFlightPenalty: 300
+  completionBonus: 2500
   minimumAirlineInterest: 20

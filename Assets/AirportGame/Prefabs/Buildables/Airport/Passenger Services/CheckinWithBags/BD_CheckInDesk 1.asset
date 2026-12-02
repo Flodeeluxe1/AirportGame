@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: BD_CheckInDesk 1
   m_EditorClassIdentifier: Assembly-CSharp::BuildableDefinition
   id: airport.checkin.deskwithbag
-  displayName: Check-in Desk
+  displayName: Check-in Desk wit Dropoff
   prefab: {fileID: 7594789384635129624, guid: c349bc6427ea54044bd24b70c028c6d6, type: 3}
   placementType: 0
   allowedSurfaces: 2
