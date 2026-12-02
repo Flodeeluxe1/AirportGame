@@ -1085,10 +1085,18 @@ public class AirportBaggageDispatcher : MonoBehaviour
                 stagedVehicle.OperationId == request.OperationId &&
                 stagedVehicle.CargoZone != null;
 
-            if (startsDirectlyAtCargoZone)
+            if (request.Type == RequestType.Outgoing)
             {
+                // Outgoing work always starts at the cargo zone. A tug that
+                // just finished an incoming trip can use its current zone;
+                // otherwise the outgoing job routes directly to the assigned
+                // zone instead of making an unnecessary visit to the aircraft.
                 AirportCargoOutgoingBaggageJob outgoingJob =
                     vehicle.GetComponent<AirportCargoOutgoingBaggageJob>();
+
+                CargoZone startingZone = startsDirectlyAtCargoZone
+                    ? stagedVehicle.CargoZone
+                    : null;
 
                 request.Status = RequestStatus.AtPickup;
 
@@ -1097,7 +1105,7 @@ public class AirportBaggageDispatcher : MonoBehaviour
                         request.Aircraft,
                         request.ActualGate,
                         request.OperationId,
-                        stagedVehicle.CargoZone,
+                        startingZone,
                         request.RequestKey
                     );
 
@@ -1106,8 +1114,9 @@ public class AirportBaggageDispatcher : MonoBehaviour
             }
             else
             {
-                // A staged tug for this aircraft is also preferred for
-                // another incoming run. It simply drives back to the gate.
+                // Incoming work must visit the aircraft first to unload it.
+                // Keep staged tugs available for another incoming run when
+                // the aircraft still has baggage aboard.
                 RemoveStagedVehicle(vehicle);
                 request.Status = RequestStatus.Assigned;
                 movementStarted = registration.MoveToGate(
