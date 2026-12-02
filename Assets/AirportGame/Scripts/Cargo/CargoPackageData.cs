@@ -92,10 +92,7 @@ public sealed class CargoPackageData
 
         CargoPackage packageVisual = instance.GetComponent<CargoPackage>();
         if (packageVisual == null)
-        {
-            CargoPackageVisualPool.Discard(instance);
-            return false;
-        }
+            packageVisual = instance.AddComponent<CargoPackage>();
 
         packageVisual.BindData(this);
         instance.SetActive(true);
