@@ -155,6 +155,7 @@ GameObject:
   - component: {fileID: 600000000000000002}
   - component: {fileID: 600000000000000003}
   - component: {fileID: 600000000000000004}
+  - component: {fileID: 600000000000000005}
   m_Layer: 0
   m_Name: CheckinDropOffPoint
   m_TagString: Untagged
@@ -224,6 +225,24 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PassengerJourneyServicePoint
   role: 2
   compatibilityKey: staffed-checkin-baggage
+--- !u!114 &600000000000000005
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6184212297092805648}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7f4e3a9d2c1b4e8f9a6d5c3b2e1f7084, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CheckinLuggageVisualDropOff
+  suitcasePrefab: {fileID: 0}
+  platformWidth: 1.2
+  platformDepth: 0.8
+  suitcaseSpacing: 0.3
+  suitcaseHeight: 0.22
+  randomYawDegrees: 12
 --- !u!1 &7594789384635129624
 GameObject:
   m_ObjectHideFlags: 0
