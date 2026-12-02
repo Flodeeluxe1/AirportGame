@@ -25,7 +25,7 @@ public sealed class CheckinLuggageVisualDropOff : MonoBehaviour
     [SerializeField] private float randomYawDegrees = 12f;
 
     private readonly HashSet<string> spawnedPassengerIds =
-        new HashSet<int>();
+        new HashSet<string>();
     private readonly List<CargoPackageData> stagedPackages =
         new List<CargoPackageData>();
 
