@@ -110,9 +110,8 @@ public sealed class PassengerJourneyController : MonoBehaviour
             {
                 PassengerJourneyServicePoint servicePoint = servicePoints[serviceIndex];
                 if (servicePoint == null ||
-                    servicePoint.GetComponentInParent<PlacedBuilding>() != candidateBuilding)
-                    continue;
-                if (servicePoint == null || servicePoint.Role != role)
+                    servicePoint.GetComponentInParent<PlacedBuilding>() != candidateBuilding ||
+                    servicePoint.Role != role)
                     continue;
 
                 hasRoleServicePoint = true;
@@ -121,7 +120,7 @@ public sealed class PassengerJourneyController : MonoBehaviour
                     !candidateProvider.InteractionsEnabled ||
                     !IsCompatibilityMatch(servicePoint, requiredCompatibilityKey) ||
                     (requireCompatibleBaggageDrop &&
-                     !HasCompatibleBaggageDrop(servicePoint, buildings)))
+                     !HasCompatibleBaggageDrop(servicePoint)))
                     continue;
 
                 if (!ProviderHasAvailableInteraction(candidateProvider))
@@ -180,8 +179,7 @@ public sealed class PassengerJourneyController : MonoBehaviour
     }
 
     private static bool HasCompatibleBaggageDrop(
-        PassengerJourneyServicePoint checkInService,
-        IReadOnlyList<PlacedBuilding> buildings)
+        PassengerJourneyServicePoint checkInService)
     {
         if (checkInService == null ||
             string.IsNullOrWhiteSpace(checkInService.CompatibilityKey))
@@ -191,15 +189,15 @@ public sealed class PassengerJourneyController : MonoBehaviour
             PassengerJourneyServicePoint.ActiveServicePoints;
         for (int serviceIndex = 0; serviceIndex < servicePoints.Count; serviceIndex++)
         {
-                PassengerJourneyServicePoint candidate = servicePoints[serviceIndex];
-                if (candidate == null ||
-                    candidate.Role != PassengerJourneyStationRole.BaggageDrop ||
-                    !checkInService.IsCompatibleWith(candidate))
-                    continue;
+            PassengerJourneyServicePoint candidate = servicePoints[serviceIndex];
+            if (candidate == null ||
+                candidate.Role != PassengerJourneyStationRole.BaggageDrop ||
+                !checkInService.IsCompatibleWith(candidate))
+                continue;
 
-                InteractionProvider candidateProvider = candidate.Provider;
-                if (candidateProvider != null && candidateProvider.InteractionsEnabled)
-                    return true;
+            InteractionProvider candidateProvider = candidate.Provider;
+            if (candidateProvider != null && candidateProvider.InteractionsEnabled)
+                return true;
         }
 
         return false;
