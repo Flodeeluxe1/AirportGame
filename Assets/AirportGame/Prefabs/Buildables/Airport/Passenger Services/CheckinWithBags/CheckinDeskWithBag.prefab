@@ -152,6 +152,9 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 7679134115066174795}
+  - component: {fileID: 600000000000000002}
+  - component: {fileID: 600000000000000003}
+  - component: {fileID: 600000000000000004}
   m_Layer: 0
   m_Name: CheckinDropOffPoint
   m_TagString: Untagged
@@ -174,6 +177,53 @@ Transform:
   m_Children: []
   m_Father: {fileID: 1043953797212827964}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &600000000000000002
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6184212297092805648}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b82a5f9d3c0e4a1f9b7d2e4c6f809132, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::InteractionProvider
+  interactions:
+  - {fileID: 11400000, guid: 22222222222242228222222222222222, type: 2}
+  interactionPoint: {fileID: 7679134115066174795}
+  interactionsEnabled: 1
+--- !u!114 &600000000000000003
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6184212297092805648}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6b7a9c2d4e1f4385a0b6c8d2e5f71934, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::InteractionQueue
+  queueEnabled: 1
+  maximumWaitingAgents: 20
+  queueSpacing: 0.5
+  firstQueuePosition: {fileID: 0}
+  logQueueLifecycle: 0
+--- !u!114 &600000000000000004
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6184212297092805648}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d1a7f4c29b6e4a8f93c5d0e7b1a2f684, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PassengerJourneyServicePoint
+  role: 2
+  compatibilityKey: staffed-checkin-baggage
 --- !u!1 &7594789384635129624
 GameObject:
   m_ObjectHideFlags: 0
@@ -186,6 +236,7 @@ GameObject:
   - component: {fileID: 6165533087276394328}
   - component: {fileID: 7115142623080255640}
   - component: {fileID: 2600405708775102969}
+  - component: {fileID: 600000000000000001}
   m_Layer: 0
   m_Name: CheckinDeskWithBag
   m_TagString: Untagged
@@ -214,6 +265,20 @@ Transform:
   - {fileID: 7679134115066174795}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &600000000000000001
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7594789384635129624}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d1a7f4c29b6e4a8f93c5d0e7b1a2f684, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PassengerJourneyServicePoint
+  role: 1
+  compatibilityKey: staffed-checkin-baggage
 --- !u!65 &6165533087276394328
 BoxCollider:
   m_ObjectHideFlags: 0
