@@ -59,13 +59,13 @@ public sealed class CheckinLuggageVisualDropOff : MonoBehaviour
             return false;
         }
 
-        int passengerInstanceId = passenger.GetInstanceID();
-        if (spawnedPassengerIds.Contains(passengerInstanceId))
+        int passengerEntityId = passenger.GetEntityId();
+        if (spawnedPassengerIds.Contains(passengerEntityId))
             return true;
 
         string operationId = passenger.FlightOperationId;
         string packageId =
-            operationId + ":PAXBAG:" + passenger.GetInstanceID();
+            operationId + ":PAXBAG:" + passengerEntityId;
 
         CargoPackageData package = new CargoPackageData(
             packageId,
@@ -133,7 +133,7 @@ public sealed class CheckinLuggageVisualDropOff : MonoBehaviour
         }
 
         stagedPackages.Add(package);
-        spawnedPassengerIds.Add(passengerInstanceId);
+        spawnedPassengerIds.Add(passengerEntityId);
         return true;
     }
 
