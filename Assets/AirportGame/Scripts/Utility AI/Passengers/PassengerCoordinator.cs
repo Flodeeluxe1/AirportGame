@@ -120,6 +120,8 @@ public class PassengerCoordinator : MonoBehaviour
         new Dictionary<string, int>();
     private readonly Dictionary<string, int> registeredPassengerCounts =
         new Dictionary<string, int>();
+    private readonly Dictionary<string, FlightOperationType> registeredOperationTypes =
+        new Dictionary<string, FlightOperationType>();
     private readonly Dictionary<string, CheckedBaggageManifest> checkedBaggageManifests =
         new Dictionary<string, CheckedBaggageManifest>();
     private readonly Dictionary<string, int> registeredIncomingPassengerCounts =
@@ -685,6 +687,7 @@ public class PassengerCoordinator : MonoBehaviour
     private void HandlePassengerScheduleReloaded()
     {
         registeredPassengerCounts.Clear();
+        registeredOperationTypes.Clear();
         checkedBaggageManifests.Clear();
         bookedPassengerCounts.Clear();
         boardingReadyOperationIds.Clear();
@@ -801,6 +804,8 @@ public class PassengerCoordinator : MonoBehaviour
                 continue;
 
             currentRegistrationIds.Add(flight.OperationId);
+            registeredOperationTypes[flight.OperationId] =
+                flight.Definition.OperationType;
             if (registeredPassengerCounts.ContainsKey(flight.OperationId))
                 continue;
 
@@ -1696,6 +1701,7 @@ public class PassengerCoordinator : MonoBehaviour
         for (int i = 0; i < staleOperationIds.Count; i++)
         {
             registeredPassengerCounts.Remove(staleOperationIds[i]);
+            registeredOperationTypes.Remove(staleOperationIds[i]);
             checkedBaggageManifests.Remove(staleOperationIds[i]);
             registeredIncomingPassengerCounts.Remove(staleOperationIds[i]);
             spawnedOutgoingCarPassengerCounts.Remove(staleOperationIds[i]);
@@ -1823,7 +1829,10 @@ public class PassengerCoordinator : MonoBehaviour
     /// </summary>
     private bool GetNextCheckedBaggageAssignment(string operationId)
     {
-        if (string.IsNullOrWhiteSpace(operationId))
+        if (string.IsNullOrWhiteSpace(operationId) ||
+            !registeredOperationTypes.TryGetValue(
+                operationId, out FlightOperationType operationType) ||
+            operationType != FlightOperationType.CargoAndPassengers)
             return false;
 
         if (!checkedBaggageManifests.TryGetValue(
