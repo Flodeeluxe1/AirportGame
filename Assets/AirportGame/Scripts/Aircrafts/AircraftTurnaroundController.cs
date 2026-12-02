@@ -621,6 +621,14 @@ public class AircraftTurnaroundController : MonoBehaviour
             readyToDepart = AllTasksCompleted();
 
         RequestExternalBaggageServiceIfAvailable();
+
+        // Check-in can close before a CargoPax aircraft has landed. Notify
+        // the passenger system now that this operation's manifest is ready.
+        if (identity != null && identity.IsInitialized)
+        {
+            PassengerCoordinator.Instance?.NotifyAircraftTurnaroundStarted(
+                identity.OperationId);
+        }
     }
 
     /// <summary>
