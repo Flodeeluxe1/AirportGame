@@ -68,7 +68,9 @@ public class AirlinePassengerAgent : MonoBehaviour
     public bool HasCompletedCheckIn =>
         passengerJourney != null &&
         passengerJourney.Direction == PassengerJourneyController.JourneyDirection.Departure &&
-        passengerJourney.CurrentStage != PassengerJourneyController.JourneyStage.CheckIn;
+        passengerJourney.CurrentStage != PassengerJourneyController.JourneyStage.CheckIn &&
+        !(passengerJourney.HasLuggage &&
+          passengerJourney.CurrentStage == PassengerJourneyController.JourneyStage.BaggageDrop);
     public UtilityNeeds Needs => needs;
     public PedestrianMovementController Movement => movement;
     public bool CanBoardBus
