@@ -385,7 +385,19 @@ public class PassengerCoordinator : MonoBehaviour
             activeOutgoingPassengerBoardingJob;
 
         CollectPassengersForBoarding(job);
-        if (GameTimeManager.SimulationTime >=
+
+        // Start the 30-minute grace period only after every non-boarding
+        // turnaround operation has completed.
+        if (double.IsPositiveInfinity(job.BoardingDeadlineSimulationTime) &&
+            job.Turnaround != null &&
+            job.Turnaround.AreGroundOperationsCompleted)
+        {
+            job.BoardingDeadlineSimulationTime =
+                GameTimeManager.SimulationTime + MissedFlightGracePeriodSeconds;
+        }
+
+        if (!double.IsPositiveInfinity(job.BoardingDeadlineSimulationTime) &&
+            GameTimeManager.SimulationTime >=
             job.BoardingDeadlineSimulationTime)
         {
             HandleMissedFlightBoardingTimeout(job);
@@ -747,8 +759,7 @@ public class PassengerCoordinator : MonoBehaviour
                 AircraftTransform = turnaround.transform,
                 OperationId = identity.OperationId,
                 RequestedPassengerCount = stats.OutgoingPassengers,
-                BoardingDeadlineSimulationTime =
-                    GameTimeManager.SimulationTime + MissedFlightGracePeriodSeconds
+                BoardingDeadlineSimulationTime = double.PositiveInfinity
             };
 
         CollectPassengersForBoarding(job);
