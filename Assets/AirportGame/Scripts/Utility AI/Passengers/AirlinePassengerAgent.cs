@@ -387,10 +387,22 @@ public class AirlinePassengerAgent : MonoBehaviour
                 return;
         }
 
+        string requiredCompatibilityKey =
+            passengerJourney.CurrentStage == PassengerJourneyController.JourneyStage.BaggageDrop
+                ? passengerJourney.CheckInCompatibilityKey
+                : null;
+        bool requireCompatibleBaggageDrop =
+            passengerJourney.CurrentStage == PassengerJourneyController.JourneyStage.CheckIn &&
+            passengerJourney.HasLuggage;
+
         if (!PassengerJourneyController.TryFindNearestStation(
-                requiredRole, transform.position,
+                requiredRole,
+                transform.position,
+                requiredCompatibilityKey,
+                requireCompatibleBaggageDrop,
                 out InteractionProvider provider,
-                out PlacedBuilding stationBuilding))
+                out PlacedBuilding stationBuilding,
+                out string selectedCompatibilityKey))
         {
             nextDepartureStationRetryTime = GameTimeManager.SimulationTime + 10d;
             Debug.LogWarning(
@@ -408,6 +420,13 @@ public class AirlinePassengerAgent : MonoBehaviour
                 selectedDefinition = definitions[i];
                 break;
             }
+        }
+
+        if (selectedDefinition != null &&
+            passengerJourney.CurrentStage == PassengerJourneyController.JourneyStage.CheckIn &&
+            passengerJourney.HasLuggage)
+        {
+            passengerJourney.SetCheckInCompatibilityKey(selectedCompatibilityKey);
         }
 
         if (selectedDefinition == null ||
