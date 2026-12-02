@@ -102,13 +102,16 @@ public sealed class PassengerJourneyController : MonoBehaviour
             if (candidateBuilding == null)
                 continue;
 
-            PassengerJourneyServicePoint[] servicePoints =
-                candidateBuilding.GetComponentsInChildren<PassengerJourneyServicePoint>(true);
+            IReadOnlyList<PassengerJourneyServicePoint> servicePoints =
+                PassengerJourneyServicePoint.ActiveServicePoints;
             bool hasRoleServicePoint = false;
 
-            for (int serviceIndex = 0; serviceIndex < servicePoints.Length; serviceIndex++)
+            for (int serviceIndex = 0; serviceIndex < servicePoints.Count; serviceIndex++)
             {
                 PassengerJourneyServicePoint servicePoint = servicePoints[serviceIndex];
+                if (servicePoint == null ||
+                    servicePoint.GetComponentInParent<PlacedBuilding>() != candidateBuilding)
+                    continue;
                 if (servicePoint == null || servicePoint.Role != role)
                     continue;
 
@@ -184,16 +187,10 @@ public sealed class PassengerJourneyController : MonoBehaviour
             string.IsNullOrWhiteSpace(checkInService.CompatibilityKey))
             return false;
 
-        for (int buildingIndex = 0; buildingIndex < buildings.Count; buildingIndex++)
+        IReadOnlyList<PassengerJourneyServicePoint> servicePoints =
+            PassengerJourneyServicePoint.ActiveServicePoints;
+        for (int serviceIndex = 0; serviceIndex < servicePoints.Count; serviceIndex++)
         {
-            PlacedBuilding building = buildings[buildingIndex];
-            if (building == null)
-                continue;
-
-            PassengerJourneyServicePoint[] servicePoints =
-                building.GetComponentsInChildren<PassengerJourneyServicePoint>(true);
-            for (int serviceIndex = 0; serviceIndex < servicePoints.Length; serviceIndex++)
-            {
                 PassengerJourneyServicePoint candidate = servicePoints[serviceIndex];
                 if (candidate == null ||
                     candidate.Role != PassengerJourneyStationRole.BaggageDrop ||
@@ -203,7 +200,6 @@ public sealed class PassengerJourneyController : MonoBehaviour
                 InteractionProvider candidateProvider = candidate.Provider;
                 if (candidateProvider != null && candidateProvider.InteractionsEnabled)
                     return true;
-            }
         }
 
         return false;
