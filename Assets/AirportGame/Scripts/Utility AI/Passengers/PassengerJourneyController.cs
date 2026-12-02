@@ -167,6 +167,220 @@ public sealed class PassengerJourneyController : MonoBehaviour
         return provider != null;
     }
 
+    private struct StationCandidate
+    {
+        public InteractionProvider Provider;
+        public PlacedBuilding Building;
+        public string CompatibilityKey;
+        public float Score;
+    }
+
+    private static readonly List<StationCandidate> stationCandidates =
+        new List<StationCandidate>(16);
+
+    /// <summary>
+    /// Selects a station using the same walking-time, queue-wait and interaction-
+    /// duration score used by the passenger needs chooser. A weighted choice
+    /// among the four highest-scoring stations prevents every passenger from
+    /// converging on the same nearest station.
+    /// </summary>
+    public static bool TryFindBestStation(
+        PassengerJourneyStationRole role,
+        Vector3 worldPosition,
+        PedestrianMovementController movement,
+        out InteractionProvider provider,
+        out PlacedBuilding building)
+    {
+        return TryFindBestStation(
+            role, worldPosition, movement, null, false,
+            out provider, out building, out _);
+    }
+
+    public static bool TryFindBestStation(
+        PassengerJourneyStationRole role,
+        Vector3 worldPosition,
+        PedestrianMovementController movement,
+        string requiredCompatibilityKey,
+        bool requireCompatibleBaggageDrop,
+        out InteractionProvider provider,
+        out PlacedBuilding building,
+        out string selectedCompatibilityKey)
+    {
+        provider = null;
+        building = null;
+        selectedCompatibilityKey = null;
+
+        if (role == PassengerJourneyStationRole.None || movement == null)
+            return false;
+
+        stationCandidates.Clear();
+        IReadOnlyList<PlacedBuilding> buildings = PlacedBuilding.ActiveBuildings;
+        IReadOnlyList<PassengerJourneyServicePoint> servicePoints =
+            PassengerJourneyServicePoint.ActiveServicePoints;
+
+        for (int i = 0; i < buildings.Count; i++)
+        {
+            PlacedBuilding candidateBuilding = buildings[i];
+            if (candidateBuilding == null)
+                continue;
+
+            bool hasRoleServicePoint = false;
+            for (int serviceIndex = 0; serviceIndex < servicePoints.Count; serviceIndex++)
+            {
+                PassengerJourneyServicePoint servicePoint = servicePoints[serviceIndex];
+                if (servicePoint == null ||
+                    servicePoint.GetComponentInParent<PlacedBuilding>() != candidateBuilding ||
+                    servicePoint.Role != role)
+                    continue;
+
+                hasRoleServicePoint = true;
+                InteractionProvider candidateProvider = servicePoint.Provider;
+                if (candidateProvider == null ||
+                    !candidateProvider.InteractionsEnabled ||
+                    !IsCompatibilityMatch(servicePoint, requiredCompatibilityKey) ||
+                    (requireCompatibleBaggageDrop &&
+                     !HasCompatibleBaggageDrop(servicePoint)))
+                    continue;
+
+                AddStationCandidate(
+                    candidateProvider, candidateBuilding,
+                    servicePoint.CompatibilityKey, movement);
+            }
+
+            if (hasRoleServicePoint ||
+                candidateBuilding.Definition == null ||
+                candidateBuilding.Definition.passengerJourneyStationRole != role ||
+                !string.IsNullOrEmpty(requiredCompatibilityKey) ||
+                requireCompatibleBaggageDrop)
+                continue;
+
+            InteractionProvider legacyProvider =
+                candidateBuilding.GetComponent<InteractionProvider>();
+            if (legacyProvider != null && legacyProvider.InteractionsEnabled)
+            {
+                AddStationCandidate(
+                    legacyProvider, candidateBuilding, null, movement);
+            }
+        }
+
+        if (stationCandidates.Count == 0)
+            return false;
+
+        stationCandidates.Sort((a, b) => b.Score.CompareTo(a.Score));
+        int candidateCount = Mathf.Min(4, stationCandidates.Count);
+        float totalWeight = 0f;
+        for (int i = 0; i < candidateCount; i++)
+            totalWeight += stationCandidates[i].Score;
+
+        float roll = Random.value * totalWeight;
+        StationCandidate selected = stationCandidates[0];
+        for (int i = 0; i < candidateCount; i++)
+        {
+            roll -= stationCandidates[i].Score;
+            if (roll <= 0f)
+            {
+                selected = stationCandidates[i];
+                break;
+            }
+        }
+
+        provider = selected.Provider;
+        building = selected.Building;
+        selectedCompatibilityKey = selected.CompatibilityKey;
+        return provider != null;
+    }
+
+    private static void AddStationCandidate(
+        InteractionProvider candidateProvider,
+        PlacedBuilding candidateBuilding,
+        string compatibilityKey,
+        PedestrianMovementController movement)
+    {
+        InteractionDefinition definition = null;
+        IReadOnlyList<InteractionDefinition> definitions = candidateProvider.Interactions;
+        for (int i = 0; i < definitions.Count; i++)
+        {
+            if (candidateProvider.CanOffer(definitions[i]))
+            {
+                definition = definitions[i];
+                break;
+            }
+        }
+
+        if (definition == null)
+            return;
+
+        float travelTime = movement.EstimateTravelTime(candidateProvider);
+        if (float.IsInfinity(travelTime) || float.IsNaN(travelTime))
+            return;
+
+        InteractionQueue queue = candidateProvider.Queue;
+        float waitingTime = queue != null && queue.QueueEnabled
+            ? queue.GetEstimatedWaitTime()
+            : 0f;
+        float totalTime = travelTime + waitingTime + definition.DurationSeconds;
+        const float interactionTimeCost = 0.02f;
+        float score = 1f / (1f + totalTime * interactionTimeCost);
+        if (score <= 0f)
+            return;
+
+        stationCandidates.Add(new StationCandidate
+        {
+            Provider = candidateProvider,
+            Building = candidateBuilding,
+            CompatibilityKey = compatibilityKey,
+            Score = score
+        });
+    }
+
+    /// <summary>
+    /// Returns true when the selected check-in service and its compatible
+    /// baggage-drop service are part of the same placed building. This marks
+    /// an integrated check-in-with-bags desk rather than two separate machines.
+    /// </summary>
+    public static bool HasIntegratedBaggageDrop(
+        InteractionProvider checkInProvider,
+        string compatibilityKey)
+    {
+        if (checkInProvider == null || string.IsNullOrWhiteSpace(compatibilityKey))
+            return false;
+
+        PassengerJourneyServicePoint checkInService =
+            checkInProvider.GetComponent<PassengerJourneyServicePoint>();
+        if (checkInService == null ||
+            checkInService.Role != PassengerJourneyStationRole.AirlineCheckIn ||
+            !string.Equals(
+                checkInService.CompatibilityKey,
+                compatibilityKey,
+                System.StringComparison.Ordinal))
+            return false;
+
+        PlacedBuilding building =
+            checkInService.GetComponentInParent<PlacedBuilding>();
+        if (building == null)
+            return false;
+
+        IReadOnlyList<PassengerJourneyServicePoint> servicePoints =
+            PassengerJourneyServicePoint.ActiveServicePoints;
+        for (int i = 0; i < servicePoints.Count; i++)
+        {
+            PassengerJourneyServicePoint candidate = servicePoints[i];
+            if (candidate == null ||
+                candidate.Role != PassengerJourneyStationRole.BaggageDrop ||
+                candidate.GetComponentInParent<PlacedBuilding>() != building ||
+                !checkInService.IsCompatibleWith(candidate))
+                continue;
+
+            InteractionProvider baggageProvider = candidate.Provider;
+            if (baggageProvider != null &&
+                baggageProvider.InteractionsEnabled &&
+                baggageProvider.Interactions.Count > 0)
+                return true;
+        }
+
+        return false;
+    }
+
     private static bool IsCompatibilityMatch(
         PassengerJourneyServicePoint servicePoint,
         string requiredCompatibilityKey)
