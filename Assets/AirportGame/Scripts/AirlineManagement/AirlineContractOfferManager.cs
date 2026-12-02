@@ -527,6 +527,9 @@ public class AirlineContractOfferManager : MonoBehaviour
         if (snapshot == null)
             return false;
 
+        if (snapshot.airportSecurityLevel < template.SecurityLevel)
+            return false;
+
         if (snapshot.suitableGateCount <= 0 ||
             (int)airline.PreferredGateSize < (int)template.MinimumGateSize ||
             snapshot.longestRunwayLengthMeters < template.MinimumRunwayLengthMeters)
