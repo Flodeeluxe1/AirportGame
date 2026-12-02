@@ -59,11 +59,12 @@ public sealed class PassengerJourneyController : MonoBehaviour
     public JourneyStage CurrentStage => currentStage;
     public TransportDestination CurrentTransportDestination => transportDestination;
     public bool HasLuggage => hasLuggage;
+    public string CheckInCompatibilityKey { get; private set; }
 
     /// <summary>
-    /// Finds the nearest active building providing the requested passenger
-    /// journey service. The buildable role identifies the service while the
-    /// existing InteractionProvider supplies availability and interaction data.
+    /// Finds the nearest available provider for a passenger-journey service.
+    /// New service points allow multiple independent services on one building;
+    /// the buildable role remains supported for existing airport prefabs.
     /// </summary>
     public static bool TryFindNearestStation(
         PassengerJourneyStationRole role,
@@ -71,8 +72,23 @@ public sealed class PassengerJourneyController : MonoBehaviour
         out InteractionProvider provider,
         out PlacedBuilding building)
     {
+        return TryFindNearestStation(
+            role, worldPosition, null, false,
+            out provider, out building, out _);
+    }
+
+    public static bool TryFindNearestStation(
+        PassengerJourneyStationRole role,
+        Vector3 worldPosition,
+        string requiredCompatibilityKey,
+        bool requireCompatibleBaggageDrop,
+        out InteractionProvider provider,
+        out PlacedBuilding building,
+        out string selectedCompatibilityKey)
+    {
         provider = null;
         building = null;
+        selectedCompatibilityKey = null;
 
         if (role == PassengerJourneyStationRole.None)
             return false;
@@ -83,43 +99,128 @@ public sealed class PassengerJourneyController : MonoBehaviour
         for (int i = 0; i < buildings.Count; i++)
         {
             PlacedBuilding candidateBuilding = buildings[i];
-            if (candidateBuilding == null ||
-                candidateBuilding.Definition == null ||
-                candidateBuilding.Definition.passengerJourneyStationRole != role)
+            if (candidateBuilding == null)
                 continue;
 
-            InteractionProvider candidateProvider =
-                candidateBuilding.GetComponent<InteractionProvider>();
-            if (candidateProvider == null || !candidateProvider.InteractionsEnabled)
-                continue;
+            PassengerJourneyServicePoint[] servicePoints =
+                candidateBuilding.GetComponentsInChildren<PassengerJourneyServicePoint>(true);
+            bool hasRoleServicePoint = false;
 
-            bool hasAvailableInteraction = false;
-            var definitions = candidateProvider.Interactions;
-            for (int interactionIndex = 0;
-                 interactionIndex < definitions.Count;
-                 interactionIndex++)
+            for (int serviceIndex = 0; serviceIndex < servicePoints.Length; serviceIndex++)
             {
-                if (candidateProvider.CanOffer(definitions[interactionIndex]))
-                {
-                    hasAvailableInteraction = true;
-                    break;
-                }
+                PassengerJourneyServicePoint servicePoint = servicePoints[serviceIndex];
+                if (servicePoint == null || servicePoint.Role != role)
+                    continue;
+
+                hasRoleServicePoint = true;
+                InteractionProvider candidateProvider = servicePoint.Provider;
+                if (candidateProvider == null ||
+                    !candidateProvider.InteractionsEnabled ||
+                    !IsCompatibilityMatch(servicePoint, requiredCompatibilityKey) ||
+                    (requireCompatibleBaggageDrop &&
+                     !HasCompatibleBaggageDrop(servicePoint, buildings)))
+                    continue;
+
+                if (!ProviderHasAvailableInteraction(candidateProvider))
+                    continue;
+
+                float distanceSquared =
+                    (candidateProvider.InteractionPosition - worldPosition).sqrMagnitude;
+                if (distanceSquared >= nearestDistanceSquared)
+                    continue;
+
+                nearestDistanceSquared = distanceSquared;
+                provider = candidateProvider;
+                building = candidateBuilding;
+                selectedCompatibilityKey = servicePoint.CompatibilityKey;
             }
 
-            if (!hasAvailableInteraction)
+            // Legacy single-service buildings continue to use their root
+            // BuildableDefinition and root InteractionProvider.
+            if (hasRoleServicePoint ||
+                candidateBuilding.Definition == null ||
+                candidateBuilding.Definition.passengerJourneyStationRole != role ||
+                !string.IsNullOrEmpty(requiredCompatibilityKey) ||
+                requireCompatibleBaggageDrop)
                 continue;
 
-            float distanceSquared =
-                (candidateProvider.InteractionPosition - worldPosition).sqrMagnitude;
-            if (distanceSquared >= nearestDistanceSquared)
+            InteractionProvider legacyProvider =
+                candidateBuilding.GetComponent<InteractionProvider>();
+            if (legacyProvider == null ||
+                !legacyProvider.InteractionsEnabled ||
+                !ProviderHasAvailableInteraction(legacyProvider))
                 continue;
 
-            nearestDistanceSquared = distanceSquared;
-            provider = candidateProvider;
+            float legacyDistanceSquared =
+                (legacyProvider.InteractionPosition - worldPosition).sqrMagnitude;
+            if (legacyDistanceSquared >= nearestDistanceSquared)
+                continue;
+
+            nearestDistanceSquared = legacyDistanceSquared;
+            provider = legacyProvider;
             building = candidateBuilding;
+            selectedCompatibilityKey = null;
         }
 
         return provider != null;
+    }
+
+    private static bool IsCompatibilityMatch(
+        PassengerJourneyServicePoint servicePoint,
+        string requiredCompatibilityKey)
+    {
+        return string.IsNullOrEmpty(requiredCompatibilityKey) ||
+               string.Equals(
+                   servicePoint.CompatibilityKey,
+                   requiredCompatibilityKey,
+                   System.StringComparison.Ordinal);
+    }
+
+    private static bool HasCompatibleBaggageDrop(
+        PassengerJourneyServicePoint checkInService,
+        IReadOnlyList<PlacedBuilding> buildings)
+    {
+        if (checkInService == null ||
+            string.IsNullOrWhiteSpace(checkInService.CompatibilityKey))
+            return false;
+
+        for (int buildingIndex = 0; buildingIndex < buildings.Count; buildingIndex++)
+        {
+            PlacedBuilding building = buildings[buildingIndex];
+            if (building == null)
+                continue;
+
+            PassengerJourneyServicePoint[] servicePoints =
+                building.GetComponentsInChildren<PassengerJourneyServicePoint>(true);
+            for (int serviceIndex = 0; serviceIndex < servicePoints.Length; serviceIndex++)
+            {
+                PassengerJourneyServicePoint candidate = servicePoints[serviceIndex];
+                if (candidate == null ||
+                    candidate.Role != PassengerJourneyStationRole.BaggageDrop ||
+                    !checkInService.IsCompatibleWith(candidate))
+                    continue;
+
+                InteractionProvider candidateProvider = candidate.Provider;
+                if (candidateProvider != null && candidateProvider.InteractionsEnabled)
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool ProviderHasAvailableInteraction(InteractionProvider candidateProvider)
+    {
+        IReadOnlyList<InteractionDefinition> definitions = candidateProvider.Interactions;
+        for (int interactionIndex = 0;
+             interactionIndex < definitions.Count;
+             interactionIndex++)
+        {
+            if (candidateProvider.CanOffer(definitions[interactionIndex]))
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -141,6 +242,7 @@ public sealed class PassengerJourneyController : MonoBehaviour
     {
         direction = JourneyDirection.Departure;
         hasLuggage = passengerHasLuggage;
+        CheckInCompatibilityKey = null;
         transportDestination = TransportDestination.None;
         currentStage = JourneyStage.CheckIn;
     }
@@ -208,6 +310,11 @@ public sealed class PassengerJourneyController : MonoBehaviour
             (currentStage == JourneyStage.AtTransport ||
              currentStage == JourneyStage.TravellingToTransport))
             currentStage = JourneyStage.Completed;
+    }
+
+    public void SetCheckInCompatibilityKey(string compatibilityKey)
+    {
+        CheckInCompatibilityKey = compatibilityKey;
     }
 
     public bool CompleteCheckIn()
