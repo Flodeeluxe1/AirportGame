@@ -214,6 +214,78 @@ public class AirlineContractOfferManager : MonoBehaviour
     }
 
 
+    /// <summary>
+    /// Creates an offer for a specific airline template, bypassing the
+    /// periodic random offer roll while retaining all eligibility checks.
+    /// </summary>
+    public bool TryCreateOffer(
+        AirlineDefinition airline,
+        AirlineContractTemplate template,
+        out string failureReason)
+    {
+        failureReason = null;
+        ResolveReferences();
+
+        if (airline == null || template == null)
+        {
+            failureReason = "Airline or contract template is missing.";
+            return false;
+        }
+
+        if (snapshotCollector == null || gameTimeManager == null)
+        {
+            failureReason = "Airline contract systems are not available.";
+            return false;
+        }
+
+        if (HasActiveContract(airline, template.OperationType))
+        {
+            failureReason = "This airline already has an active contract of this type.";
+            return false;
+        }
+
+        if (HasPendingOffer(airline, template))
+        {
+            failureReason = "An offer for this contract is already pending.";
+            return false;
+        }
+
+        AirlineInterestResult interest =
+            snapshotCollector.CalculateInterest(airline, template);
+        if (interest.totalInterest < template.MinimumAirlineInterest)
+        {
+            failureReason = "Airline interest is below the template requirement.";
+            return false;
+        }
+
+        if (!MeetsTemplateRequirements(airline, template))
+        {
+            failureReason = "The airport does not meet this contract's requirements.";
+            return false;
+        }
+
+        AirlineContractOffer offer = new AirlineContractOffer
+        {
+            offerId = Guid.NewGuid().ToString("N"),
+            airline = airline,
+            template = template,
+            airlineInterest = interest.totalInterest,
+            offeredOnDay = gameTimeManager.CurrentDay,
+            expiresOnDay = gameTimeManager.CurrentDay + OfferLifetimeDays,
+            terms = AirlineContractTerms.FromTemplate(template, interest.totalInterest)
+        };
+
+        if (offer.terms == null)
+        {
+            failureReason = "Could not create contract terms for this template.";
+            return false;
+        }
+
+        pendingOffers.Add(offer);
+        OfferGenerated?.Invoke(offer);
+        return true;
+    }
+
     public AirlineManagementSaveData GetSaveData()
     {
         AirlineManagementSaveData data = new AirlineManagementSaveData
