@@ -562,17 +562,47 @@ public class AirlineContractOfferManager : MonoBehaviour
             ResolveReferences();
 
         if (snapshotCollector == null)
-            return;
+        {
+            if (logToConsole)
+            {
+                Debug.LogWarning(
+                    "AirlineContractOfferManager: Cannot generate offers because the snapshot collector is missing.",
+                    this);
+            }
 
-        List<OfferCandidate> candidates = BuildEligibleCandidates();
-        if (candidates.Count == 0)
             return;
+        }
+
+        List<OfferCandidate> candidates =
+            BuildEligibleCandidates(out string candidateSummary);
+
+        if (logToConsole)
+        {
+            Debug.Log(
+                "AirlineContractOfferManager: Offer candidate scan: " +
+                candidateSummary + ".",
+                this);
+        }
+
+        if (candidates.Count == 0)
+        {
+            if (logToConsole)
+            {
+                Debug.LogWarning(
+                    "AirlineContractOfferManager: No eligible contract templates were found. " +
+                    "See the candidate scan for the filters that rejected them.",
+                    this);
+            }
+
+            return;
+        }
 
         Shuffle(candidates);
         int desiredOfferCount = UnityEngine.Random.Range(
             MinimumOffersPerEvaluation,
             MaximumOffersPerEvaluation + 1);
         int generatedCount = 0;
+        int failedRandomRolls = 0;
 
         foreach (OfferCandidate candidate in candidates)
         {
@@ -581,8 +611,12 @@ public class AirlineContractOfferManager : MonoBehaviour
 
             // Interest affects both the chance of receiving an offer and its terms.
             float offerChance = Mathf.Lerp(0.15f, 0.9f, candidate.interest / 100f);
-            if (UnityEngine.Random.value > offerChance)
+            float randomRoll = UnityEngine.Random.value;
+            if (randomRoll > offerChance)
+            {
+                failedRandomRolls++;
                 continue;
+            }
 
             AirlineContractOffer offer = new AirlineContractOffer
             {
@@ -601,11 +635,28 @@ public class AirlineContractOfferManager : MonoBehaviour
             generatedCount++;
             OfferGenerated?.Invoke(offer);
         }
+
+        if (logToConsole)
+        {
+            Debug.Log(
+                "AirlineContractOfferManager: Offer generation result: " +
+                candidates.Count + " eligible candidates; " +
+                failedRandomRolls + " failed the random chance roll; " +
+                generatedCount + " offers created.",
+                this);
+        }
     }
 
-    private List<OfferCandidate> BuildEligibleCandidates()
+    private List<OfferCandidate> BuildEligibleCandidates(out string diagnosticSummary)
     {
         List<OfferCandidate> candidates = new List<OfferCandidate>();
+        int configuredAirlineCount = 0;
+        int templatesExamined = 0;
+        int skippedForActiveContract = 0;
+        int skippedForPendingOffer = 0;
+        int skippedForLowInterest = 0;
+        int skippedForAirportRequirements = 0;
+        int skippedForMissingAirlineData = 0;
 
         IReadOnlyList<AirlineDefinition> configuredAirlines =
             airlines.Count > 0 ? airlines : snapshotCollector.ConfiguredAirlines;
@@ -613,23 +664,47 @@ public class AirlineContractOfferManager : MonoBehaviour
         foreach (AirlineDefinition airline in configuredAirlines)
         {
             if (airline == null || airline.ContractTemplates == null)
+            {
+                skippedForMissingAirlineData++;
                 continue;
+            }
+
+            configuredAirlineCount++;
 
             foreach (AirlineContractTemplate template in airline.ContractTemplates)
             {
-                if (template == null ||
-                    HasActiveContract(airline, template.OperationType) ||
-                    HasPendingOffer(airline, template))
+                if (template == null)
                 {
+                    skippedForMissingAirlineData++;
+                    continue;
+                }
+
+                templatesExamined++;
+
+                if (HasActiveContract(airline, template.OperationType))
+                {
+                    skippedForActiveContract++;
+                    continue;
+                }
+
+                if (HasPendingOffer(airline, template))
+                {
+                    skippedForPendingOffer++;
                     continue;
                 }
 
                 AirlineInterestResult interestResult =
                     snapshotCollector.CalculateInterest(airline, template);
 
-                if (interestResult.totalInterest < template.MinimumAirlineInterest ||
-                    !MeetsTemplateRequirements(airline, template))
+                if (interestResult.totalInterest < template.MinimumAirlineInterest)
                 {
+                    skippedForLowInterest++;
+                    continue;
+                }
+
+                if (!MeetsTemplateRequirements(airline, template))
+                {
+                    skippedForAirportRequirements++;
                     continue;
                 }
 
@@ -641,6 +716,16 @@ public class AirlineContractOfferManager : MonoBehaviour
                 });
             }
         }
+
+        diagnosticSummary =
+            "airlines " + configuredAirlineCount +
+            "; templates examined " + templatesExamined +
+            "; blocked by active contract " + skippedForActiveContract +
+            "; blocked by pending offer " + skippedForPendingOffer +
+            "; below minimum interest " + skippedForLowInterest +
+            "; failed airport requirements " + skippedForAirportRequirements +
+            "; missing airline/template data " + skippedForMissingAirlineData +
+            "; eligible " + candidates.Count;
 
         return candidates;
     }
