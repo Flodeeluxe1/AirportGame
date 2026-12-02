@@ -7,6 +7,7 @@ using UnityEngine;
 [DisallowMultipleComponent]
 public class PassengerCoordinator : MonoBehaviour
 {
+    private const double MissedFlightGracePeriodSeconds = 30.0 * 60.0;
     [Header("Demand Settings")]
     [SerializeField, Range(0f, 1f)] private float baseOccupancy = 0.30f;
     [SerializeField] private float minimumRandomVariation = 0.85f;
@@ -49,6 +50,8 @@ public class PassengerCoordinator : MonoBehaviour
     private readonly Queue<string> pendingOutgoingBusOperationIds =
         new Queue<string>();
     private readonly HashSet<string> pendingOutgoingBusQueuedOperationIds =
+        new HashSet<string>();
+    private readonly HashSet<string> missedFlightOperationIds =
         new HashSet<string>();
 
     public event System.Action TransportStatisticsChanged;
@@ -181,6 +184,7 @@ public class PassengerCoordinator : MonoBehaviour
         public Transform AircraftTransform;
         public string OperationId;
         public int RequestedPassengerCount;
+        public double BoardingDeadlineSimulationTime;
         public readonly List<AirlinePassengerAgent> Passengers =
             new List<AirlinePassengerAgent>();
         public readonly HashSet<AirlinePassengerAgent> AddedPassengers =
@@ -381,6 +385,13 @@ public class PassengerCoordinator : MonoBehaviour
             activeOutgoingPassengerBoardingJob;
 
         CollectPassengersForBoarding(job);
+        if (GameTimeManager.SimulationTime >=
+            job.BoardingDeadlineSimulationTime)
+        {
+            HandleMissedFlightBoardingTimeout(job);
+            return;
+        }
+
         if (job.Passengers.Count < job.RequestedPassengerCount)
             return;
 
@@ -428,24 +439,256 @@ public class PassengerCoordinator : MonoBehaviour
 
             if (job.NextPassengerIndex >= job.RequestedPassengerCount)
             {
-                if (job.Turnaround != null)
-                    job.Turnaround.CompleteExternalBoarding();
-
-                terminalPassengersByOperationId.Remove(job.OperationId);
-                boardingReadyOperationIds.Remove(job.OperationId);
-                activeOutgoingPassengerBoardingJob = null;
-                if (outgoingPassengerBoardingJobs.Count > 0)
-                {
-                    activeOutgoingPassengerBoardingJob =
-                        outgoingPassengerBoardingJobs.Dequeue();
-                    outgoingPassengerBoardingIntervalRemaining += 1f;
-                }
+                CompleteOutgoingPassengerBoardingJob(job);
+                return;
             }
             else
             {
                 outgoingPassengerBoardingIntervalRemaining += 1f;
             }
         }
+    }
+
+    private void CompleteOutgoingPassengerBoardingJob(
+        OutgoingPassengerBoardingJob job)
+    {
+        if (job == null)
+            return;
+
+        if (job.Turnaround != null)
+            job.Turnaround.CompleteExternalBoarding();
+
+        terminalPassengersByOperationId.Remove(job.OperationId);
+        boardingReadyOperationIds.Remove(job.OperationId);
+
+        if (activeOutgoingPassengerBoardingJob == job)
+            activeOutgoingPassengerBoardingJob = null;
+
+        if (outgoingPassengerBoardingJobs.Count > 0)
+        {
+            activeOutgoingPassengerBoardingJob =
+                outgoingPassengerBoardingJobs.Dequeue();
+            outgoingPassengerBoardingIntervalRemaining = 1f;
+        }
+    }
+
+    private void HandleMissedFlightBoardingTimeout(
+        OutgoingPassengerBoardingJob job)
+    {
+        if (job == null)
+            return;
+
+        int boardedCount = Mathf.Max(0, job.BoardedCount);
+        ReturnMissedFlightPassengers(job);
+
+        if (job.Turnaround != null)
+        {
+            AircraftStats stats = job.Turnaround.GetComponent<AircraftStats>();
+            if (stats != null)
+                stats.SetOutgoingPassengers(boardedCount);
+        }
+
+        bookedPassengerCounts[job.OperationId] = boardedCount;
+
+        if (logToConsole)
+        {
+            Debug.Log(
+                $"PassengerCoordinator: Flight {job.OperationId} reached its 30-minute boarding limit. {boardedCount} passenger(s) boarded; remaining passengers are returning by their assigned transport.",
+                job.Turnaround);
+        }
+
+        CompleteOutgoingPassengerBoardingJob(job);
+    }
+
+    private void ReturnMissedFlightPassengers(
+        OutgoingPassengerBoardingJob job)
+    {
+        string operationId = job.OperationId;
+        missedFlightOperationIds.Add(operationId);
+        pendingOutgoingBusQueuedOperationIds.Add(operationId);
+        pendingOutgoingBusPassengerCounts.Remove(operationId);
+        pendingOutgoingBusGateIds.Remove(operationId);
+        pendingOutgoingBusQueueStartTimes.Remove(operationId);
+        outgoingCarDispatchProcessedOperationIds.Add(operationId);
+
+        // Passengers still inside their original bus stay onboard and leave
+        // with it. Remove them from this flight's stop manifest so they are
+        // not unloaded into the terminal after the aircraft has departed.
+        List<BusController> emptyBusManifests = null;
+        foreach (KeyValuePair<BusController, List<BusPassengerRecord>> pair
+                 in busManifests)
+        {
+            List<BusPassengerRecord> manifest = pair.Value;
+            for (int i = manifest.Count - 1; i >= 0; i--)
+            {
+                BusPassengerRecord record = manifest[i];
+                AirlinePassengerAgent passenger =
+                    record != null ? record.Agent : null;
+
+                if (passenger == null)
+                {
+                    manifest.RemoveAt(i);
+                    continue;
+                }
+
+                if (passenger.FlightOperationId != operationId)
+                    continue;
+
+                passenger.SetVisitorExperienceToZero();
+                if (pair.Key != null)
+                    pair.Key.CancelPassengerDisembarking(passenger);
+                queuedForBusDisembarking.Remove(passenger);
+                manifest.RemoveAt(i);
+            }
+
+            if (manifest.Count == 0)
+            {
+                if (emptyBusManifests == null)
+                    emptyBusManifests = new List<BusController>();
+                emptyBusManifests.Add(pair.Key);
+            }
+        }
+
+        if (emptyBusManifests != null)
+        {
+            for (int i = 0; i < emptyBusManifests.Count; i++)
+                busManifests.Remove(emptyBusManifests[i]);
+        }
+
+        // If an original car has not dropped its passengers off yet, keep
+        // them in that vehicle. It will leave normally without spawning
+        // terminal passengers for a flight that has already departed.
+        foreach (KeyValuePair<TrafficTestVehicle, OutgoingCarDropoffGroup> pair
+                 in outgoingCarGroupsByVehicle)
+        {
+            OutgoingCarDropoffGroup group = pair.Value;
+            if (group != null && group.OperationId == operationId &&
+                !group.PassengersSpawned)
+                group.PassengersSpawned = true;
+        }
+
+        PlacedBuilding gateFootprint =
+            GetGateFootprintForTurnaround(job.Turnaround);
+        PlacedBuilding firstStop = busSpawner != null
+            ? busSpawner.GetNextFirstStop()
+            : null;
+
+        List<AirlinePassengerAgent> carPassengers =
+            new List<AirlinePassengerAgent>();
+
+        if (terminalPassengersByOperationId.TryGetValue(
+            operationId, out List<AirlinePassengerAgent> terminalPassengers))
+        {
+            for (int i = 0; i < terminalPassengers.Count; i++)
+            {
+                AirlinePassengerAgent passenger = terminalPassengers[i];
+                if (passenger == null ||
+                    passenger.State == AirlinePassengerAgent.JourneyState.OnAircraft ||
+                    passenger.State == AirlinePassengerAgent.JourneyState.Completed ||
+                    passenger.State == AirlinePassengerAgent.JourneyState.Abandoned)
+                    continue;
+
+                // Bus passengers still onboard are handled by the bus
+                // manifest above and must not be detached from their vehicle.
+                if (passenger.State == AirlinePassengerAgent.JourneyState.OnBus)
+                {
+                    passenger.SetVisitorExperienceToZero();
+                    continue;
+                }
+
+                if (!passenger.PrepareForMissedFlightReturn())
+                    continue;
+
+                PassengerIdentity identity =
+                    passenger.GetComponent<PassengerIdentity>();
+                PassengerIdentity.TransportMode mode = identity != null
+                    ? identity.ArrivalTransportMode
+                    : PassengerIdentity.TransportMode.Bus;
+
+                if (mode == PassengerIdentity.TransportMode.Car)
+                {
+                    carPassengers.Add(passenger);
+                }
+                else if (!TryReturnMissedPassengerByBus(
+                    passenger, firstStop, gateFootprint))
+                {
+                    passenger.AbandonJourney();
+                    Destroy(passenger.gameObject);
+                }
+            }
+        }
+
+        // Reuse the established arriving-car pickup flow. A pickup car can
+        // collect up to four passengers, matching the existing car grouping.
+        for (int i = 0; i < carPassengers.Count; i += 4)
+        {
+            IncomingCarPickupGroup group = new IncomingCarPickupGroup
+            {
+                GateFootprint = gateFootprint
+            };
+
+            int count = Mathf.Min(4, carPassengers.Count - i);
+            for (int j = 0; j < count; j++)
+                group.Passengers.Add(carPassengers[i + j]);
+
+            pendingIncomingCarPickups.Enqueue(group);
+        }
+
+        TrySpawnPendingIncomingCarPickups();
+    }
+
+    private bool TryReturnMissedPassengerByBus(
+        AirlinePassengerAgent passenger,
+        PlacedBuilding firstStop,
+        PlacedBuilding gateFootprint)
+    {
+        if (passenger == null || firstStop == null ||
+            pedestrianPathfinder == null ||
+            !pedestrianPathfinder.TryFindBusStopWaitingPosition(
+                firstStop.transform.position,
+                Random.Range(-2.5f, 2.5f),
+                Random.Range(1.1f, 2.2f),
+                8,
+                out Vector3 waitingPosition))
+            return false;
+
+        passenger.ReachedBusStop -= HandlePassengerReachedBusStop;
+        passenger.ReachedBusStop += HandlePassengerReachedBusStop;
+        walkingToBusStopPassengers.Add(passenger);
+
+        if (passenger.WalkToBusStop(
+            waitingPosition, gateFootprint, firstStop))
+            return true;
+
+        passenger.ReachedBusStop -= HandlePassengerReachedBusStop;
+        walkingToBusStopPassengers.Remove(passenger);
+        return false;
+    }
+
+    private PlacedBuilding GetGateFootprintForTurnaround(
+        AircraftTurnaroundController turnaround)
+    {
+        if (turnaround == null || gateRegistry == null)
+            return null;
+
+        AircraftFlightIdentity identity =
+            turnaround.GetComponent<AircraftFlightIdentity>();
+        if (identity == null || !identity.IsInitialized)
+            return null;
+
+        string gateId = identity.HasActualGate
+            ? identity.ActualGateStableId
+            : identity.PlannedGateStableId;
+
+        if (string.IsNullOrWhiteSpace(gateId) ||
+            !gateRegistry.TryGetGate(gateId, out AircraftGate gate) ||
+            gate == null)
+            return null;
+
+        PlacedBuilding footprint = gate.GetComponent<PlacedBuilding>();
+        return footprint != null
+            ? footprint
+            : gate.GetComponentInParent<PlacedBuilding>();
     }
 
     private void CollectPassengersForBoarding(OutgoingPassengerBoardingJob job)
@@ -503,7 +746,9 @@ public class PassengerCoordinator : MonoBehaviour
                 Turnaround = turnaround,
                 AircraftTransform = turnaround.transform,
                 OperationId = identity.OperationId,
-                RequestedPassengerCount = stats.OutgoingPassengers
+                RequestedPassengerCount = stats.OutgoingPassengers,
+                BoardingDeadlineSimulationTime =
+                    GameTimeManager.SimulationTime + MissedFlightGracePeriodSeconds
             };
 
         CollectPassengersForBoarding(job);
@@ -699,6 +944,7 @@ public class PassengerCoordinator : MonoBehaviour
         pendingOutgoingBusQueueStartTimes.Clear();
         pendingOutgoingBusOperationIds.Clear();
         pendingOutgoingBusQueuedOperationIds.Clear();
+        missedFlightOperationIds.Clear();
         RefreshScheduledPassengerRegistrations();
         NotifyTransportStatisticsChanged();
     }
@@ -1092,6 +1338,7 @@ public class PassengerCoordinator : MonoBehaviour
     {
         if (passengerCount <= 0 ||
             string.IsNullOrWhiteSpace(flight.OperationId) ||
+            missedFlightOperationIds.Contains(flight.OperationId) ||
             !pendingOutgoingBusQueuedOperationIds.Add(flight.OperationId))
             return;
 
@@ -1710,6 +1957,7 @@ public class PassengerCoordinator : MonoBehaviour
             pendingOutgoingBusGateIds.Remove(staleOperationIds[i]);
             pendingOutgoingBusQueueStartTimes.Remove(staleOperationIds[i]);
             pendingOutgoingBusQueuedOperationIds.Remove(staleOperationIds[i]);
+            missedFlightOperationIds.Remove(staleOperationIds[i]);
         }
 
         NotifyTransportStatisticsChanged();
