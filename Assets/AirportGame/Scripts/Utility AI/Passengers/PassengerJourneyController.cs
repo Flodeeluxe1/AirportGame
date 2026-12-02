@@ -217,8 +217,8 @@ public sealed class PassengerJourneyController : MonoBehaviour
             return false;
 
         currentStage = hasLuggage
-            ? JourneyStage.LuggageSecurity
-            : JourneyStage.BodySecurity;
+            ? JourneyStage.BaggageDrop
+            : JourneyStage.LuggageSecurity;
         return true;
     }
 
@@ -229,7 +229,7 @@ public sealed class PassengerJourneyController : MonoBehaviour
             currentStage != JourneyStage.BaggageDrop)
             return false;
 
-        currentStage = JourneyStage.BodySecurity;
+        currentStage = JourneyStage.LuggageSecurity;
         return true;
     }
 
@@ -256,7 +256,6 @@ public sealed class PassengerJourneyController : MonoBehaviour
     public bool CompleteLuggageSecurity()
     {
         if (direction != JourneyDirection.Departure ||
-            !hasLuggage ||
             currentStage != JourneyStage.LuggageSecurity)
             return false;
 

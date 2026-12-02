@@ -46,6 +46,7 @@ public class ScheduledCargoDeliverySpawner : MonoBehaviour
         public string GateStableId;
         public int StartMinute;
         public int TriggerMinute;
+        public FlightOperationType OperationType;
     }
 
     private class QueuedDelivery
@@ -262,6 +263,13 @@ public class ScheduledCargoDeliverySpawner : MonoBehaviour
                     continue;
                 }
 
+                // Passenger-only flights do not need a road cargo delivery.
+                if (saved.operationType != FlightOperationType.CargoOnly &&
+                    saved.operationType != FlightOperationType.CargoAndPassengers)
+                {
+                    continue;
+                }
+
                 if (saved.startMinute < 0 ||
                     saved.startMinute >= MinutesPerDay)
                 {
@@ -284,7 +292,8 @@ public class ScheduledCargoDeliverySpawner : MonoBehaviour
                     FlightNumber = saved.flightNumber,
                     GateStableId = saved.gateStableId,
                     StartMinute = saved.startMinute,
-                    TriggerMinute = triggerMinute
+                    TriggerMinute = triggerMinute,
+                    OperationType = saved.operationType
                 });
             }
         }
@@ -314,7 +323,7 @@ public class ScheduledCargoDeliverySpawner : MonoBehaviour
 
             entries.Add(
                 $"{saved.flightNumber}|{saved.gateStableId}|" +
-                $"{saved.startMinute}"
+                $"{saved.startMinute}|{saved.operationType}"
             );
         }
 
