@@ -189,7 +189,6 @@ public class PassengerCoordinator : MonoBehaviour
             new List<AirlinePassengerAgent>();
         public readonly HashSet<AirlinePassengerAgent> AddedPassengers =
             new HashSet<AirlinePassengerAgent>();
-        public int NextPassengerIndex;
         public int BoardedCount;
     }
 
@@ -404,60 +403,44 @@ public class PassengerCoordinator : MonoBehaviour
             return;
         }
 
-        if (job.Passengers.Count < job.RequestedPassengerCount)
-            return;
-
         outgoingPassengerBoardingIntervalRemaining -= deltaGameSeconds;
         const int maxBoardingsPerUpdate = 32;
         for (int i = 0; i < maxBoardingsPerUpdate &&
-                        activeOutgoingPassengerBoardingJob != null &&
+                        activeOutgoingPassengerBoardingJob == job &&
+                        job.BoardedCount < job.RequestedPassengerCount &&
                         outgoingPassengerBoardingIntervalRemaining <= 0f; i++)
         {
-            AirlinePassengerAgent passenger =
-                job.Passengers[job.NextPassengerIndex];
+            // Board anyone who has reached the terminal. A passenger still
+            // travelling through the terminal must not hold up others.
+            AirlinePassengerAgent passenger = null;
+            for (int j = 0; j < job.Passengers.Count; j++)
+            {
+                AirlinePassengerAgent candidate = job.Passengers[j];
+                if (candidate != null &&
+                    candidate.State == AirlinePassengerAgent.JourneyState.AtTerminal)
+                {
+                    passenger = candidate;
+                    break;
+                }
+            }
 
             if (passenger == null)
+                return;
+
+            if (!passenger.BoardAircraft(job.AircraftTransform))
             {
-                Debug.LogError(
-                    $"PassengerCoordinator: An outbound passenger for flight {job.OperationId} was destroyed before boarding. The boarding task remains incomplete.",
-                    job.Turnaround);
                 outgoingPassengerBoardingIntervalRemaining = 0f;
                 return;
             }
 
-            if (passenger.State == AirlinePassengerAgent.JourneyState.AtTerminal)
-            {
-                if (!passenger.BoardAircraft(job.AircraftTransform))
-                {
-                    outgoingPassengerBoardingIntervalRemaining = 0f;
-                    return;
-                }
-
-                job.BoardedCount++;
-                job.NextPassengerIndex++;
-            }
-            else if (passenger.State == AirlinePassengerAgent.JourneyState.OnAircraft)
-            {
-                job.BoardedCount++;
-                job.NextPassengerIndex++;
-            }
-            else
-            {
-                // Wait for this specific passenger to reach the gate.
-                // Do not skip, or complete the turnaround before they board.
-                outgoingPassengerBoardingIntervalRemaining = 0f;
-                return;
-            }
-
-            if (job.NextPassengerIndex >= job.RequestedPassengerCount)
+            job.BoardedCount++;
+            if (job.BoardedCount >= job.RequestedPassengerCount)
             {
                 CompleteOutgoingPassengerBoardingJob(job);
                 return;
             }
-            else
-            {
-                outgoingPassengerBoardingIntervalRemaining += 1f;
-            }
+
+            outgoingPassengerBoardingIntervalRemaining += 1f;
         }
     }
 
