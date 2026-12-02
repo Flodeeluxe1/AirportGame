@@ -365,7 +365,39 @@ public class PassengerCoordinator : MonoBehaviour
             }
         }
 
+        ProcessQueuedPassengerBoardingJobs();
         ProcessOutgoingPassengerBoarding(deltaGameSeconds);
+    }
+
+    private void ProcessQueuedPassengerBoardingJobs()
+    {
+        if (outgoingPassengerBoardingJobs.Count == 0)
+            return;
+
+        double now = GameTimeManager.SimulationTime;
+        int queuedCount = outgoingPassengerBoardingJobs.Count;
+        for (int i = 0; i < queuedCount; i++)
+        {
+            OutgoingPassengerBoardingJob job =
+                outgoingPassengerBoardingJobs.Dequeue();
+
+            if (double.IsPositiveInfinity(job.BoardingDeadlineSimulationTime) &&
+                job.Turnaround != null &&
+                job.Turnaround.AreGroundOperationsCompleted)
+            {
+                job.BoardingDeadlineSimulationTime =
+                    now + MissedFlightGracePeriodSeconds;
+            }
+
+            if (!double.IsPositiveInfinity(job.BoardingDeadlineSimulationTime) &&
+                now >= job.BoardingDeadlineSimulationTime)
+            {
+                HandleMissedFlightBoardingTimeout(job, false);
+                continue;
+            }
+
+            outgoingPassengerBoardingJobs.Enqueue(job);
+        }
     }
 
     private void ProcessOutgoingPassengerBoarding(float deltaGameSeconds)
@@ -399,7 +431,7 @@ public class PassengerCoordinator : MonoBehaviour
             GameTimeManager.SimulationTime >=
             job.BoardingDeadlineSimulationTime)
         {
-            HandleMissedFlightBoardingTimeout(job);
+            HandleMissedFlightBoardingTimeout(job, true);
             return;
         }
 
@@ -471,7 +503,8 @@ public class PassengerCoordinator : MonoBehaviour
     }
 
     private void HandleMissedFlightBoardingTimeout(
-        OutgoingPassengerBoardingJob job)
+        OutgoingPassengerBoardingJob job,
+        bool isActiveJob)
     {
         if (job == null)
             return;
@@ -495,7 +528,23 @@ public class PassengerCoordinator : MonoBehaviour
                 job.Turnaround);
         }
 
-        CompleteOutgoingPassengerBoardingJob(job);
+        if (isActiveJob)
+            CompleteOutgoingPassengerBoardingJob(job);
+        else
+            CompleteQueuedOutgoingPassengerBoardingJob(job);
+    }
+
+    private void CompleteQueuedOutgoingPassengerBoardingJob(
+        OutgoingPassengerBoardingJob job)
+    {
+        if (job == null)
+            return;
+
+        if (job.Turnaround != null)
+            job.Turnaround.CompleteExternalBoarding();
+
+        terminalPassengersByOperationId.Remove(job.OperationId);
+        boardingReadyOperationIds.Remove(job.OperationId);
     }
 
     private void ReturnMissedFlightPassengers(
