@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -9,6 +10,11 @@ using UnityEngine;
 [RequireComponent(typeof(InteractionProvider))]
 public sealed class PassengerJourneyServicePoint : MonoBehaviour
 {
+    private static readonly List<PassengerJourneyServicePoint> activeServicePoints =
+        new List<PassengerJourneyServicePoint>(32);
+
+    public static IReadOnlyList<PassengerJourneyServicePoint> ActiveServicePoints =>
+        activeServicePoints;
     [SerializeField] private PassengerJourneyStationRole role =
         PassengerJourneyStationRole.None;
     [Tooltip("Services with the same key belong to the same passenger check-in route. A check-in route with checked-baggage support must have a matching BaggageDrop service.")]
@@ -34,6 +40,17 @@ public sealed class PassengerJourneyServicePoint : MonoBehaviour
                !string.IsNullOrWhiteSpace(compatibilityKey) &&
                string.Equals(compatibilityKey, other.compatibilityKey,
                    System.StringComparison.Ordinal);
+    }
+
+    private void OnEnable()
+    {
+        if (!activeServicePoints.Contains(this))
+            activeServicePoints.Add(this);
+    }
+
+    private void OnDisable()
+    {
+        activeServicePoints.Remove(this);
     }
 
     private void OnValidate()
