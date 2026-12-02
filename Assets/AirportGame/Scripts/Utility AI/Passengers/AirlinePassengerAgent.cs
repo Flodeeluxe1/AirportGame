@@ -280,6 +280,25 @@ public class AirlinePassengerAgent : MonoBehaviour
         {
             case PassengerJourneyController.JourneyStage.CheckIn:
                 passengerJourney.CompleteCheckIn();
+                if (passengerJourney.HasLuggage &&
+                    PassengerJourneyController.HasIntegratedBaggageDrop(
+                        provider, passengerJourney.CheckInCompatibilityKey))
+                {
+                    // The integrated check-in-with-bags desk handles ticketing
+                    // and baggage handover as one continuous service. Do not
+                    // interrupt the interaction with optional needs or a walk
+                    // to the nested baggage-drop marker.
+                    passengerJourney.CompleteBaggageDrop();
+                    checkingNeedsBeforeSecurity = false;
+                    preSecurityNeedInteractionAttempts = 0;
+                    state = JourneyState.ProcessingDepartureJourney;
+                    nextDepartureStationRetryTime = GameTimeManager.SimulationTime;
+                    BeginNextDepartureStage();
+                    return;
+                }
+
+                // Separate check-in and baggage-drop machines retain the
+                // existing opportunity to fulfil urgent needs after check-in.
                 checkingNeedsBeforeSecurity = true;
                 preSecurityNeedInteractionAttempts = 0;
                 state = JourneyState.ProcessingDepartureJourney;
@@ -395,14 +414,29 @@ public class AirlinePassengerAgent : MonoBehaviour
             passengerJourney.CurrentStage == PassengerJourneyController.JourneyStage.CheckIn &&
             passengerJourney.HasLuggage;
 
-        if (!PassengerJourneyController.TryFindNearestStation(
+        InteractionProvider provider;
+        PlacedBuilding stationBuilding;
+        string selectedCompatibilityKey;
+        bool foundStation = requiredRole == PassengerJourneyStationRole.BodySecurity
+            ? PassengerJourneyController.TryFindBestStation(
+                requiredRole,
+                transform.position,
+                movement,
+                requiredCompatibilityKey,
+                requireCompatibleBaggageDrop,
+                out provider,
+                out stationBuilding,
+                out selectedCompatibilityKey)
+            : PassengerJourneyController.TryFindNearestStation(
                 requiredRole,
                 transform.position,
                 requiredCompatibilityKey,
                 requireCompatibleBaggageDrop,
-                out InteractionProvider provider,
-                out PlacedBuilding stationBuilding,
-                out string selectedCompatibilityKey))
+                out provider,
+                out stationBuilding,
+                out selectedCompatibilityKey);
+
+        if (!foundStation)
         {
             nextDepartureStationRetryTime = GameTimeManager.SimulationTime + 10d;
             Debug.LogWarning(
