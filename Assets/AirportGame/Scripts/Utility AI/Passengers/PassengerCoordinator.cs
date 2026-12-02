@@ -1088,11 +1088,15 @@ public class PassengerCoordinator : MonoBehaviour
                 group.PassengersSpawned = true;
         }
 
+        AircraftGate actualGate = null;
         PlacedBuilding gateFootprint = null;
         if (gateRegistry != null &&
             gateRegistry.TryGetGate(flight.GateStableId, out AircraftGate gate) &&
             gate != null)
+        {
+            actualGate = gate;
             gateFootprint = gate.GetComponentInParent<PlacedBuilding>();
+        }
 
         PlacedBuilding firstStop = busSpawner != null
             ? busSpawner.GetNextFirstStop()
@@ -1155,10 +1159,111 @@ public class PassengerCoordinator : MonoBehaviour
 
         TrySpawnPendingIncomingCarPickups();
 
+        TransferCheckedBaggageAtCheckInClosure(operationId, actualGate);
+
         if (logToConsole)
         {
             Debug.Log(
                 $"PassengerCoordinator: Check-in closed for flight {operationId} (20 minutes before scheduled departure). Passengers who had not checked in were sent home.",
+                this);
+        }
+    }
+
+    private void TransferCheckedBaggageAtCheckInClosure(
+        string operationId,
+        AircraftGate actualGate)
+    {
+        if (string.IsNullOrWhiteSpace(operationId) ||
+            actualGate == null ||
+            AirportBaggageDispatcher.Instance == null)
+        {
+            return;
+        }
+
+        AircraftTurnaroundController matchingAircraft = null;
+        AircraftTurnaroundController[] aircraft =
+            FindObjectsByType<AircraftTurnaroundController>();
+
+        for (int i = 0; i < aircraft.Length; i++)
+        {
+            AircraftTurnaroundController candidate = aircraft[i];
+            if (candidate == null)
+                continue;
+
+            AircraftFlightIdentity identity =
+                candidate.GetComponent<AircraftFlightIdentity>();
+
+            if (identity != null &&
+                identity.IsInitialized &&
+                identity.OperationId == operationId)
+            {
+                matchingAircraft = candidate;
+                break;
+            }
+        }
+
+        if (matchingAircraft == null ||
+            matchingAircraft.LoadingManifest == null)
+        {
+            if (logToConsole)
+            {
+                Debug.LogWarning(
+                    $"PassengerCoordinator: Could not find the aircraft " +
+                    $"loading manifest for checked baggage on {operationId}.",
+                    this);
+            }
+
+            return;
+        }
+
+        AircraftLoadingManifest manifest =
+            matchingAircraft.LoadingManifest;
+
+        if (!manifest.IsInitialized && !manifest.InitializeManifest())
+            return;
+
+        AirportBaggageDispatcher dispatcher =
+            AirportBaggageDispatcher.Instance;
+
+        CargoZone cargoZone =
+            dispatcher.GetOrReserveCargoZoneForOperation(
+                operationId,
+                actualGate.transform.position);
+
+        if (cargoZone == null)
+        {
+            if (logToConsole)
+            {
+                Debug.LogWarning(
+                    $"PassengerCoordinator: No cargo zone could be reserved " +
+                    $"for checked baggage on {operationId}.",
+                    this);
+            }
+
+            return;
+        }
+
+        int transferred =
+            CheckinLuggageVisualDropOff.TransferFlightBaggageToCargoZone(
+                operationId,
+                cargoZone,
+                manifest);
+
+        if (transferred <= 0)
+            return;
+
+        // Re-request after the final baggage handover. The dispatcher will
+        // combine these bags with any commercial outgoing cargo for this
+        // operation and use its existing capacity-sized tug trips.
+        dispatcher.RequestOutgoingBaggageService(
+            matchingAircraft,
+            actualGate);
+
+        if (logToConsole)
+        {
+            Debug.Log(
+                $"PassengerCoordinator: Transferred {transferred} checked " +
+                $"bag(s) for {operationId} to cargo zone '{cargoZone.name}'.",
                 this);
         }
     }
