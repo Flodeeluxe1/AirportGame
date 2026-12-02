@@ -209,11 +209,37 @@ public class AirlineContractOfferManager : MonoBehaviour
     [ContextMenu("Generate Contract Offers Now")]
     public void GenerateOffersNow()
     {
+        if (logToConsole)
+        {
+            Debug.Log(
+                "AirlineContractOfferManager: Generate contract offers now was requested.",
+                this);
+        }
+
         ResolveReferences();
         if (gameTimeManager == null)
-            return;
+        {
+            if (logToConsole)
+            {
+                Debug.LogWarning(
+                    "AirlineContractOfferManager: Offer generation stopped because GameTimeManager is missing.",
+                    this);
+            }
 
+            return;
+        }
+
+        int previousPendingCount = pendingOffers.Count;
         GenerateOffers(gameTimeManager.CurrentDay);
+
+        if (logToConsole)
+        {
+            Debug.Log(
+                "AirlineContractOfferManager: Generate contract offers now completed. " +
+                "New offers: " + (pendingOffers.Count - previousPendingCount) +
+                "; pending offers: " + pendingOffers.Count + ".",
+                this);
+        }
     }
 
 
