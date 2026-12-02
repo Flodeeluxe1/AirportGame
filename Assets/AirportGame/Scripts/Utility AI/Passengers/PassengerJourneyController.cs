@@ -179,10 +179,9 @@ public sealed class PassengerJourneyController : MonoBehaviour
         new List<StationCandidate>(16);
 
     /// <summary>
-    /// Selects a station using the same walking-time, queue-wait and interaction-
-    /// duration score used by the passenger needs chooser. A weighted choice
-    /// among the four highest-scoring stations prevents every passenger from
-    /// converging on the same nearest station.
+    /// Selects a station using walking time, queue wait and interaction duration.
+    /// Queue wait has extra weight, and every eligible station participates in
+    /// the weighted choice so distant or lower-ranked desks are not excluded.
     /// </summary>
     public static bool TryFindBestStation(
         PassengerJourneyStationRole role,
@@ -266,15 +265,13 @@ public sealed class PassengerJourneyController : MonoBehaviour
         if (stationCandidates.Count == 0)
             return false;
 
-        stationCandidates.Sort((a, b) => b.Score.CompareTo(a.Score));
-        int candidateCount = Mathf.Min(4, stationCandidates.Count);
         float totalWeight = 0f;
-        for (int i = 0; i < candidateCount; i++)
+        for (int i = 0; i < stationCandidates.Count; i++)
             totalWeight += stationCandidates[i].Score;
 
         float roll = Random.value * totalWeight;
-        StationCandidate selected = stationCandidates[0];
-        for (int i = 0; i < candidateCount; i++)
+        StationCandidate selected = stationCandidates[stationCandidates.Count - 1];
+        for (int i = 0; i < stationCandidates.Count; i++)
         {
             roll -= stationCandidates[i].Score;
             if (roll <= 0f)
@@ -318,7 +315,13 @@ public sealed class PassengerJourneyController : MonoBehaviour
         float waitingTime = queue != null && queue.QueueEnabled
             ? queue.GetEstimatedWaitTime()
             : 0f;
-        float totalTime = travelTime + waitingTime + definition.DurationSeconds;
+        // Give queue wait twice the influence of walking and interaction
+        // time, while keeping distance relevant to avoid excessive cross-airport
+        // walking for only a small queue advantage.
+        const float queueWaitWeight = 2f;
+        float totalTime = travelTime +
+                          waitingTime * queueWaitWeight +
+                          definition.DurationSeconds;
         const float interactionTimeCost = 0.02f;
         float score = 1f / (1f + totalTime * interactionTimeCost);
         if (score <= 0f)
