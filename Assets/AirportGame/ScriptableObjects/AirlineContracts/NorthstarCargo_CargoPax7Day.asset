@@ -29,9 +29,9 @@ MonoBehaviour:
   minimumGateSize: 0
   minimumRunwayLengthMeters: 70
   securityLevel: 0
-  minimumFoundationCells: 60
+  minimumFoundationCells: 40
   minimumCargoStorageCapacity: 100
-  minimumCargoHandlingThroughputPerHour: 50
+  minimumCargoHandlingThroughputPerHour: 10
   paymentPerCompletedFlight: 800
   missedFlightPenalty: 300
   completionBonus: 2500
