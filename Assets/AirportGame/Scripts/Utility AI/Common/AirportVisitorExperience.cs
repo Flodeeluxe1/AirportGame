@@ -30,6 +30,14 @@ public class AirportVisitorExperience : MonoBehaviour
     public float CurrentEnvironmentExperience => currentEnvironmentExperience;
     public double RecordedVisitGameMinutes => recordedVisitGameMinutes;
 
+    /// <summary>Sets the visitor's remaining airport experience to zero.</summary>
+    public void SetExperienceToZero()
+    {
+        AccumulateExperienceToNow();
+        currentNeedSatisfaction = 0f;
+        currentEnvironmentExperience = 0f;
+    }
+
     private void Awake()
     {
         needs = GetComponent<UtilityNeeds>();
