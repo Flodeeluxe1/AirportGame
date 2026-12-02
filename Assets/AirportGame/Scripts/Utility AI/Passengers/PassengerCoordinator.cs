@@ -1025,9 +1025,14 @@ public class PassengerCoordinator : MonoBehaviour
                 checkInClosedOperationIds.Contains(flight.OperationId))
                 continue;
 
+            // StartMinute is the scheduled aircraft arrival/spawn time.
+            // Passenger check-in closes 20 minutes before departure, which
+            // occurs after the flight definition's turnaround duration.
             long departureAbsoluteSecond =
-                flight.ScheduledDayIndex * 86400L + flight.StartMinute * 60L;
-            long checkInCloseAbsoluteSecond = departureAbsoluteSecond - 20L * 60L;
+                flight.ScheduledDayIndex * 86400L +
+                (flight.StartMinute + flight.Definition.TurnaroundMinutes) * 60L;
+            long checkInCloseAbsoluteSecond =
+                departureAbsoluteSecond - 20L * 60L;
             if (currentAbsoluteSecond < checkInCloseAbsoluteSecond)
                 continue;
 
