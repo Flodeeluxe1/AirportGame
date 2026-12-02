@@ -702,9 +702,21 @@ public class AirlineContractOfferManager : MonoBehaviour
                     continue;
                 }
 
-                if (!MeetsTemplateRequirements(airline, template))
+                if (!MeetsTemplateRequirements(
+                    airline,
+                    template,
+                    out string requirementFailure))
                 {
                     skippedForAirportRequirements++;
+                    if (logToConsole)
+                    {
+                        Debug.Log(
+                            "AirlineContractOfferManager: " +
+                            airline.DisplayName + " / " + template.DisplayName +
+                            " rejected: " + requirementFailure + ".",
+                            this);
+                    }
+
                     continue;
                 }
 
@@ -734,6 +746,16 @@ public class AirlineContractOfferManager : MonoBehaviour
         AirlineDefinition airline,
         AirlineContractTemplate template)
     {
+        return MeetsTemplateRequirements(airline, template, out _);
+    }
+
+    private bool MeetsTemplateRequirements(
+        AirlineDefinition airline,
+        AirlineContractTemplate template,
+        out string failureReason)
+    {
+        failureReason = null;
+
         // Passenger-only contracts remain locked until the configured airport
         // level is reached. Mixed contracts must meet both passenger and cargo
         // infrastructure requirements, but retain their existing unlock rules.
@@ -743,6 +765,9 @@ public class AirlineContractOfferManager : MonoBehaviour
             if (ratingManager == null ||
                 ratingManager.AirportLevel < requiredAirportLevel)
             {
+                failureReason = "airport level " +
+                    (ratingManager != null ? ratingManager.AirportLevel.ToString() : "unavailable") +
+                    " is below required level " + requiredAirportLevel;
                 return false;
             }
         }
@@ -750,33 +775,71 @@ public class AirlineContractOfferManager : MonoBehaviour
         AirlineAirportSnapshot snapshot =
             snapshotCollector.BuildSnapshot(airline, template.OperationType);
         if (snapshot == null)
+        {
+            failureReason = "airport snapshot is unavailable";
             return false;
+        }
 
         if (snapshot.airportSecurityLevel < template.SecurityLevel)
-            return false;
-
-        if (snapshot.suitableGateCount <= 0 ||
-            (int)airline.PreferredGateSize < (int)template.MinimumGateSize ||
-            snapshot.longestRunwayLengthMeters < template.MinimumRunwayLengthMeters)
         {
+            failureReason = "security level " + snapshot.airportSecurityLevel +
+                " is below required level " + template.SecurityLevel;
+            return false;
+        }
+
+        if (snapshot.suitableGateCount <= 0)
+        {
+            failureReason = "no suitable gate is available";
+            return false;
+        }
+
+        if ((int)airline.PreferredGateSize < (int)template.MinimumGateSize)
+        {
+            failureReason = "airline preferred gate size " + airline.PreferredGateSize +
+                " is below template minimum " + template.MinimumGateSize;
+            return false;
+        }
+
+        if (snapshot.longestRunwayLengthMeters < template.MinimumRunwayLengthMeters)
+        {
+            failureReason = "longest runway " + snapshot.longestRunwayLengthMeters +
+                "m is below required " + template.MinimumRunwayLengthMeters + "m";
             return false;
         }
 
         if (template.OperationType != AirlineOperationType.Cargo &&
             snapshot.foundationCellCount < template.MinimumFoundationCells)
         {
+            failureReason = "foundation cells " + snapshot.foundationCellCount +
+                " are below required " + template.MinimumFoundationCells;
             return false;
         }
 
         if (template.OperationType != AirlineOperationType.Passenger &&
-            (snapshot.cargoStorageCapacity < template.MinimumCargoStorageCapacity ||
-             snapshot.cargoHandlingThroughputPerHour <
-             template.MinimumCargoHandlingThroughputPerHour))
+            snapshot.cargoStorageCapacity < template.MinimumCargoStorageCapacity)
         {
+            failureReason = "cargo storage capacity " + snapshot.cargoStorageCapacity +
+                " is below required " + template.MinimumCargoStorageCapacity;
             return false;
         }
 
-        return template.TotalFlightsPerDay > 0;
+        if (template.OperationType != AirlineOperationType.Passenger &&
+            snapshot.cargoHandlingThroughputPerHour <
+            template.MinimumCargoHandlingThroughputPerHour)
+        {
+            failureReason = "cargo handling throughput " +
+                snapshot.cargoHandlingThroughputPerHour + "/h is below required " +
+                template.MinimumCargoHandlingThroughputPerHour + "/h";
+            return false;
+        }
+
+        if (template.TotalFlightsPerDay <= 0)
+        {
+            failureReason = "template has no scheduled flights per day";
+            return false;
+        }
+
+        return true;
     }
 
     public bool AcceptOffer(string offerId)
