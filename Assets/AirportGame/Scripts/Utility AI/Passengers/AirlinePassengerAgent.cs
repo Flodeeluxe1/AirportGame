@@ -573,6 +573,23 @@ public class AirlinePassengerAgent : MonoBehaviour
         return true;
     }
 
+    /// <summary>
+    /// Applies the flight-wide checked-baggage assignment after passenger
+    /// initialization succeeds and before the departure journey begins.
+    /// </summary>
+    public void SetCheckedBaggage(bool hasCheckedBaggage)
+    {
+        if (passengerJourney == null)
+            CacheComponents();
+
+        if (passengerJourney != null &&
+            passengerJourney.Direction == PassengerJourneyController.JourneyDirection.Departure &&
+            passengerJourney.CurrentStage == PassengerJourneyController.JourneyStage.CheckIn)
+        {
+            passengerJourney.InitializeDeparture(hasCheckedBaggage);
+        }
+    }
+
     /// <summary>Called by the flight coordinator when this passenger's aircraft starts boarding.</summary>
     public void NotifyBoardingStarted()
     {
