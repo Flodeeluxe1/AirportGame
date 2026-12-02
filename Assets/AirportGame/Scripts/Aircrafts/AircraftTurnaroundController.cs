@@ -623,6 +623,44 @@ public class AircraftTurnaroundController : MonoBehaviour
         RequestExternalBaggageServiceIfAvailable();
     }
 
+    /// <summary>
+    /// Called when checked passenger bags are staged at check-in closure.
+    /// Reopens baggage loading if the normal turnaround timer completed it
+    /// before the late checked bags were registered, then requests tug service.
+    /// </summary>
+    public bool RequestLateOutgoingBaggageService()
+    {
+        if (!turnaroundStarted || loadingManifest == null ||
+            !loadingManifest.IsInitialized ||
+            !loadingManifest.HasOutgoingBaggageRemaining)
+        {
+            return false;
+        }
+
+        if (baggageLoading.Status == AircraftTurnaroundTaskStatus.Completed)
+            baggageLoading.ResetTask();
+
+        if (baggageLoading.Status == AircraftTurnaroundTaskStatus.NotStarted)
+        {
+            outgoingBaggageTransferControlled = true;
+            StartTask(TaskType.BaggageLoading);
+        }
+        else if (baggageLoading.Status == AircraftTurnaroundTaskStatus.InProgress)
+        {
+            outgoingBaggageTransferControlled = true;
+        }
+
+        outgoingBaggageTransferTotal =
+            loadingManifest.ExpectedOutgoingBaggageCount;
+        outgoingBaggageTransferred = Mathf.Clamp(
+            loadingManifest.TotalOutgoingBaggageLoaded,
+            0,
+            outgoingBaggageTransferTotal);
+
+        RequestExternalBaggageServiceIfAvailable();
+        return baggageLoading.Status == AircraftTurnaroundTaskStatus.InProgress;
+    }
+
     private bool NeedsExternalBaggageService()
     {
         if (!turnaroundStarted ||
