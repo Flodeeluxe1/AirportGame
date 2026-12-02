@@ -676,9 +676,15 @@ public class AirlineManagementUIController : MonoBehaviour
                 VisualElement offerMenu = CreateInset();
                 offerMenu.style.marginTop = 6;
                 offerMenu.style.display = DisplayStyle.None;
+                Label offerFeedback = new Label();
+                offerFeedback.style.fontSize = 10;
+                offerFeedback.style.color = AmberColor;
+                offerFeedback.style.whiteSpace = WhiteSpace.Normal;
+                offerFeedback.style.marginLeft = 8;
+
                 Button offerAction = new Button(() =>
                 {
-                    string failureReason;
+                    string failureReason = null;
                     if (contractManager != null &&
                         contractManager.TryCreateOffer(airline, contractTemplate, out failureReason))
                     {
@@ -693,12 +699,6 @@ public class AirlineManagementUIController : MonoBehaviour
                 }) { text = "Offer contract" };
                 offerAction.style.height = 32;
                 offerAction.style.minWidth = 125;
-
-                Label offerFeedback = new Label();
-                offerFeedback.style.fontSize = 10;
-                offerFeedback.style.color = AmberColor;
-                offerFeedback.style.whiteSpace = WhiteSpace.Normal;
-                offerFeedback.style.marginLeft = 8;
 
                 offerMenu.style.flexDirection = FlexDirection.Row;
                 offerMenu.style.alignItems = Align.Center;
