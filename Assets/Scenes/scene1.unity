@@ -3267,6 +3267,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b5ec7ad0b029125429fcdf2359decc9b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::AirlineContractOfferManager
+  logToConsole: 1
   snapshotCollector: {fileID: 0}
   gameTimeManager: {fileID: 0}
   performanceTracker: {fileID: 0}
