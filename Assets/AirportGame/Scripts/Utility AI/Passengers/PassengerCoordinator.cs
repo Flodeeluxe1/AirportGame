@@ -1257,12 +1257,18 @@ public class PassengerCoordinator : MonoBehaviour
         if (transferred <= 0)
             return;
 
-        // Re-request after the final baggage handover. The dispatcher will
-        // combine these bags with any commercial outgoing cargo for this
-        // operation and use its existing capacity-sized tug trips.
-        dispatcher.RequestOutgoingBaggageService(
-            matchingAircraft,
-            actualGate);
+        // Checked bags are registered at check-in closure, which can be
+        // later than the aircraft's normal baggage-loading task. Reopen that
+        // task if its timer already completed, then request the tug service.
+        if (!matchingAircraft.RequestLateOutgoingBaggageService() &&
+            logToConsole)
+        {
+            Debug.LogWarning(
+                $"PassengerCoordinator: Checked baggage was staged for " +
+                $"{operationId}, but the aircraft could not start outgoing " +
+                "baggage loading.",
+                matchingAircraft);
+        }
 
         if (logToConsole)
         {
