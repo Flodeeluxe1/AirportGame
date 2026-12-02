@@ -25,6 +25,8 @@ public class AircraftLoadingManifest : MonoBehaviour
     [SerializeField] private int remainingOutgoingBaggage;
     [SerializeField] private int reservedOutgoingBaggage;
     [SerializeField] private int remainingPassengerBaggage;
+    [SerializeField] private int totalCommercialOutgoingBaggageLoaded;
+    private int reservedCommercialOutgoingBaggage;
 
     private AircraftFlightIdentity flightIdentity;
     private AircraftStats aircraftStats;
@@ -112,6 +114,8 @@ public class AircraftLoadingManifest : MonoBehaviour
         loadedOutgoingPackageIds.Clear();
         passengerBaggagePackageIds.Clear();
         remainingPassengerBaggage = 0;
+        totalCommercialOutgoingBaggageLoaded = 0;
+        reservedCommercialOutgoingBaggage = 0;
 
         string operationId = flightIdentity.OperationId;
 
@@ -335,14 +339,19 @@ public class AircraftLoadingManifest : MonoBehaviour
         if (remainingForPackageType <= reservedForPackageType)
             return false;
 
-        if (aircraftStats != null &&
+        // Checked passenger luggage is not part of the aircraft's commercial
+        // cargo capacity. Only commercial packages reserve cargo capacity.
+        if (!isPassengerBaggage &&
+            aircraftStats != null &&
             !aircraftStats.HasCargoCapacityFor(
-                reservedOutgoingPackageIds.Count + 1))
+                reservedCommercialOutgoingBaggage + 1))
         {
             return false;
         }
 
         reservedOutgoingPackageIds.Add(packageId);
+        if (!isPassengerBaggage)
+            reservedCommercialOutgoingBaggage++;
 
         reservedOutgoingBaggage =
             reservedOutgoingPackageIds.Count;
@@ -390,7 +399,9 @@ public class AircraftLoadingManifest : MonoBehaviour
         reservedOutgoingPackageIds.Remove(packageId);
         loadedOutgoingPackageIds.Add(packageId);
 
-        if (passengerBaggagePackageIds.Contains(packageId))
+        bool isPassengerBaggage =
+            passengerBaggagePackageIds.Contains(packageId);
+        if (isPassengerBaggage)
         {
             remainingPassengerBaggage =
                 Mathf.Max(0, remainingPassengerBaggage - 1);
@@ -399,13 +410,19 @@ public class AircraftLoadingManifest : MonoBehaviour
         {
             remainingOutgoingBaggage =
                 Mathf.Max(0, remainingOutgoingBaggage - 1);
+            reservedCommercialOutgoingBaggage =
+                Mathf.Max(0, reservedCommercialOutgoingBaggage - 1);
+            totalCommercialOutgoingBaggageLoaded++;
         }
 
         totalOutgoingBaggageLoaded =
             loadedOutgoingPackageIds.Count;
 
+        // AircraftStats tracks commercial cargo only. Passenger luggage has
+        // independent accounting and does not consume maxCargo.
         if (aircraftStats != null)
-            aircraftStats.SetOutgoingCargo(totalOutgoingBaggageLoaded);
+            aircraftStats.SetOutgoingCargo(
+                totalCommercialOutgoingBaggageLoaded);
 
         reservedOutgoingBaggage =
             reservedOutgoingPackageIds.Count;
@@ -427,8 +444,16 @@ public class AircraftLoadingManifest : MonoBehaviour
         if (string.IsNullOrWhiteSpace(packageId))
             return false;
 
+        bool wasPassengerBaggage =
+            passengerBaggagePackageIds.Contains(packageId);
         bool released =
             reservedOutgoingPackageIds.Remove(packageId);
+
+        if (released && !wasPassengerBaggage)
+        {
+            reservedCommercialOutgoingBaggage =
+                Mathf.Max(0, reservedCommercialOutgoingBaggage - 1);
+        }
 
         reservedOutgoingBaggage =
             reservedOutgoingPackageIds.Count;
