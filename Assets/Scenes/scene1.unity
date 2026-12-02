@@ -3049,6 +3049,7 @@ MonoBehaviour:
   pathHeightOffset: 0.05
   randomStepPenalty: 3
   smoothingLookAheadCells: 3
+  maxQueuedPathRequestsPerFrame: 2
 --- !u!4 &1057917666
 Transform:
   m_ObjectHideFlags: 0
@@ -3482,6 +3483,7 @@ MonoBehaviour:
   gridManager: {fileID: 728659359}
   gridOccupancy: {fileID: 751787734}
   gridSurface: {fileID: 0}
+  blocksPathfinding: 1
   pipeParent: {fileID: 1428745610}
   heightOffset: 0.02
   straightPrefab: {fileID: 741557819913248695, guid: 76c17a92a1716ff48a6aed5d209a4da5, type: 3}
@@ -6051,6 +6053,63 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1001 &444716597440168475
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 1043953797212827964, guid: c349bc6427ea54044bd24b70c028c6d6, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1043953797212827964, guid: c349bc6427ea54044bd24b70c028c6d6, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1043953797212827964, guid: c349bc6427ea54044bd24b70c028c6d6, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1043953797212827964, guid: c349bc6427ea54044bd24b70c028c6d6, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 1043953797212827964, guid: c349bc6427ea54044bd24b70c028c6d6, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1043953797212827964, guid: c349bc6427ea54044bd24b70c028c6d6, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1043953797212827964, guid: c349bc6427ea54044bd24b70c028c6d6, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1043953797212827964, guid: c349bc6427ea54044bd24b70c028c6d6, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1043953797212827964, guid: c349bc6427ea54044bd24b70c028c6d6, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1043953797212827964, guid: c349bc6427ea54044bd24b70c028c6d6, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7594789384635129624, guid: c349bc6427ea54044bd24b70c028c6d6, type: 3}
+      propertyPath: m_Name
+      value: CheckinDeskWithBag
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: c349bc6427ea54044bd24b70c028c6d6, type: 3}
 --- !u!1001 &1819549279093804819
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -6294,3 +6353,4 @@ SceneRoots:
   - {fileID: 1482440053}
   - {fileID: 168345272}
   - {fileID: 621534528}
+  - {fileID: 444716597440168475}
