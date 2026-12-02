@@ -1662,6 +1662,7 @@ public class PassengerCoordinator : MonoBehaviour
                 Debug.LogWarning(
                     $"PassengerCoordinator: Flight passenger {passenger.FlightOperationId} could not reach its assigned gate before the bus exited.",
                     passenger);
+                passenger.SetVisitorExperienceToZero();
                 passenger.AbandonJourney();
                 Destroy(passenger.gameObject);
             }
