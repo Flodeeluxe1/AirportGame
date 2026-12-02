@@ -18,6 +18,9 @@ public class AirlineManagementUIController : MonoBehaviour
     [SerializeField] private GameTimeManager gameTimeManager;
     [SerializeField] private AirlineContractPerformanceTracker performanceTracker;
 
+    [Header("Debugging")]
+    [SerializeField] private bool logOfferActionsToConsole;
+
     private static readonly Color WindowColor = (Color)new Color32(27, 32, 39, 250);
     private static readonly Color CardColor = (Color)new Color32(39, 47, 57, 255);
     private static readonly Color MutedTextColor = (Color)new Color32(174, 186, 199, 255);
@@ -691,6 +694,16 @@ public class AirlineManagementUIController : MonoBehaviour
 
                 Button offerAction = new Button(() =>
                 {
+                    if (logOfferActionsToConsole)
+                    {
+                        Debug.Log(
+                            "AirlineManagementUI: Offer contract clicked for " +
+                            airline.DisplayName + " / " + contractTemplate.TemplateId +
+                            " (" + contractTemplate.OperationType + "). Manager: " +
+                            (contractManager != null ? contractManager.name : "MISSING") + ".",
+                            this);
+                    }
+
                     string failureReason = null;
                     bool created = false;
 
@@ -708,6 +721,22 @@ public class AirlineManagementUIController : MonoBehaviour
                     finally
                     {
                         creatingOfferFromUI = false;
+                    }
+
+                    if (logOfferActionsToConsole)
+                    {
+                        Debug.Log(
+                            created
+                                ? "AirlineManagementUI: Offer created successfully for " +
+                                  airline.DisplayName + " / " + contractTemplate.TemplateId + "."
+                                : "AirlineManagementUI: Offer creation failed for " +
+                                  airline.DisplayName + " / " + contractTemplate.TemplateId +
+                                  ". Reason: " + (failureReason ?? "Unknown failure") +
+                                  ". Pending offers: " +
+                                  (contractManager != null ? contractManager.PendingOffers.Count : -1) +
+                                  "; active contracts: " +
+                                  (contractManager != null ? contractManager.ActiveContracts.Count : -1) + ".",
+                            this);
                     }
 
                     if (created)
@@ -735,6 +764,14 @@ public class AirlineManagementUIController : MonoBehaviour
                         offerMenu.style.display == DisplayStyle.Flex
                             ? DisplayStyle.None
                             : DisplayStyle.Flex;
+                    if (logOfferActionsToConsole)
+                    {
+                        Debug.Log(
+                            "AirlineManagementUI: Offer menu " +
+                            (offerMenu.style.display == DisplayStyle.Flex ? "opened" : "closed") +
+                            " for " + airline.DisplayName + " / " + contractTemplate.TemplateId + ".",
+                            this);
+                    }
                 }) { text = "…" };
                 more.style.width = 32;
                 more.style.height = 30;
