@@ -53,6 +53,8 @@ public class PassengerCoordinator : MonoBehaviour
         new HashSet<string>();
     private readonly HashSet<string> missedFlightOperationIds =
         new HashSet<string>();
+    private readonly HashSet<string> checkInClosedOperationIds =
+        new HashSet<string>();
 
     public event System.Action TransportStatisticsChanged;
     public int BusPassengersTransported => busPassengersTransported;
@@ -991,6 +993,7 @@ public class PassengerCoordinator : MonoBehaviour
         pendingOutgoingBusOperationIds.Clear();
         pendingOutgoingBusQueuedOperationIds.Clear();
         missedFlightOperationIds.Clear();
+        checkInClosedOperationIds.Clear();
         RefreshScheduledPassengerRegistrations();
         NotifyTransportStatisticsChanged();
     }
@@ -1000,7 +1003,164 @@ public class PassengerCoordinator : MonoBehaviour
         if (currentAbsoluteSecond / 86400L != previousAbsoluteSecond / 86400L)
             RefreshScheduledPassengerRegistrations();
 
+        ProcessScheduledCheckInClosures(currentAbsoluteSecond);
         ProcessScheduledOutgoingCarDispatches(previousAbsoluteSecond, currentAbsoluteSecond);
+    }
+
+    private void ProcessScheduledCheckInClosures(long currentAbsoluteSecond)
+    {
+        for (int i = 0; i < registrationFlights.Count; i++)
+        {
+            ScheduledPassengerFlight flight = registrationFlights[i];
+            if (string.IsNullOrWhiteSpace(flight.OperationId) ||
+                checkInClosedOperationIds.Contains(flight.OperationId))
+                continue;
+
+            long departureAbsoluteSecond =
+                flight.ScheduledDayIndex * 86400L + flight.StartMinute * 60L;
+            long checkInCloseAbsoluteSecond = departureAbsoluteSecond - 20L * 60L;
+            if (currentAbsoluteSecond < checkInCloseAbsoluteSecond)
+                continue;
+
+            if (checkInClosedOperationIds.Add(flight.OperationId))
+                CloseCheckInForFlight(flight);
+        }
+    }
+
+    private void CloseCheckInForFlight(ScheduledPassengerFlight flight)
+    {
+        string operationId = flight.OperationId;
+
+        // Prevent passengers who have not yet boarded their inbound bus from
+        // being spawned after this flight's check-in cutoff.
+        pendingOutgoingBusPassengerCounts.Remove(operationId);
+        pendingOutgoingBusGateIds.Remove(operationId);
+        pendingOutgoingBusQueueStartTimes.Remove(operationId);
+        pendingOutgoingBusQueuedOperationIds.Remove(operationId);
+
+        // Passengers still on their original bus remain aboard and leave with it.
+        List<BusController> emptyBusManifests = null;
+        foreach (KeyValuePair<BusController, List<BusPassengerRecord>> pair in busManifests)
+        {
+            List<BusPassengerRecord> manifest = pair.Value;
+            for (int i = manifest.Count - 1; i >= 0; i--)
+            {
+                BusPassengerRecord record = manifest[i];
+                AirlinePassengerAgent passenger = record != null ? record.Agent : null;
+                if (passenger == null)
+                {
+                    manifest.RemoveAt(i);
+                    continue;
+                }
+
+                if (passenger.FlightOperationId != operationId ||
+                    passenger.HasCompletedCheckIn)
+                    continue;
+
+                passenger.SetVisitorExperienceToZero();
+                if (pair.Key != null)
+                    pair.Key.CancelPassengerDisembarking(passenger);
+                queuedForBusDisembarking.Remove(passenger);
+                manifest.RemoveAt(i);
+            }
+
+            if (manifest.Count == 0)
+            {
+                if (emptyBusManifests == null)
+                    emptyBusManifests = new List<BusController>();
+                emptyBusManifests.Add(pair.Key);
+            }
+        }
+
+        if (emptyBusManifests != null)
+        {
+            for (int i = 0; i < emptyBusManifests.Count; i++)
+                busManifests.Remove(emptyBusManifests[i]);
+        }
+
+        // Cancel car drop-offs that have not spawned their passengers yet.
+        foreach (KeyValuePair<TrafficTestVehicle, OutgoingCarDropoffGroup> pair
+                 in outgoingCarGroupsByVehicle)
+        {
+            OutgoingCarDropoffGroup group = pair.Value;
+            if (group != null && group.OperationId == operationId &&
+                !group.PassengersSpawned)
+                group.PassengersSpawned = true;
+        }
+
+        PlacedBuilding gateFootprint = null;
+        if (gateRegistry != null &&
+            gateRegistry.TryGetGate(flight.GateStableId, out AircraftGate gate) &&
+            gate != null)
+            gateFootprint = gate.GetComponentInParent<PlacedBuilding>();
+
+        PlacedBuilding firstStop = busSpawner != null
+            ? busSpawner.GetNextFirstStop()
+            : null;
+        List<AirlinePassengerAgent> carPassengers =
+            new List<AirlinePassengerAgent>();
+
+        if (terminalPassengersByOperationId.TryGetValue(
+            operationId, out List<AirlinePassengerAgent> terminalPassengers))
+        {
+            for (int i = 0; i < terminalPassengers.Count; i++)
+            {
+                AirlinePassengerAgent passenger = terminalPassengers[i];
+                if (passenger == null || passenger.HasCompletedCheckIn ||
+                    passenger.State == AirlinePassengerAgent.JourneyState.OnAircraft ||
+                    passenger.State == AirlinePassengerAgent.JourneyState.Completed ||
+                    passenger.State == AirlinePassengerAgent.JourneyState.Abandoned)
+                    continue;
+
+                // On-bus passengers are handled by their bus manifest above.
+                if (passenger.State == AirlinePassengerAgent.JourneyState.OnBus)
+                {
+                    passenger.SetVisitorExperienceToZero();
+                    continue;
+                }
+
+                if (!passenger.PrepareForMissedFlightReturn())
+                    continue;
+
+                PassengerIdentity identity = passenger.GetComponent<PassengerIdentity>();
+                PassengerIdentity.TransportMode mode = identity != null
+                    ? identity.ArrivalTransportMode
+                    : PassengerIdentity.TransportMode.Bus;
+
+                if (mode == PassengerIdentity.TransportMode.Car)
+                {
+                    carPassengers.Add(passenger);
+                }
+                else if (!TryReturnMissedPassengerByBus(
+                    passenger, firstStop, gateFootprint))
+                {
+                    passenger.AbandonJourney();
+                    Destroy(passenger.gameObject);
+                }
+            }
+        }
+
+        // Return car-arrival passengers through the existing shared pickup flow.
+        for (int i = 0; i < carPassengers.Count; i += 4)
+        {
+            IncomingCarPickupGroup group = new IncomingCarPickupGroup
+            {
+                GateFootprint = gateFootprint
+            };
+            int count = Mathf.Min(4, carPassengers.Count - i);
+            for (int j = 0; j < count; j++)
+                group.Passengers.Add(carPassengers[i + j]);
+            pendingIncomingCarPickups.Enqueue(group);
+        }
+
+        TrySpawnPendingIncomingCarPickups();
+
+        if (logToConsole)
+        {
+            Debug.Log(
+                $"PassengerCoordinator: Check-in closed for flight {operationId} (20 minutes before scheduled departure). Passengers who had not checked in were sent home.",
+                this);
+        }
     }
 
     private void ProcessScheduledOutgoingCarDispatches(
@@ -1121,6 +1281,7 @@ public class PassengerCoordinator : MonoBehaviour
         }
 
         RemoveStalePassengerRegistrations(currentRegistrationIds);
+        ProcessScheduledCheckInClosures((long)System.Math.Floor(now));
     }
 
     private bool transportManagerSubscribed;
@@ -1385,6 +1546,7 @@ public class PassengerCoordinator : MonoBehaviour
         if (passengerCount <= 0 ||
             string.IsNullOrWhiteSpace(flight.OperationId) ||
             missedFlightOperationIds.Contains(flight.OperationId) ||
+            checkInClosedOperationIds.Contains(flight.OperationId) ||
             !pendingOutgoingBusQueuedOperationIds.Add(flight.OperationId))
             return;
 
@@ -2005,6 +2167,7 @@ public class PassengerCoordinator : MonoBehaviour
             pendingOutgoingBusQueueStartTimes.Remove(staleOperationIds[i]);
             pendingOutgoingBusQueuedOperationIds.Remove(staleOperationIds[i]);
             missedFlightOperationIds.Remove(staleOperationIds[i]);
+            checkInClosedOperationIds.Remove(staleOperationIds[i]);
         }
 
         NotifyTransportStatisticsChanged();
@@ -2176,7 +2339,8 @@ public class PassengerCoordinator : MonoBehaviour
     private int EnsureOutgoingCarDropoffGroupsSpawned(
         ScheduledPassengerFlight flight)
     {
-        if (string.IsNullOrWhiteSpace(flight.OperationId))
+        if (string.IsNullOrWhiteSpace(flight.OperationId) ||
+            checkInClosedOperationIds.Contains(flight.OperationId))
             return 0;
 
         if (outgoingCarDispatchProcessedOperationIds.Contains(flight.OperationId))
