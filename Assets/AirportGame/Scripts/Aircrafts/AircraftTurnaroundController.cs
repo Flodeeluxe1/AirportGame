@@ -1267,14 +1267,21 @@ public class AircraftTurnaroundController : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// True once every non-boarding turnaround operation has completed.
+    /// Passenger boarding may continue during this period.
+    /// </summary>
+    public bool AreGroundOperationsCompleted =>
+        deboarding.Status == AircraftTurnaroundTaskStatus.Completed &&
+        baggageUnloading.Status == AircraftTurnaroundTaskStatus.Completed &&
+        cleaning.Status == AircraftTurnaroundTaskStatus.Completed &&
+        fueling.Status == AircraftTurnaroundTaskStatus.Completed &&
+        baggageLoading.Status == AircraftTurnaroundTaskStatus.Completed;
+
     private bool AllTasksCompleted()
     {
-        return deboarding.Status == AircraftTurnaroundTaskStatus.Completed
-            && baggageUnloading.Status == AircraftTurnaroundTaskStatus.Completed
-            && cleaning.Status == AircraftTurnaroundTaskStatus.Completed
-            && fueling.Status == AircraftTurnaroundTaskStatus.Completed
-            && baggageLoading.Status == AircraftTurnaroundTaskStatus.Completed
-            && boarding.Status == AircraftTurnaroundTaskStatus.Completed;
+        return AreGroundOperationsCompleted &&
+               boarding.Status == AircraftTurnaroundTaskStatus.Completed;
     }
 
     [ContextMenu("Debug/Begin Turnaround")]
