@@ -25,7 +25,8 @@ public sealed class CheckinLuggageVisualDropOff : MonoBehaviour
     [Range(0f, 25f)]
     [SerializeField] private float randomYawDegrees = 12f;
 
-    private readonly HashSet<int> spawnedPassengerIds = new HashSet<int>();
+    private readonly HashSet<AirlinePassengerAgent> spawnedPassengers =
+        new HashSet<AirlinePassengerAgent>();
     private readonly List<GameObject> activeSuitcases = new List<GameObject>();
 
     private static readonly Dictionary<GameObject, Stack<GameObject>> pools =
@@ -56,8 +57,7 @@ public sealed class CheckinLuggageVisualDropOff : MonoBehaviour
             return false;
         }
 
-        int passengerId = passenger.GetInstanceID();
-        if (spawnedPassengerIds.Contains(passengerId))
+        if (spawnedPassengers.Contains(passenger))
             return true;
 
         int index = activeSuitcases.Count;
@@ -97,7 +97,7 @@ public sealed class CheckinLuggageVisualDropOff : MonoBehaviour
         suitcase.SetActive(true);
 
         activeSuitcases.Add(suitcase);
-        spawnedPassengerIds.Add(passengerId);
+        spawnedPassengers.Add(passenger);
         return true;
     }
 
@@ -111,7 +111,7 @@ public sealed class CheckinLuggageVisualDropOff : MonoBehaviour
             Release(suitcasePrefab, activeSuitcases[i]);
 
         activeSuitcases.Clear();
-        spawnedPassengerIds.Clear();
+        spawnedPassengers.Clear();
     }
 
     private void OnDestroy()
