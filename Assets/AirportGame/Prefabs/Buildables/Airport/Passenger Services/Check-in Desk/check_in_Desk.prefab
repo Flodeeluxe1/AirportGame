@@ -223,3 +223,4 @@ MonoBehaviour:
   maximumWaitingAgents: 20
   queueSpacing: 0.5
   firstQueuePosition: {fileID: 0}
+  logQueueLifecycle: 0
