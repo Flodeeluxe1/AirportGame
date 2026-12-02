@@ -19,6 +19,7 @@ public class AirlineAirportSnapshotCollector : MonoBehaviour
     [SerializeField] private AircraftGateRegistry gateRegistry;
     [SerializeField] private GridManager gridManager;
     [SerializeField] private GridSurface gridSurface;
+    [SerializeField] private AirportSecurityManager airportSecurityManager;
 
     [Header("Runtime Results")]
     [SerializeField] private List<AirlineInterestRecord> interestResults =
@@ -91,6 +92,9 @@ public class AirlineAirportSnapshotCollector : MonoBehaviour
 
         if (gridSurface == null)
             gridSurface = FindAnyObjectByType<GridSurface>();
+
+        if (airportSecurityManager == null)
+            airportSecurityManager = FindAnyObjectByType<AirportSecurityManager>();
     }
 
     private void SubscribeToResolvedServices()
@@ -294,6 +298,9 @@ public class AirlineAirportSnapshotCollector : MonoBehaviour
             representativeLandingAndParkingFee = GetRepresentativeFee(airline, operationType),
             suitableGateCount = GetSuitableGateCount(airline),
             longestRunwayLengthMeters = GetLongestRunwayLength(),
+            airportSecurityLevel = airportSecurityManager != null
+                ? airportSecurityManager.GetAirportSecurity()
+                : 0,
             nightOperationsScore = 100f,
             airportReputation = AirportRatingManager.Instance != null
                 ? AirportRatingManager.Instance.AirportRating
