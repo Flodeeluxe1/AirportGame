@@ -24,6 +24,7 @@ public class AircraftLoadingManifest : MonoBehaviour
     [SerializeField] private int totalOutgoingBaggageLoaded;
     [SerializeField] private int remainingOutgoingBaggage;
     [SerializeField] private int reservedOutgoingBaggage;
+    [SerializeField] private int remainingPassengerBaggage;
 
     private AircraftFlightIdentity flightIdentity;
     private AircraftStats aircraftStats;
@@ -40,6 +41,9 @@ public class AircraftLoadingManifest : MonoBehaviour
     private readonly HashSet<string> loadedOutgoingPackageIds =
         new HashSet<string>();
 
+    private readonly HashSet<string> passengerBaggagePackageIds =
+        new HashSet<string>();
+
     public int TotalIncomingBaggage => totalIncomingBaggage;
     public int RemainingIncomingBaggage => remainingIncomingBaggage;
     public int ReservedIncomingBaggage => reservedIncomingBaggage;
@@ -54,13 +58,16 @@ public class AircraftLoadingManifest : MonoBehaviour
         totalOutgoingBaggageLoaded;
 
     public int RemainingOutgoingBaggage =>
-        remainingOutgoingBaggage;
+        remainingOutgoingBaggage + remainingPassengerBaggage;
+
+    public int RemainingPassengerBaggage =>
+        remainingPassengerBaggage;
 
     public int ReservedOutgoingBaggage =>
         reservedOutgoingBaggage;
 
     public int AvailableOutgoingBaggage =>
-        remainingOutgoingBaggage - reservedOutgoingBaggage;
+        RemainingOutgoingBaggage - reservedOutgoingBaggage;
 
     public bool IsInitialized { get; private set; }
 
@@ -68,7 +75,7 @@ public class AircraftLoadingManifest : MonoBehaviour
         remainingIncomingBaggage > 0;
 
     public bool HasOutgoingBaggageRemaining =>
-        remainingOutgoingBaggage > 0;
+        RemainingOutgoingBaggage > 0;
 
     private void Awake()
     {
@@ -103,6 +110,8 @@ public class AircraftLoadingManifest : MonoBehaviour
         reservedIncomingPackageIds.Clear();
         reservedOutgoingPackageIds.Clear();
         loadedOutgoingPackageIds.Clear();
+        passengerBaggagePackageIds.Clear();
+        remainingPassengerBaggage = 0;
 
         string operationId = flightIdentity.OperationId;
 
@@ -226,6 +235,55 @@ public class AircraftLoadingManifest : MonoBehaviour
     // OUTGOING BAGGAGE
     // -----------------------------
 
+    /// <summary>
+    /// Adds a checked passenger bag to this flight's separate baggage count.
+    /// The package is still staged and loaded through the shared cargo-tug
+    /// workflow, but remains distinguishable from commercial cargo.
+    /// </summary>
+    public bool RegisterPassengerBaggage(
+        string packageId,
+        string operationId)
+    {
+        if (!IsInitialized && !InitializeManifest())
+            return false;
+
+        if (string.IsNullOrWhiteSpace(packageId) ||
+            string.IsNullOrWhiteSpace(operationId) ||
+            flightIdentity == null ||
+            operationId != flightIdentity.OperationId)
+        {
+            return false;
+        }
+
+        if (passengerBaggagePackageIds.Contains(packageId))
+            return true;
+
+        if (loadedOutgoingPackageIds.Contains(packageId) ||
+            reservedOutgoingPackageIds.Contains(packageId))
+        {
+            return false;
+        }
+
+        passengerBaggagePackageIds.Add(packageId);
+        remainingPassengerBaggage++;
+        return true;
+    }
+
+    public bool UnregisterPassengerBaggage(string packageId)
+    {
+        if (string.IsNullOrWhiteSpace(packageId) ||
+            reservedOutgoingPackageIds.Contains(packageId) ||
+            loadedOutgoingPackageIds.Contains(packageId) ||
+            !passengerBaggagePackageIds.Remove(packageId))
+        {
+            return false;
+        }
+
+        remainingPassengerBaggage =
+            Mathf.Max(0, remainingPassengerBaggage - 1);
+        return true;
+    }
+
     public bool TryReserveOutgoingBaggage(
         string packageId,
         string operationId)
@@ -257,14 +315,25 @@ public class AircraftLoadingManifest : MonoBehaviour
             return false;
         }
 
-        if (remainingOutgoingBaggage <= 0)
-            return false;
+        bool isPassengerBaggage =
+            passengerBaggagePackageIds.Contains(packageId);
 
-        if (reservedOutgoingPackageIds.Count >=
-            remainingOutgoingBaggage)
+        int remainingForPackageType = isPassengerBaggage
+            ? remainingPassengerBaggage
+            : remainingOutgoingBaggage;
+
+        int reservedForPackageType = 0;
+        foreach (string reservedId in reservedOutgoingPackageIds)
         {
-            return false;
+            if (passengerBaggagePackageIds.Contains(reservedId) ==
+                isPassengerBaggage)
+            {
+                reservedForPackageType++;
+            }
         }
+
+        if (remainingForPackageType <= reservedForPackageType)
+            return false;
 
         if (aircraftStats != null &&
             !aircraftStats.HasCargoCapacityFor(
@@ -321,17 +390,22 @@ public class AircraftLoadingManifest : MonoBehaviour
         reservedOutgoingPackageIds.Remove(packageId);
         loadedOutgoingPackageIds.Add(packageId);
 
+        if (passengerBaggagePackageIds.Contains(packageId))
+        {
+            remainingPassengerBaggage =
+                Mathf.Max(0, remainingPassengerBaggage - 1);
+        }
+        else
+        {
+            remainingOutgoingBaggage =
+                Mathf.Max(0, remainingOutgoingBaggage - 1);
+        }
+
         totalOutgoingBaggageLoaded =
             loadedOutgoingPackageIds.Count;
 
         if (aircraftStats != null)
             aircraftStats.SetOutgoingCargo(totalOutgoingBaggageLoaded);
-
-        remainingOutgoingBaggage = Mathf.Max(
-            0,
-            expectedOutgoingBaggageCount -
-            totalOutgoingBaggageLoaded
-        );
 
         reservedOutgoingBaggage =
             reservedOutgoingPackageIds.Count;
@@ -339,9 +413,9 @@ public class AircraftLoadingManifest : MonoBehaviour
         Log(
             $"{name}: Outgoing baggage loaded: {packageId} | " +
             $"Flight: {operationId} | " +
-            $"Loaded: {totalOutgoingBaggageLoaded}/" +
-            $"{expectedOutgoingBaggageCount} | " +
-            $"Remaining: {remainingOutgoingBaggage}.",
+            $"Loaded: {totalOutgoingBaggageLoaded} | " +
+            $"Commercial remaining: {remainingOutgoingBaggage} | " +
+            $"Passenger bags remaining: {remainingPassengerBaggage}.",
             this
         );
 
