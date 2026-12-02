@@ -425,7 +425,10 @@ public class PassengerCoordinator : MonoBehaviour
             }
 
             if (passenger == null)
+            {
+                outgoingPassengerBoardingIntervalRemaining = 0f;
                 return;
+            }
 
             if (!passenger.BoardAircraft(job.AircraftTransform))
             {
