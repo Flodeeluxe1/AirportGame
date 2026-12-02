@@ -672,7 +672,52 @@ public class AirlineManagementUIController : MonoBehaviour
                 score.style.unityFontStyleAndWeight = FontStyle.Bold;
                 score.style.color = GetScoreColor(result.totalInterest);
                 top.Add(score);
+
+                VisualElement offerMenu = CreateInset();
+                offerMenu.style.marginTop = 6;
+                offerMenu.style.display = DisplayStyle.None;
+                Button offerAction = new Button(() =>
+                {
+                    string failureReason;
+                    if (contractManager != null &&
+                        contractManager.TryCreateOffer(airline, contractTemplate, out failureReason))
+                    {
+                        selectedTab = 0;
+                        RefreshWindow();
+                        return;
+                    }
+
+                    offerMenu.style.display = DisplayStyle.Flex;
+                    offerFeedback.text = failureReason ??
+                        "Airline contract manager is not available.";
+                }) { text = "Offer contract" };
+                offerAction.style.height = 32;
+                offerAction.style.minWidth = 125;
+
+                Label offerFeedback = new Label();
+                offerFeedback.style.fontSize = 10;
+                offerFeedback.style.color = AmberColor;
+                offerFeedback.style.whiteSpace = WhiteSpace.Normal;
+                offerFeedback.style.marginLeft = 8;
+
+                offerMenu.style.flexDirection = FlexDirection.Row;
+                offerMenu.style.alignItems = Align.Center;
+                offerMenu.Add(offerAction);
+                offerMenu.Add(offerFeedback);
+
+                Button more = new Button(() =>
+                {
+                    offerMenu.style.display =
+                        offerMenu.style.display == DisplayStyle.Flex
+                            ? DisplayStyle.None
+                            : DisplayStyle.Flex;
+                }) { text = "…" };
+                more.style.width = 32;
+                more.style.height = 30;
+                more.style.marginLeft = 8;
+                top.Add(more);
                 card.Add(top);
+                card.Add(offerMenu);
 
                 AddInterestFactor(card, "Airport fees", result.airportFees);
                 AddInterestFactor(card, "Suitable gates", result.suitableGates);
