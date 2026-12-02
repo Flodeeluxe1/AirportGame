@@ -10,6 +10,20 @@ GameObject:
   m_Component:
   - component: {fileID: 8605425185098287571}
   - component: {fileID: 8805259649986433968}
+  - component: {fileID: -3165524364489329376}
+  - component: {fileID: -7201522449654985525}
+  - component: {fileID: 4002272131570857417}
+  - component: {fileID: 1921028859155423711}
+  - component: {fileID: 308343112648173922}
+  - component: {fileID: -7700890479519167312}
+  - component: {fileID: 2940334817339293581}
+  - component: {fileID: -2902082815036607199}
+  - component: {fileID: 6673959710481339467}
+  - component: {fileID: 3224031336925254106}
+  - component: {fileID: -2740441037785961886}
+  - component: {fileID: -4407807566275823988}
+  - component: {fileID: 5584099246682428699}
+  - component: {fileID: 1951318295669075845}
   m_Layer: 7
   m_Name: ATR426Main
   m_TagString: Untagged
@@ -52,8 +66,414 @@ BoxCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Size: {x: 1.88, y: 1.52, z: 7.53}
-  m_Center: {x: 0, y: 0, z: -0.52}
+  m_Size: {x: 2.85, y: 2.03, z: 12.5}
+  m_Center: {x: 0, y: -0.18, z: -0.88}
+--- !u!114 &-3165524364489329376
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 411983450407012736}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: db4052f87d2eb79448f793591e583f1d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::AircraftFlightIdentity
+  logToConsole: 0
+  flightNumber: 
+  plannedGateStableId: 
+  actualGateStableId: 
+--- !u!114 &-7201522449654985525
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 411983450407012736}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b4f8a1c26d934e0e9f7b2a6c5d8130ef, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::AircraftStats
+  operationType: 2
+  maxPassengers: 25
+  incomingPassengers: 0
+  outgoingPassengers: 0
+  maxTaxiSpeed: 15
+  currentTaxiSpeed: 0
+  maxCargo: 20
+  incomingCargo: 0
+  outgoingCargo: 0
+--- !u!114 &4002272131570857417
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 411983450407012736}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 03afd6a5301d25e4fa7cef7aa0ee0a5f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::AircraftStatus
+--- !u!114 &1921028859155423711
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 411983450407012736}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c0d8e2a7f6b4e9d9a1c3f5b7d2e8a60, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::AircraftFuelTank
+  maximumFuelLitres: 5500
+  currentFuelLitres: 1400
+  consumptionLitresPerHour: 60
+--- !u!114 &308343112648173922
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 411983450407012736}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0ba5bbb814d9de6418013c64e9eefc9a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::AircraftLoadingManifest
+  logToConsole: 0
+  initialIncomingBaggageCount: 10
+  expectedOutgoingBaggageCount: 10
+  totalIncomingBaggage: 0
+  remainingIncomingBaggage: 0
+  reservedIncomingBaggage: 0
+  totalOutgoingBaggageLoaded: 0
+  remainingOutgoingBaggage: 0
+  reservedOutgoingBaggage: 0
+--- !u!114 &-7700890479519167312
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 411983450407012736}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d75000dbb8f2a064595f1f29d625b999, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::AircraftCargoPaxLandingController
+  logToConsole: 0
+  gridManager: {fileID: 0}
+  weather: {fileID: 0}
+  approachDistance: 60
+  glideAngleDegrees: 3
+  touchdownOffset: 7
+  approachSpeedKnots: 90
+  touchdownSpeedKnots: 80
+  rolloutTargetSpeedKnots: 15
+  speedChangeRate: 2.5
+  rolloutDeceleration: 1.2
+  flareHeight: 1.5
+  noseRaiseDegrees: 7
+  noseLoweringDuration: 1.5
+  maximumSidewindComponentKnots: 15
+  goAroundNoseUpDegrees: 15
+  goAroundAltitudeAboveRunway: 30
+  rotationSpeed: 2
+  modelRotationOffset: {x: 0, y: 0, z: 0}
+  debugLandingState: Initializing
+  debugSelectedRunway: None
+  debugLandingHeading: None
+  debugHeadwindComponentKnots: 0
+  debugSidewindComponentKnots: 0
+  debugCurrentSpeedKnots: 0
+  debugDistanceToThreshold: 0
+  debugGoAroundTargetAltitude: 0
+  debugStatus: Waiting for initialization
+--- !u!114 &2940334817339293581
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 411983450407012736}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1bdf799d3ec2c72479ca67ffd2b39abd, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::AircraftCargoPaxLandingTaxiController
+  logToConsole: 0
+  landingController: {fileID: 0}
+  flightIdentity: {fileID: 0}
+  gridManager: {fileID: 0}
+  taxiwayNetwork: {fileID: 0}
+  taxiwayPathfinder: {fileID: 0}
+  gateRegistry: {fileID: 0}
+  connectionSearchRadiusCells: 12
+  maximumConnectionCandidates: 4
+  maximumRouteAttempts: 16
+  maximumRunwayExitLateralDistance: 12
+  minimumExitForwardDistance: 0.5
+  runwayEndTolerance: 1
+  rotationSpeed: 2
+  waypointArrivalDistance: 0.2
+  gateArrivalDistance: 0.5
+  taxiHeightOffset: 0.05
+  modelRotationOffset: {x: 0, y: 0, z: 0}
+  turningRadiusInCells: 2
+  turnCurveResolution: 16
+  taxiPathPointTolerance: 0.02
+  logRouteDetails: 0
+  logTaxiProgress: 0
+  drawDebugRoute: 1
+  debugStatus: Waiting for landing completion.
+  debugAssignedGate: None
+  debugStartCell: {x: 0, y: 0}
+  debugTargetCell: {x: 0, y: 0}
+  debugRunwayExitCell: {x: 0, y: 0}
+  debugRunwayExitDistance: 0
+  debugRouteCells: 0
+  debugCurrentWaypoint: 0
+  debugTaxiPhase: WaitingForLanding
+  debugLastPath: No taxi route calculated.
+--- !u!114 &-2902082815036607199
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 411983450407012736}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7ee889bd93e678145a77cbff86ae978e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::AircraftTurnaroundController
+  logToConsole: 0
+  gameTimeManager: {fileID: 0}
+  loadingManifest: {fileID: 0}
+  deboarding:
+    durationMinutes: 10
+    status: 0
+    elapsedGameSeconds: 0
+  baggageUnloading:
+    durationMinutes: 10
+    status: 0
+    elapsedGameSeconds: 0
+  cleaning:
+    durationMinutes: 10
+    status: 0
+    elapsedGameSeconds: 0
+  fueling:
+    actualFuelLitres: 0
+    maximumFuelLitres: 0
+    status: 0
+  baggageLoading:
+    durationMinutes: 10
+    status: 0
+    elapsedGameSeconds: 0
+  boarding:
+    durationMinutes: 15
+    status: 0
+    elapsedGameSeconds: 0
+  incomingBaggageTransferTotal: 0
+  incomingBaggageTransferred: 0
+  incomingBaggageTransferControlled: 0
+  outgoingBaggageTransferTotal: 0
+  outgoingBaggageTransferred: 0
+  outgoingBaggageTransferControlled: 0
+  setReadyToDepartAutomatically: 1
+  readyToDepart: 0
+  turnaroundStarted: 0
+  externalFuelingControlled: 0
+  fuelTruckRequestRetryTimer: 0
+  externalCleaningControlled: 0
+  externalDeboardingControlled: 0
+  externalBoardingControlled: 0
+  deboardingStartDelayRemaining: 0
+  deboardingStartPending: 0
+  cleaningVehicleRequestRetryTimer: 0
+  baggageVehicleRequestRetryTimer: 0
+--- !u!114 &6673959710481339467
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 411983450407012736}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a68a9ae924af9f34eaff1318be320c89, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::AircraftCargoPaxGateExitController
+  logToConsole: 0
+  turnaroundController: {fileID: 0}
+  flightIdentity: {fileID: 0}
+  gateRegistry: {fileID: 0}
+  gridManager: {fileID: 0}
+  taxiwayNetwork: {fileID: 0}
+  gameTimeManager: {fileID: 0}
+  maximumLateralOffsetInCells: 0.4
+  forwardExitSpeed: 1
+  arrivalTolerance: 0.1
+  turnSpeedDegreesPerSecond: 10
+  currentState: 0
+  usedForwardExit: 0
+  forwardExitCell: {x: 0, y: 0}
+  hasForwardExitCell: 0
+--- !u!114 &3224031336925254106
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 411983450407012736}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8d299382e42c56945bf0472f7f719a6d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::AircraftCargoPaxDepartureTaxiController
+  logToConsole: 0
+  gateExitController: {fileID: 0}
+  gridManager: {fileID: 0}
+  weather: {fileID: 0}
+  trafficManager: {fileID: 0}
+  taxiwayNetwork: {fileID: 0}
+  taxiwayPathfinder: {fileID: 0}
+  aircraftCollider: {fileID: 0}
+  maximumSidewindComponentKnots: 15
+  runwaySelectionRetryInterval: 3
+  startSearchRadiusCells: 12
+  maximumStartCandidates: 10
+  runwaySafetyMarginInCells: 1
+  rotationSpeedDegreesPerSecond: 45
+  waypointArrivalDistance: 0.15
+  modelRotationOffset: {x: 0, y: 0, z: 0}
+  turningRadiusInCells: 2
+  turnCurveResolution: 16
+  lineUpSafetyMarginInCells: 0.25
+  currentState: 0
+  selectedRunway: {fileID: 0}
+  takeoffDirection: {x: 0, y: 0, z: 0}
+  departureThreshold: {x: 0, y: 0, z: 0}
+  holdingCell: {x: 0, y: 0}
+  hasHoldingCell: 0
+  debugAircraftForwardExtent: 0
+  debugRequiredHoldingDistance: 0
+  debugActualHoldingDistance: 0
+  debugRunwayTrafficCount: 0
+  debugHeadwindComponentKnots: 0
+  debugSidewindComponentKnots: 0
+  debugTaxiRouteLength: 0
+  debugSelectedRunway: None
+  debugTakeoffHeading: None
+  debugStatus: Waiting for gate exit
+--- !u!114 &-2740441037785961886
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 411983450407012736}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f65fa880a29cecc4f98753390af22b46, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::AircraftCargoPaxTakeoffController
+  logToConsole: 0
+  departureController: {fileID: 0}
+  trafficManager: {fileID: 0}
+  gameTimeManager: {fileID: 0}
+  gridManager: {fileID: 0}
+  aircraftStatus: {fileID: 0}
+  aircraftCollider: {fileID: 0}
+  takeoffSpeedKnots: 90
+  groundAccelerationKnotsPerSecond: 20
+  airborneAccelerationKnotsPerSecond: 3
+  rotationStartSpeedFraction: 0.8
+  rotationRateDegreesPerSecond: 3
+  targetNoseUpDegrees: 15
+  liftoffStartNoseUpDegrees: 2
+  modelRotationOffset: {x: 0, y: 0, z: 0}
+  targetAltitudeAboveRunway: 60
+  runwayClearanceBuffer: 1
+  currentState: 0
+  currentSpeedKnots: 0
+  currentNoseUpDegrees: 0
+  rotationTriggerSpeedKnots: 0
+  currentAltitudeAboveRunway: 0
+  runwayReservationReleased: 0
+  debugStatus: Waiting for line-up
+--- !u!114 &-4407807566275823988
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 411983450407012736}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e4f0fded1e400a14e8046655719557e9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::AircraftTaxiTrafficFollowing
+  logToConsole: 0
+  routeMatchTolerance: 2
+  safeFollowingDistance: 3
+  acceleration: 1.5
+  braking: 3
+  debugCurrentSpeed: 0
+  debugBlockingAircraft: None
+  debugBlockingDistance: 0
+  debugTrafficDecision: Not tested
+  debugATCClearance: Not requested
+  debugCurrentGridCell: {x: 0, y: 0}
+  debugRouteMatch: Not evaluated
+  debugFollowingGap: 0
+  debugFollowingAircraft: None
+--- !u!114 &5584099246682428699
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 411983450407012736}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 29c0e67caadc5d741ba362d0bcf2caa3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PassengerFlightRevenue
+  logToConsole: 0
+  departureRevenueRecorded: 0
+--- !u!114 &1951318295669075845
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 411983450407012736}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 109a25440e7fdd44b871e7d3a13cef3f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::AircraftAirportFees
+  logToConsole: 0
+  landingFee: 350
+  parkingFee: 160
+  parkingIntervalMinutes: 15
+  cleaningFeeUpTo10Passengers: 100
+  cleaningFeeUpTo50Passengers: 200
+  cleaningFeeUpTo100Passengers: 350
+  cleaningFeeUpTo200Passengers: 500
+  cleaningFeeUpTo300Passengers: 750
+  cleaningFeeAbove300Passengers: 1000
+  economyManager: {fileID: 0}
+  gameTimeManager: {fileID: 0}
+  aircraftStatus: {fileID: 0}
+  turnaroundController: {fileID: 0}
+  hobbyVisitController: {fileID: 0}
+  hobbyLandingController: {fileID: 0}
 --- !u!1001 &8949399127857627130
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -132,15 +552,15 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -3910990755373119420, guid: d310c54ed4f98874599e63aa9953077d, type: 3}
       propertyPath: m_LocalScale.x
-      value: 0.33
+      value: 0.55
       objectReference: {fileID: 0}
     - target: {fileID: -3910990755373119420, guid: d310c54ed4f98874599e63aa9953077d, type: 3}
       propertyPath: m_LocalScale.y
-      value: 0.33
+      value: 0.55
       objectReference: {fileID: 0}
     - target: {fileID: -3910990755373119420, guid: d310c54ed4f98874599e63aa9953077d, type: 3}
       propertyPath: m_LocalScale.z
-      value: 0.33
+      value: 0.55
       objectReference: {fileID: 0}
     - target: {fileID: -3910990755373119420, guid: d310c54ed4f98874599e63aa9953077d, type: 3}
       propertyPath: m_LocalPosition.x

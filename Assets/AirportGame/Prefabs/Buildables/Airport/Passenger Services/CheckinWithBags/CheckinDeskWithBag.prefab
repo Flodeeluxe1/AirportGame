@@ -237,11 +237,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7f4e3a9d2c1b4e8f9a6d5c3b2e1f7084, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CheckinLuggageVisualDropOff
-  suitcasePrefab: {fileID: 0}
-  platformWidth: 1.2
-  platformDepth: 0.8
-  suitcaseSpacing: 0.3
-  suitcaseHeight: 0.22
+  suitcasePrefab: {fileID: 3209632837149688148, guid: abff18d1d1d2dc242bee28a013bbd81f, type: 3}
+  platformWidth: 2
+  platformDepth: 2
+  suitcaseSpacing: 0.6
+  suitcaseHeight: 0.4
   randomYawDegrees: 12
 --- !u!1 &7594789384635129624
 GameObject:
@@ -284,20 +284,6 @@ Transform:
   - {fileID: 7679134115066174795}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &600000000000000001
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 7594789384635129624}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: d1a7f4c29b6e4a8f93c5d0e7b1a2f684, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::PassengerJourneyServicePoint
-  role: 1
-  compatibilityKey: staffed-checkin-baggage
 --- !u!65 &6165533087276394328
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -352,6 +338,20 @@ MonoBehaviour:
   queueSpacing: 0.5
   firstQueuePosition: {fileID: 0}
   logQueueLifecycle: 0
+--- !u!114 &600000000000000001
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7594789384635129624}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d1a7f4c29b6e4a8f93c5d0e7b1a2f684, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PassengerJourneyServicePoint
+  role: 1
+  compatibilityKey: staffed-checkin-baggage
 --- !u!1 &7980459492182491205
 GameObject:
   m_ObjectHideFlags: 0
