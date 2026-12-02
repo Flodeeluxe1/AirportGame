@@ -120,6 +120,8 @@ public class PassengerCoordinator : MonoBehaviour
         new Dictionary<string, int>();
     private readonly Dictionary<string, int> registeredPassengerCounts =
         new Dictionary<string, int>();
+    private readonly Dictionary<string, CheckedBaggageManifest> checkedBaggageManifests =
+        new Dictionary<string, CheckedBaggageManifest>();
     private readonly Dictionary<string, int> registeredIncomingPassengerCounts =
         new Dictionary<string, int>();
     private readonly Dictionary<string, int> spawnedOutgoingCarPassengerCounts =
@@ -228,6 +230,12 @@ public class PassengerCoordinator : MonoBehaviour
     {
         public AirlinePassengerAgent Agent;
         public string GateStableId;
+    }
+
+    private sealed class CheckedBaggageManifest
+    {
+        public bool[] Assignments;
+        public int NextPassengerIndex;
     }
 
     public float PassengerCarParkingFeePerMinute => passengerCarParkingFeePerMinute;
@@ -677,6 +685,7 @@ public class PassengerCoordinator : MonoBehaviour
     private void HandlePassengerScheduleReloaded()
     {
         registeredPassengerCounts.Clear();
+        checkedBaggageManifests.Clear();
         bookedPassengerCounts.Clear();
         boardingReadyOperationIds.Clear();
         registeredIncomingPassengerCounts.Clear();
@@ -1125,6 +1134,9 @@ public class PassengerCoordinator : MonoBehaviour
                     this);
                 break;
             }
+
+            agent.SetCheckedBaggage(
+                GetNextCheckedBaggageAssignment(operationId));
 
             if (agent.Movement != null)
                 agent.Movement.AlignFeetToGround(spawnPosition);
@@ -1684,6 +1696,7 @@ public class PassengerCoordinator : MonoBehaviour
         for (int i = 0; i < staleOperationIds.Count; i++)
         {
             registeredPassengerCounts.Remove(staleOperationIds[i]);
+            checkedBaggageManifests.Remove(staleOperationIds[i]);
             registeredIncomingPassengerCounts.Remove(staleOperationIds[i]);
             spawnedOutgoingCarPassengerCounts.Remove(staleOperationIds[i]);
             outgoingCarDispatchProcessedOperationIds.Remove(staleOperationIds[i]);
@@ -1801,6 +1814,59 @@ public class PassengerCoordinator : MonoBehaviour
         }
 
         TrySpawnPendingIncomingCarPickups();
+    }
+
+    /// <summary>
+    /// Creates one randomized checked-baggage assignment for the complete
+    /// departing flight manifest. Car and bus passengers consume the same
+    /// sequence so the percentage is applied across the flight, not per mode.
+    /// </summary>
+    private bool GetNextCheckedBaggageAssignment(string operationId)
+    {
+        if (string.IsNullOrWhiteSpace(operationId))
+            return false;
+
+        if (!checkedBaggageManifests.TryGetValue(
+            operationId, out CheckedBaggageManifest manifest))
+        {
+            if (!registeredPassengerCounts.TryGetValue(
+                operationId, out int passengerCount) || passengerCount <= 0)
+                return false;
+
+            int targetPercentage = Random.Range(75, 101);
+            int checkedBaggageCount = Mathf.Clamp(
+                Mathf.CeilToInt(passengerCount * targetPercentage / 100f),
+                0,
+                passengerCount);
+
+            bool[] assignments = new bool[passengerCount];
+            int[] shuffledIndices = new int[passengerCount];
+            for (int i = 0; i < passengerCount; i++)
+                shuffledIndices[i] = i;
+
+            // Partial Fisher-Yates shuffle selects exactly the target number
+            // of passengers without allocating a collection per passenger.
+            for (int i = 0; i < checkedBaggageCount; i++)
+            {
+                int swapIndex = Random.Range(i, passengerCount);
+                int temporary = shuffledIndices[i];
+                shuffledIndices[i] = shuffledIndices[swapIndex];
+                shuffledIndices[swapIndex] = temporary;
+                assignments[shuffledIndices[i]] = true;
+            }
+
+            manifest = new CheckedBaggageManifest
+            {
+                Assignments = assignments,
+                NextPassengerIndex = 0
+            };
+            checkedBaggageManifests.Add(operationId, manifest);
+        }
+
+        int passengerIndex = manifest.NextPassengerIndex++;
+        return passengerIndex >= 0 &&
+               passengerIndex < manifest.Assignments.Length &&
+               manifest.Assignments[passengerIndex];
     }
 
     private int EnsureOutgoingCarDropoffGroupsSpawned(
@@ -2119,6 +2185,9 @@ public class PassengerCoordinator : MonoBehaviour
                 ReduceBookedOutgoingPassengers(group.OperationId, 1);
                 continue;
             }
+
+            passenger.SetCheckedBaggage(
+                GetNextCheckedBaggageAssignment(group.OperationId));
 
             if (passenger.Movement != null)
                 passenger.Movement.AlignFeetToGround(spawnPosition);
