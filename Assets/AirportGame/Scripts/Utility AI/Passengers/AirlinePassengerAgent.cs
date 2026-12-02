@@ -288,7 +288,9 @@ public class AirlinePassengerAgent : MonoBehaviour
                     // and baggage handover as one continuous service. Do not
                     // interrupt the interaction with optional needs or a walk
                     // to the nested baggage-drop marker.
-                    passengerJourney.CompleteBaggageDrop();
+                    if (passengerJourney.CompleteBaggageDrop())
+                        SpawnHandLuggageVisual(provider);
+
                     checkingNeedsBeforeSecurity = false;
                     preSecurityNeedInteractionAttempts = 0;
                     state = JourneyState.ProcessingDepartureJourney;
@@ -305,7 +307,11 @@ public class AirlinePassengerAgent : MonoBehaviour
                 nextDepartureStationRetryTime = double.PositiveInfinity;
                 return;
             case PassengerJourneyController.JourneyStage.BaggageDrop:
-                passengerJourney.CompleteBaggageDrop();
+                if (passengerJourney.HasLuggage &&
+                    passengerJourney.CompleteBaggageDrop())
+                {
+                    SpawnHandLuggageVisual(provider);
+                }
                 break;
             case PassengerJourneyController.JourneyStage.BodySecurity:
                 passengerJourney.CompleteBodySecurity();
@@ -321,6 +327,22 @@ public class AirlinePassengerAgent : MonoBehaviour
         }
 
         BeginNextDepartureStage();
+    }
+
+    private void SpawnHandLuggageVisual(InteractionProvider provider)
+    {
+        if (provider == null)
+            return;
+
+        PlacedBuilding building = provider.GetComponentInParent<PlacedBuilding>();
+        CheckinLuggageVisualDropOff dropOff = building != null
+            ? building.GetComponentInChildren<CheckinLuggageVisualDropOff>(true)
+            : provider.GetComponentInChildren<CheckinLuggageVisualDropOff>(true);
+
+        if (dropOff == null)
+            return;
+
+        dropOff.TrySpawnForPassenger(this);
     }
 
     private void HandleMandatoryInteractionFailed(
