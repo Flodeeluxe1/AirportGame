@@ -468,6 +468,7 @@ GameObject:
   - component: {fileID: 2398520516101683270}
   - component: {fileID: -2820576279769628374}
   - component: {fileID: -1546818289250796087}
+  - component: {fileID: 8000000000000000003}
   m_Layer: 7
   m_Name: CleaningVan
   m_TagString: Untagged
@@ -692,3 +693,19 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!114 &8000000000000000003
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7704799895376171895}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a9c31d7e5b824f06a1d9e3c7b2f84560, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::AirportVehicleTrafficFollowing
+  desiredFollowingDistance: 2.5
+  routeMatchTolerance: 2.5
+  acceleration: 4
+  braking: 8
