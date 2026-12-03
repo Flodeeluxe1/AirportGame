@@ -108,8 +108,8 @@ public class AirportCargoDoorCoordinator : MonoBehaviour
     }
 
     /// <summary>
-    /// Releases a tug after its baggage transfer. Returns true only for the
-    /// last participant, which must wait for the shared close cycle.
+    /// Releases a tug after its baggage transfer. Returns true only when
+    /// this was the last participant and no further baggage trips remain.
     /// </summary>
     public bool CompleteParticipant(
         string sessionKey,
