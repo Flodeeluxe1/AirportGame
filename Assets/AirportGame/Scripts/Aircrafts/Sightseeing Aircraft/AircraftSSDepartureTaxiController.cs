@@ -212,6 +212,9 @@ public class AircraftSSDepartureTaxiController : MonoBehaviour
 
     private void ResolveReferences()
     {
+        if (rootBoxCollider == null)
+            rootBoxCollider = GetComponent<BoxCollider>();
+
         if (turnaroundController == null)
             turnaroundController =
                 GetComponent<AircraftSSTurnaroundController>();
