@@ -2,7 +2,30 @@ using UnityEngine;
 
 public class AircraftCargoPaxLandingController : MonoBehaviour
 {
+    private BoxCollider rootBoxCollider;
     private float movementStepDeltaTime;
+
+    private void Awake()
+    {
+        rootBoxCollider = GetComponent<BoxCollider>();
+    }
+
+    private float GetColliderBottomOffset()
+    {
+        return rootBoxCollider != null && rootBoxCollider.enabled
+            ? rootBoxCollider.bounds.min.y - transform.position.y
+            : 0f;
+    }
+
+    private void SetColliderBottomHeight(float targetBottomY)
+    {
+        Vector3 position = transform.position;
+        position.y += targetBottomY -
+            (rootBoxCollider != null && rootBoxCollider.enabled
+                ? rootBoxCollider.bounds.min.y
+                : position.y);
+        transform.position = position;
+    }
 
     [Header("Debug")]
     [SerializeField] private bool logToConsole = false;
@@ -402,7 +425,8 @@ public class AircraftCargoPaxLandingController : MonoBehaviour
 
             candidateAlignment.y =
                 surfaceY +
-                tangent * effectiveApproachDistance;
+                tangent * effectiveApproachDistance +
+                GetColliderBottomOffset();
 
             float distance =
                 Vector3.Distance(
@@ -542,16 +566,11 @@ public class AircraftCargoPaxLandingController : MonoBehaviour
         float newRemainingDistance =
             Mathf.Max(0f, GetDistanceToThreshold());
 
-        Vector3 position = transform.position;
-
-        position.y =
+        SetFlightOrientation(glideAngleDegrees, 0f);
+        SetColliderBottomHeight(
             runwaySurfaceY +
             Mathf.Tan(glideAngleDegrees * Mathf.Deg2Rad) *
-            newRemainingDistance;
-
-        transform.position = position;
-
-        SetFlightOrientation(glideAngleDegrees, 0f);
+            newRemainingDistance);
 
         if (newRemainingDistance <= flareDistance + 0.001f)
             DecideFlareOrGoAround();
@@ -684,18 +703,12 @@ public class AircraftCargoPaxLandingController : MonoBehaviour
         float smoothProgress =
             Mathf.SmoothStep(0f, 1f, progress);
 
-        Vector3 position = transform.position;
-
-        position.y =
-            runwaySurfaceY +
-            flareHeight * (1f - smoothProgress);
-
-        transform.position = position;
-
         SetFlightOrientation(
             glideAngleDegrees * (1f - smoothProgress),
             noseRaiseDegrees * smoothProgress
         );
+        SetColliderBottomHeight(
+            runwaySurfaceY + flareHeight * (1f - smoothProgress));
 
         if (remainingDistance <= 0.001f)
             TouchDown();
@@ -726,6 +739,8 @@ public class AircraftCargoPaxLandingController : MonoBehaviour
             this);
 
         SetFlightOrientation(0f, noseRaiseDegrees);
+        SetColliderBottomHeight(runwaySurfaceY);
+        rolloutStartPosition = transform.position;
 
         SetOperationalState(LandingState.Rollout);
         debugStatus =
@@ -762,10 +777,6 @@ public class AircraftCargoPaxLandingController : MonoBehaviour
 
         float averageSpeed = (previousSpeed + currentSpeed) * 0.5f;
         transform.position += runwayDirection * averageSpeed * movementTime;
-
-        Vector3 position = transform.position;
-        position.y = runwaySurfaceY;
-        transform.position = position;
 
         rolloutElapsed += movementTime;
         rolloutIntegratedTime += movementTime;
