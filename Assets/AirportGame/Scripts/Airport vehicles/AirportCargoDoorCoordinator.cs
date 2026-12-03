@@ -32,6 +32,9 @@ public class AirportCargoDoorCoordinator : MonoBehaviour
     private readonly Dictionary<string, DoorSession> sessions =
         new Dictionary<string, DoorSession>();
 
+    private readonly List<string> sessionsToRemove =
+        new List<string>();
+
     public static AirportCargoDoorCoordinator GetOrCreate(
         AircraftTurnaroundController aircraft)
     {
@@ -195,8 +198,12 @@ public class AirportCargoDoorCoordinator : MonoBehaviour
         if (deltaGameSeconds <= 0f)
             return;
 
-        foreach (DoorSession session in sessions.Values)
+        sessionsToRemove.Clear();
+
+        foreach (KeyValuePair<string, DoorSession> pair in sessions)
         {
+            DoorSession session = pair.Value;
+
             if (session.state == DoorState.Opening)
             {
                 session.elapsedGameSeconds += deltaGameSeconds;
@@ -218,7 +225,16 @@ public class AirportCargoDoorCoordinator : MonoBehaviour
                     session.closingOwnerRequestKey = null;
                 }
             }
+
+            if (session.state == DoorState.Closed &&
+                session.participants.Count == 0)
+            {
+                sessionsToRemove.Add(pair.Key);
+            }
         }
+
+        for (int i = 0; i < sessionsToRemove.Count; i++)
+            sessions.Remove(sessionsToRemove[i]);
     }
 
     private DoorSession GetOrCreateSession(string sessionKey)
