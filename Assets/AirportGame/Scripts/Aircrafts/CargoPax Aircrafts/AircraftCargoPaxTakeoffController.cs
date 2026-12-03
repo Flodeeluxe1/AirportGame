@@ -200,13 +200,6 @@ public class AircraftCargoPaxTakeoffController : MonoBehaviour
         if (rootBoxCollider == null)
             rootBoxCollider = GetComponent<BoxCollider>();
 
-        if (rootBoxCollider == null)
-        {
-            debugStatus = "Cannot take off: root BoxCollider is missing.";
-            LogError($"{name}: {debugStatus}", this);
-            return false;
-        }
-
         if (aircraftCollider == null)
             aircraftCollider =
                 GetComponentInChildren<BoxCollider>(true);
@@ -284,6 +277,13 @@ public class AircraftCargoPaxTakeoffController : MonoBehaviour
             debugStatus =
                 "Cannot take off: selected runway geometry is unavailable.";
 
+            LogError($"{name}: {debugStatus}", this);
+            return false;
+        }
+
+        if (rootBoxCollider == null)
+        {
+            debugStatus = "Cannot take off: root BoxCollider is missing.";
             LogError($"{name}: {debugStatus}", this);
             return false;
         }
