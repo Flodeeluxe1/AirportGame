@@ -192,6 +192,16 @@ public sealed class AirportVehicleTrafficFollowing : MonoBehaviour
         return currentSpeed;
     }
 
+    /// <summary>
+    /// Keeps a stopped vehicle visible to followers if it is still on its
+    /// previous route. A vehicle parked away from that route is not a leader.
+    /// </summary>
+    public void SetStationaryPosition(Vector3 position)
+    {
+        hasProgress = hasRoute && TryUpdateProgress(position, Vector3.zero);
+        currentSpeed = 0f;
+    }
+
     public void ResetRoute()
     {
         routeCells.Clear();
