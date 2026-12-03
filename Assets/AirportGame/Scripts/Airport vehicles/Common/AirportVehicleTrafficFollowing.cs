@@ -25,6 +25,12 @@ public sealed class AirportVehicleTrafficFollowing : MonoBehaviour
     private static readonly HashSet<AirportVehicleTrafficFollowing> ActiveVehicles =
         new HashSet<AirportVehicleTrafficFollowing>();
 
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetActiveVehicles()
+    {
+        ActiveVehicles.Clear();
+    }
+
     private readonly List<Vector2Int> routeCells = new List<Vector2Int>();
     private readonly List<float> cumulativeDistances = new List<float>();
     private readonly List<float> segmentLengths = new List<float>();
