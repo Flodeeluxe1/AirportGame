@@ -91,7 +91,6 @@ public class AircraftSSTakeoffController : MonoBehaviour
     private Vector3 runwayCenter;
     private float runwayLength;
     private float runwaySurfaceY;
-    private float groundLevelY;
     private float rotationTriggerSpeedKnots;
     private bool sightseeingCruiseActive;
     private bool returnLandingStarted;
@@ -226,6 +225,9 @@ public class AircraftSSTakeoffController : MonoBehaviour
             gridManager = FindAnyObjectByType<GridManager>();
 
         if (rootBoxCollider == null)
+            rootBoxCollider = GetComponent<BoxCollider>();
+
+        if (rootBoxCollider == null)
         {
             debugStatus = "Cannot take off: root BoxCollider is missing.";
             LogError($"{name}: {debugStatus}", this);
@@ -241,7 +243,7 @@ public class AircraftSSTakeoffController : MonoBehaviour
 
     private float GetRootColliderBottomOffset()
     {
-        BoxCollider collider = GetComponent<BoxCollider>();
+        BoxCollider collider = rootBoxCollider;
         if (collider == null || !collider.enabled)
             return 0f;
 
@@ -432,6 +434,7 @@ public class AircraftSSTakeoffController : MonoBehaviour
         {
             currentNoseUpDegrees = targetNoseUpDegrees;
             ApplyTakeoffOrientation(currentNoseUpDegrees);
+            SetRootColliderBottomHeight(runwaySurfaceY + currentAltitudeAboveRunway);
             currentState = TakeoffState.Climbing;
 
                     }
@@ -458,7 +461,7 @@ public class AircraftSSTakeoffController : MonoBehaviour
             Mathf.Tan(targetNoseUpDegrees * Mathf.Deg2Rad);
 
         float targetY = runwaySurfaceY + targetAltitudeAboveRunway;
-        float remainingAltitude = targetY - transform.position.y;
+        float remainingAltitude = targetY - GetRootColliderBottomHeight();
 
         if (verticalDistance >= remainingAltitude)
         {
