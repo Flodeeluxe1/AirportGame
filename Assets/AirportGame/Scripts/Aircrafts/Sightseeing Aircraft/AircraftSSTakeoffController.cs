@@ -85,6 +85,7 @@ public class AircraftSSTakeoffController : MonoBehaviour
     [SerializeField] private string debugStatus = "Waiting for line-up";
 
     private SightseeingFlightEconomy sightseeingEconomy;
+    private BoxCollider rootBoxCollider;
     private AircraftRunway selectedRunway;
     private Vector3 takeoffDirection;
     private Vector3 runwayCenter;
@@ -203,6 +204,9 @@ public class AircraftSSTakeoffController : MonoBehaviour
 
     private void ResolveReferences()
     {
+        if (rootBoxCollider == null)
+            rootBoxCollider = GetComponent<BoxCollider>();
+
         if (departureController == null)
             departureController =
                 GetComponent<AircraftSSDepartureTaxiController>();
@@ -221,11 +225,59 @@ public class AircraftSSTakeoffController : MonoBehaviour
         if (gridManager == null)
             gridManager = FindAnyObjectByType<GridManager>();
 
+        if (rootBoxCollider == null)
+        {
+            debugStatus = "Cannot take off: root BoxCollider is missing.";
+            LogError($"{name}: {debugStatus}", this);
+            return false;
+        }
+
         if (aircraftCollider == null)
             aircraftCollider = GetComponentInChildren<BoxCollider>(true);
 
         if (sightseeingEconomy == null)
             sightseeingEconomy = SightseeingFlightEconomy.Instance;
+    }
+
+    private float GetRootColliderBottomOffset()
+    {
+        BoxCollider collider = GetComponent<BoxCollider>();
+        if (collider == null || !collider.enabled)
+            return 0f;
+
+        Vector3 worldCenter = transform.TransformPoint(collider.center);
+        Vector3 halfSize = collider.size * 0.5f;
+        Vector3 halfX = transform.TransformVector(Vector3.right * halfSize.x);
+        Vector3 halfY = transform.TransformVector(Vector3.up * halfSize.y);
+        Vector3 halfZ = transform.TransformVector(Vector3.forward * halfSize.z);
+
+        return worldCenter.y -
+            Mathf.Abs(halfX.y) -
+            Mathf.Abs(halfY.y) -
+            Mathf.Abs(halfZ.y) -
+            transform.position.y;
+    }
+
+    private float GetRootColliderBottomHeight()
+    {
+        return transform.position.y + GetRootColliderBottomOffset();
+    }
+
+    private void SetRootColliderBottomHeight(float targetBottomY)
+    {
+        if (float.IsNaN(targetBottomY) || float.IsInfinity(targetBottomY))
+            return;
+
+        float currentBottomY = GetRootColliderBottomHeight();
+        if (float.IsNaN(currentBottomY) || float.IsInfinity(currentBottomY))
+            return;
+
+        Vector3 position = transform.position;
+        position.y += targetBottomY - currentBottomY;
+        if (float.IsNaN(position.y) || float.IsInfinity(position.y))
+            return;
+
+        transform.position = position;
     }
 
     private float GetSimulationDeltaTime()
@@ -278,19 +330,18 @@ public class AircraftSSTakeoffController : MonoBehaviour
         // Use the passenger count allocated when boarding completed.
         passengersOnBoard = turnaroundController.PassengersOnBoard;
 
-        groundLevelY = transform.position.y;
         currentSpeedKnots = 0f;
         currentNoseUpDegrees = 0f;
 
         rotationTriggerSpeedKnots =
             takeoffSpeedKnots * rotationStartSpeedFraction;
 
-        currentAltitudeAboveRunway =
-            Mathf.Max(0f, transform.position.y - runwaySurfaceY);
+        currentAltitudeAboveRunway = 0f;
 
         runwayReservationReleased = false;
 
         ApplyTakeoffOrientation(0f);
+        SetRootColliderBottomHeight(runwaySurfaceY);
         currentState = TakeoffState.TakeoffRoll;
 
         int ticketPrice = sightseeingEconomy != null
@@ -317,6 +368,7 @@ public class AircraftSSTakeoffController : MonoBehaviour
 
         MoveAlongRunway(averageSpeed, deltaTime, false);
         ApplyTakeoffOrientation(0f);
+        SetRootColliderBottomHeight(runwaySurfaceY);
         UpdateRunwayReservation();
 
         debugStatus = $"Takeoff roll: {currentSpeedKnots:F1} knots.";
@@ -372,6 +424,7 @@ public class AircraftSSTakeoffController : MonoBehaviour
             verticalDistance);
 
         ApplyTakeoffOrientation(currentNoseUpDegrees);
+        SetRootColliderBottomHeight(runwaySurfaceY + currentAltitudeAboveRunway + verticalDistance);
         UpdateAltitude();
         UpdateRunwayReservation();
 
@@ -427,6 +480,7 @@ public class AircraftSSTakeoffController : MonoBehaviour
             horizontalDistance);
 
         ApplyTakeoffOrientation(targetNoseUpDegrees);
+        SetRootColliderBottomHeight(runwaySurfaceY + currentAltitudeAboveRunway + verticalDistance);
         UpdateAltitude();
         UpdateRunwayReservation();
 
@@ -452,8 +506,7 @@ public class AircraftSSTakeoffController : MonoBehaviour
 
         if (allowVerticalMovement)
             position.y += verticalDistance;
-        else
-            position.y = groundLevelY;
+        // Ground height is corrected from the root collider after orientation is applied.
 
         transform.position = position;
     }
@@ -478,7 +531,7 @@ public class AircraftSSTakeoffController : MonoBehaviour
     private void UpdateAltitude()
     {
         currentAltitudeAboveRunway =
-            Mathf.Max(0f, transform.position.y - runwaySurfaceY);
+            Mathf.Max(0f, GetRootColliderBottomHeight() - runwaySurfaceY);
     }
 
     private void CheckTargetAltitude()
