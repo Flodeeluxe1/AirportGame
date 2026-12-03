@@ -1418,7 +1418,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         pathGScore.Clear();
         pathClosedSet.Clear();
         movementPath.Clear();
-        trafficFollowing?.ResetRoute();
+        trafficFollowing?.SetStationaryPosition(transform.position);
         currentWaypointIndex = 0;
         movementStatus = "Stopped";
     }
@@ -1537,7 +1537,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         isMoving = false;
         currentWaypointIndex = movementPath.Count;
         movementStatus = "Arrived";
-        trafficFollowing?.ResetRoute();
+        trafficFollowing?.SetStationaryPosition(transform.position);
 
         Log(
             $"{name}: Reached destination and completed the parking approach.",
@@ -1553,7 +1553,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
     {
         isMoving = false;
         isCalculatingPath = false;
-        trafficFollowing?.ResetRoute();
+        trafficFollowing?.SetStationaryPosition(transform.position);
         movementStatus = "Failed: " + reason;
 
         LogWarning(
