@@ -28,6 +28,7 @@ public class AircraftHobbyDepartureTaxiController : MonoBehaviour
     [SerializeField] private TaxiwayNetwork taxiwayNetwork;
     [SerializeField] private TaxiwayPathfinder taxiwayPathfinder;
     [SerializeField] private BoxCollider aircraftCollider;
+    private BoxCollider rootBoxCollider;
 
     [Header("Runway Selection")]
     [Tooltip("Maximum permitted crosswind component, in knots.")]
@@ -201,6 +202,9 @@ public class AircraftHobbyDepartureTaxiController : MonoBehaviour
 
     private void ResolveReferences()
     {
+        if (rootBoxCollider == null)
+            rootBoxCollider = GetComponent<BoxCollider>();
+
         if (gridManager == null)
             gridManager = FindAnyObjectByType<GridManager>();
 
