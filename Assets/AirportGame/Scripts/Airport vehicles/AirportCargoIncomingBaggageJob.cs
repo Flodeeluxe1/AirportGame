@@ -332,7 +332,8 @@ public class AirportCargoIncomingBaggageJob : MonoBehaviour
         bool lastTug = doorCoordinator != null &&
             doorCoordinator.CompleteParticipant(
                 doorSessionKey,
-                currentRequestKey
+                currentRequestKey,
+                manifest.AvailableIncomingBaggage > 0
             );
 
         if (lastTug)
