@@ -823,7 +823,10 @@ public class AircraftHobbyDepartureTaxiController : MonoBehaviour
 
     private float GetRootColliderBottomOffset()
     {
-        BoxCollider collider = GetComponent<BoxCollider>();
+        if (rootBoxCollider == null)
+            rootBoxCollider = GetComponent<BoxCollider>();
+
+        BoxCollider collider = rootBoxCollider;
         if (collider == null || !collider.enabled)
             return 0f;
 
