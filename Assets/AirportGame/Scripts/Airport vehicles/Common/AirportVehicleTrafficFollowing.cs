@@ -1,0 +1,327 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+/// <summary>
+/// Route-aware spacing for airport ground vehicles. Vehicles only follow
+/// another vehicle when it is on the same directed grid edge ahead.
+/// Route geometry is cached when a path is assigned; no physics queries
+/// or per-frame allocations are used.
+/// </summary>
+[DisallowMultipleComponent]
+public sealed class AirportVehicleTrafficFollowing : MonoBehaviour
+{
+    [Header("Route Following")]
+    [Min(0.1f)]
+    [SerializeField] private float desiredFollowingDistance = 2.5f;
+    [Min(0.1f)]
+    [SerializeField] private float routeMatchTolerance = 2.5f;
+
+    [Header("Speed Control")]
+    [Min(0f)]
+    [SerializeField] private float acceleration = 4f;
+    [Min(0f)]
+    [SerializeField] private float braking = 8f;
+
+    private static readonly HashSet<AirportVehicleTrafficFollowing> ActiveVehicles =
+        new HashSet<AirportVehicleTrafficFollowing>();
+
+    private readonly List<Vector2Int> routeCells = new List<Vector2Int>();
+    private readonly List<float> cumulativeDistances = new List<float>();
+    private readonly List<float> segmentLengths = new List<float>();
+    private readonly Dictionary<ulong, int> directedEdgeIndices =
+        new Dictionary<ulong, int>();
+
+    private GridManager gridManager;
+    private BoxCollider vehicleCollider;
+    private float currentSpeed;
+    private bool hasRoute;
+    private bool hasProgress;
+    private ulong currentEdgeKey;
+    private float currentSegmentProgress;
+    private Vector3 currentRouteDirection;
+    private int currentSegmentIndex;
+
+    public float CurrentSpeed => currentSpeed;
+    public bool HasPlannedRoute => hasRoute;
+
+    private void Awake()
+    {
+        vehicleCollider = GetComponent<BoxCollider>();
+        if (vehicleCollider == null)
+            vehicleCollider = GetComponentInChildren<BoxCollider>();
+    }
+
+    private void OnEnable()
+    {
+        ActiveVehicles.Add(this);
+    }
+
+    private void OnDisable()
+    {
+        ActiveVehicles.Remove(this);
+        ResetRoute();
+    }
+
+    /// <summary>
+    /// Supplies the raw A* grid route. Called once when pathfinding completes,
+    /// not during movement. The route is copied and its directed edges cached.
+    /// </summary>
+    public void SetPlannedRoute(
+        IReadOnlyList<Vector2Int> plannedRoute,
+        GridManager grid)
+    {
+        ResetRoute();
+        if (plannedRoute == null || plannedRoute.Count < 2 || grid == null)
+            return;
+
+        gridManager = grid;
+        routeCells.AddRange(plannedRoute);
+        cumulativeDistances.Add(0f);
+
+        float totalDistance = 0f;
+        for (int i = 0; i < routeCells.Count - 1; i++)
+        {
+            Vector3 from = gridManager.GridToWorldCenter(routeCells[i]);
+            Vector3 to = gridManager.GridToWorldCenter(routeCells[i + 1]);
+            from.y = 0f;
+            to.y = 0f;
+
+            float length = Vector3.Distance(from, to);
+            segmentLengths.Add(length);
+            totalDistance += length;
+            cumulativeDistances.Add(totalDistance);
+
+            ulong key = MakeDirectedEdgeKey(routeCells[i], routeCells[i + 1]);
+            if (!directedEdgeIndices.ContainsKey(key))
+                directedEdgeIndices.Add(key, i);
+        }
+
+        hasRoute = segmentLengths.Count > 0;
+    }
+
+    /// <summary>
+    /// Returns the speed the movement controller should use this frame.
+    /// The caller remains responsible for moving and rotating the vehicle.
+    /// </summary>
+    public float GetFollowingSpeed(
+        float desiredSpeed,
+        Vector3 position,
+        Vector3 forward,
+        bool skipFollowing = false)
+    {
+        float targetSpeed = Mathf.Max(0f, desiredSpeed);
+        hasProgress = hasRoute && TryUpdateProgress(position, forward);
+
+        if (!skipFollowing && hasProgress)
+        {
+            float bestGap = float.PositiveInfinity;
+
+            foreach (AirportVehicleTrafficFollowing other in ActiveVehicles)
+            {
+                if (other == null || other == this ||
+                    !other.isActiveAndEnabled ||
+                    !other.hasProgress)
+                    continue;
+
+                if (!directedEdgeIndices.TryGetValue(
+                        other.currentEdgeKey,
+                        out int matchingSegment))
+                    continue;
+
+                Vector3 followerDirection = GetSegmentDirection(matchingSegment);
+                if (Vector3.Dot(followerDirection, other.currentRouteDirection) < 0.7f)
+                    continue;
+
+                float leaderProgress =
+                    cumulativeDistances[matchingSegment] +
+                    other.currentSegmentProgress;
+
+                float centreGap = leaderProgress - GetCurrentRouteProgress();
+                if (centreGap <= 0f)
+                    continue;
+
+                float gap = centreGap;
+                if (TryGetProjectedColliderExtents(
+                        followerDirection,
+                        out _,
+                        out float followerFront) &&
+                    other.TryGetProjectedColliderExtents(
+                        other.currentRouteDirection,
+                        out float leaderRear,
+                        out _))
+                {
+                    gap -= followerFront + leaderRear;
+                }
+
+                if (gap < bestGap)
+                    bestGap = gap;
+            }
+
+            if (!float.IsPositiveInfinity(bestGap))
+            {
+                float availableBrakingDistance = Mathf.Max(
+                    0f,
+                    bestGap - desiredFollowingDistance);
+
+                float safeSpeed = Mathf.Sqrt(
+                    2f * Mathf.Max(0.1f, braking) *
+                    availableBrakingDistance);
+
+                targetSpeed = Mathf.Min(targetSpeed, safeSpeed);
+            }
+        }
+
+        float rate = targetSpeed < currentSpeed ? braking : acceleration;
+        currentSpeed = Mathf.MoveTowards(
+            currentSpeed,
+            targetSpeed,
+            rate * GameTimeManager.SimulationDeltaTime);
+
+        return currentSpeed;
+    }
+
+    public void ResetRoute()
+    {
+        routeCells.Clear();
+        cumulativeDistances.Clear();
+        segmentLengths.Clear();
+        directedEdgeIndices.Clear();
+        gridManager = null;
+        hasRoute = false;
+        hasProgress = false;
+        currentEdgeKey = 0;
+        currentSegmentProgress = 0f;
+        currentRouteDirection = Vector3.zero;
+        currentSegmentIndex = -1;
+        currentSpeed = 0f;
+    }
+
+    private bool TryUpdateProgress(Vector3 position, Vector3 forward)
+    {
+        float bestDistanceSqr = float.PositiveInfinity;
+        int bestSegment = -1;
+        float bestT = 0f;
+        Vector3 bestDirection = Vector3.zero;
+
+        for (int i = 0; i < segmentLengths.Count; i++)
+        {
+            float length = segmentLengths[i];
+            if (length <= 0.001f)
+                continue;
+
+            Vector3 a = gridManager.GridToWorldCenter(routeCells[i]);
+            Vector3 b = gridManager.GridToWorldCenter(routeCells[i + 1]);
+            a.y = position.y;
+            b.y = position.y;
+
+            Vector3 segment = b - a;
+            float lengthSqr = segment.sqrMagnitude;
+            float t = Mathf.Clamp01(Vector3.Dot(position - a, segment) / lengthSqr);
+            Vector3 closest = a + segment * t;
+            float distanceSqr = (position - closest).sqrMagnitude;
+
+            if (distanceSqr >= bestDistanceSqr)
+                continue;
+
+            bestDistanceSqr = distanceSqr;
+            bestSegment = i;
+            bestT = t;
+            bestDirection = segment / length;
+        }
+
+        if (bestSegment < 0 ||
+            bestDistanceSqr > routeMatchTolerance * routeMatchTolerance)
+        {
+            return false;
+        }
+
+        if (Vector3.Dot(bestDirection, forward) < -0.25f)
+            return false;
+
+        currentSegmentIndex = bestSegment;
+        currentEdgeKey = MakeDirectedEdgeKey(
+            routeCells[bestSegment],
+            routeCells[bestSegment + 1]);
+        currentSegmentProgress = bestT * segmentLengths[bestSegment];
+        currentRouteDirection = bestDirection;
+        return true;
+    }
+
+    private float GetCurrentRouteProgress()
+    {
+        if (currentSegmentIndex < 0 ||
+            currentSegmentIndex >= cumulativeDistances.Count - 1)
+            return 0f;
+
+        return cumulativeDistances[currentSegmentIndex] +
+               currentSegmentProgress;
+    }
+
+    private Vector3 GetSegmentDirection(int segmentIndex)
+    {
+        Vector3 from = gridManager.GridToWorldCenter(routeCells[segmentIndex]);
+        Vector3 to = gridManager.GridToWorldCenter(routeCells[segmentIndex + 1]);
+        from.y = 0f;
+        to.y = 0f;
+        Vector3 direction = to - from;
+        return direction.sqrMagnitude > 0.0001f
+            ? direction.normalized
+            : Vector3.zero;
+    }
+
+    private bool TryGetProjectedColliderExtents(
+        Vector3 routeDirection,
+        out float rearExtent,
+        out float frontExtent)
+    {
+        rearExtent = 0f;
+        frontExtent = 0f;
+
+        if (vehicleCollider == null)
+            return false;
+
+        routeDirection.y = 0f;
+        if (routeDirection.sqrMagnitude <= 0.0001f)
+            return false;
+
+        routeDirection.Normalize();
+
+        Transform colliderTransform = vehicleCollider.transform;
+        Vector3 scale = colliderTransform.lossyScale;
+        Vector3 size = vehicleCollider.size;
+
+        float halfLength =
+            Mathf.Abs(Vector3.Dot(routeDirection, colliderTransform.right)) *
+                size.x * Mathf.Abs(scale.x) * 0.5f +
+            Mathf.Abs(Vector3.Dot(routeDirection, colliderTransform.up)) *
+                size.y * Mathf.Abs(scale.y) * 0.5f +
+            Mathf.Abs(Vector3.Dot(routeDirection, colliderTransform.forward)) *
+                size.z * Mathf.Abs(scale.z) * 0.5f;
+
+        Vector3 colliderCenter =
+            colliderTransform.TransformPoint(vehicleCollider.center);
+        float centreOffset = Vector3.Dot(
+            colliderCenter - transform.position,
+            routeDirection);
+
+        frontExtent = centreOffset + halfLength;
+        rearExtent = halfLength - centreOffset;
+        return true;
+    }
+
+    private static ulong MakeDirectedEdgeKey(Vector2Int from, Vector2Int to)
+    {
+        // Preserve signed grid coordinates while packing both cells into 64 bits.
+        uint fromX = unchecked((uint)from.x);
+        uint fromY = unchecked((uint)from.y);
+        uint toX = unchecked((uint)to.x);
+        uint toY = unchecked((uint)to.y);
+
+        // A directed edge is uniquely represented by its starting cell and
+        // direction; grid routes only move to one of the eight neighbours.
+        int dx = to.x - from.x;
+        int dy = to.y - from.y;
+        uint direction = (uint)((dx + 1) * 3 + (dy + 1));
+        return ((ulong)fromX << 32) ^ ((ulong)fromY << 8) ^ direction;
+    }
+}
