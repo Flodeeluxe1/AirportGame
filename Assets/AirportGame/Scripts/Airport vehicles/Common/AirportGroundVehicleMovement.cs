@@ -298,7 +298,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         isMoving = false;
         isCalculatingPath = false;
         movementPath.Clear();
-        trafficFollowing?.ResetRoute();
+        trafficFollowing?.SetStationaryPosition(transform.position);
         currentWaypointIndex = 0;
         routeCellCount = 0;
         movementStatus = "Calculating route";
