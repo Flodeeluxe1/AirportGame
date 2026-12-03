@@ -65,6 +65,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 2c37ba640e5b9c443b5b029e87d6ff72, type: 3}
       insertIndex: -1
       addedObject: {fileID: 7722682086545469396}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 2c37ba640e5b9c443b5b029e87d6ff72, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 8000000000000000001}
   m_SourcePrefab: {fileID: 100100000, guid: 2c37ba640e5b9c443b5b029e87d6ff72, type: 3}
 --- !u!1 &638855529111044832 stripped
 GameObject:
@@ -151,3 +154,19 @@ MonoBehaviour:
   showDebugMessages: 1
   currentJobStatus: Idle
   queuedJobCount: 0
+--- !u!114 &8000000000000000001
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 638855529111044832}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a9c31d7e5b824f06a1d9e3c7b2f84560, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::AirportVehicleTrafficFollowing
+  desiredFollowingDistance: 2.5
+  routeMatchTolerance: 2.5
+  acceleration: 4
+  braking: 8
