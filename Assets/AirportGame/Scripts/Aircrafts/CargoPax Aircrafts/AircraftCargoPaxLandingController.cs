@@ -790,6 +790,7 @@ public class AircraftCargoPaxLandingController : MonoBehaviour
             noseRaiseDegrees * (1f - noseLoweringProgress);
 
         SetFlightOrientation(0f, remainingNoseRaise);
+        SetColliderBottomHeight(runwaySurfaceY);
 
         if (currentSpeed > targetSpeed + 0.001f)
             return;
