@@ -97,6 +97,7 @@ public class AircraftSSDepartureTaxiController : MonoBehaviour
     [SerializeField] private float debugHeadwindKnots;
     [SerializeField] private float debugSidewindKnots;
 
+    private BoxCollider rootBoxCollider;
     private AircraftTaxiTrafficFollowing trafficFollowing;
     private IReadOnlyList<Vector2Int> lastPublishedTaxiRoute;
 
@@ -941,7 +942,10 @@ public class AircraftSSDepartureTaxiController : MonoBehaviour
 
     private float GetRootColliderBottomOffset()
     {
-        BoxCollider collider = GetComponent<BoxCollider>();
+        if (rootBoxCollider == null)
+            rootBoxCollider = GetComponent<BoxCollider>();
+
+        BoxCollider collider = rootBoxCollider;
         if (collider == null || !collider.enabled)
             return 0f;
 
