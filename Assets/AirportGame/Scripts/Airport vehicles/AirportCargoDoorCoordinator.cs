@@ -3,7 +3,7 @@ using UnityEngine;
 
 /// <summary>
 /// Coordinates one shared cargo-door cycle for all tugs serving the same
-/// aircraft operation and transfer direction.
+/// aircraft cargo operation, including its incoming and outgoing phases.
 /// </summary>
 [DisallowMultipleComponent]
 public class AirportCargoDoorCoordinator : MonoBehaviour
@@ -51,9 +51,9 @@ public class AirportCargoDoorCoordinator : MonoBehaviour
         return coordinator;
     }
 
-    public static string GetSessionKey(string operationId, bool incoming)
+    public static string GetSessionKey(string operationId)
     {
-        return operationId + (incoming ? ":IN" : ":OUT");
+        return operationId;
     }
 
     /// <summary>
