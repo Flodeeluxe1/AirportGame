@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 [DisallowMultipleComponent]
+[RequireComponent(typeof(AirportVehicleTrafficFollowing))]
 public class AirportGroundVehicleMovement : MonoBehaviour
 {
     [Header("Debug")]
