@@ -36,7 +36,7 @@ public sealed class AirportVehicleTrafficFollowing : MonoBehaviour
     private float currentSpeed;
     private bool hasRoute;
     private bool hasProgress;
-    private ulong currentEdgeKey;
+    private DirectedEdgeKey currentEdgeKey;
     private float currentSegmentProgress;
     private Vector3 currentRouteDirection;
     private int currentSegmentIndex;
@@ -84,7 +84,6 @@ public sealed class AirportVehicleTrafficFollowing : MonoBehaviour
             routeWorldPoints.Add(point);
         }
 
-        float totalDistance = 0f;
         for (int i = 0; i < routeCells.Count - 1; i++)
         {
             Vector3 from = routeWorldPoints[i];
@@ -93,7 +92,6 @@ public sealed class AirportVehicleTrafficFollowing : MonoBehaviour
             float length = segment.magnitude;
             segmentLengths.Add(length);
             segmentDirections.Add(length > 0.001f ? segment / length : Vector3.zero);
-            totalDistance += length;
             cumulativeDistances.Add(totalDistance);
 
             DirectedEdgeKey key = new DirectedEdgeKey(
@@ -196,7 +194,7 @@ public sealed class AirportVehicleTrafficFollowing : MonoBehaviour
         segmentDirections.Clear();
         hasRoute = false;
         hasProgress = false;
-        currentEdgeKey = 0;
+        currentEdgeKey = default(DirectedEdgeKey);
         currentSegmentProgress = 0f;
         currentRouteDirection = Vector3.zero;
         currentSegmentIndex = -1;
@@ -246,7 +244,7 @@ public sealed class AirportVehicleTrafficFollowing : MonoBehaviour
             return false;
 
         currentSegmentIndex = bestSegment;
-        currentEdgeKey = MakeDirectedEdgeKey(
+        currentEdgeKey = new DirectedEdgeKey(
             routeCells[bestSegment],
             routeCells[bestSegment + 1]);
         currentSegmentProgress = bestT * segmentLengths[bestSegment];
