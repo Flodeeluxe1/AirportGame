@@ -173,8 +173,7 @@ public class AirportCargoIncomingBaggageJob : MonoBehaviour
 
         doorCoordinator = AirportCargoDoorCoordinator.GetOrCreate(aircraft);
         doorSessionKey = AirportCargoDoorCoordinator.GetSessionKey(
-            currentOperationId,
-            true
+            currentOperationId
         );
         if (doorCoordinator == null)
         {
@@ -333,7 +332,8 @@ public class AirportCargoIncomingBaggageJob : MonoBehaviour
             doorCoordinator.CompleteParticipant(
                 doorSessionKey,
                 currentRequestKey,
-                manifest.AvailableIncomingBaggage > 0
+                manifest.AvailableIncomingBaggage > 0 ||
+                manifest.HasOutgoingBaggageRemaining
             );
 
         if (lastTug)
@@ -533,7 +533,9 @@ public class AirportCargoIncomingBaggageJob : MonoBehaviour
             doorCoordinator.CancelParticipant(
                 doorSessionKey,
                 currentRequestKey,
-                manifest != null && manifest.AvailableIncomingBaggage > 0
+                manifest != null &&
+                (manifest.AvailableIncomingBaggage > 0 ||
+                 manifest.HasOutgoingBaggageRemaining)
             );
         }
 
