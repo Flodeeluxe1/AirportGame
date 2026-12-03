@@ -191,13 +191,6 @@ public class AircraftHobbyTakeoffController : MonoBehaviour
         if (rootBoxCollider == null)
             rootBoxCollider = GetComponent<BoxCollider>();
 
-        if (rootBoxCollider == null)
-        {
-            debugStatus = "Cannot take off: root BoxCollider is missing.";
-            LogError($"{name}: {debugStatus}", this);
-            return false;
-        }
-
         if (aircraftCollider == null)
         {
             aircraftCollider =
@@ -277,6 +270,13 @@ public class AircraftHobbyTakeoffController : MonoBehaviour
             debugStatus =
                 "Cannot take off: selected runway geometry is unavailable.";
 
+            LogError($"{name}: {debugStatus}", this);
+            return false;
+        }
+
+        if (rootBoxCollider == null)
+        {
+            debugStatus = "Cannot take off: root BoxCollider is missing.";
             LogError($"{name}: {debugStatus}", this);
             return false;
         }
