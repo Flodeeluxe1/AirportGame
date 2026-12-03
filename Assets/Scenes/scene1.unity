@@ -148,7 +148,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: bc1557b8cbf230f40addad3c838f2b31, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::AirportBaggageDispatcher
-  logToConsole: 0
+  logToConsole: 1
   queuedRequestCount: 0
   activeRequestCount: 0
   dispatcherStatus: Initializing
