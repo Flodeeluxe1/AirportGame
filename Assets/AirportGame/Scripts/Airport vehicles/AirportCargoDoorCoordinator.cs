@@ -176,11 +176,13 @@ public class AirportCargoDoorCoordinator : MonoBehaviour
 
         if (session.participants.Count > 0 || hasMoreWork)
         {
-            if (session.state != DoorState.Closed)
+            if (session.state == DoorState.Closing)
+            {
                 session.state = DoorState.Open;
+                session.elapsedGameSeconds = 0f;
+                session.closingOwnerRequestKey = null;
+            }
 
-            session.elapsedGameSeconds = 0f;
-            session.closingOwnerRequestKey = null;
             return;
         }
 
