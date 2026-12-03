@@ -522,8 +522,7 @@ private void CollectAndReservePackages()
 
         doorCoordinator = AirportCargoDoorCoordinator.GetOrCreate(aircraft);
         doorSessionKey = AirportCargoDoorCoordinator.GetSessionKey(
-            currentOperationId,
-            false
+            currentOperationId
         );
         if (doorCoordinator == null)
         {
@@ -621,7 +620,8 @@ private void CollectAndReservePackages()
             doorCoordinator.CompleteParticipant(
                 doorSessionKey,
                 currentRequestKey,
-                manifest.AvailableOutgoingBaggage > 0
+                manifest.AvailableOutgoingBaggage > 0 ||
+                manifest.AvailableIncomingBaggage > 0
             );
 
         phaseElapsedGameSeconds = 0f;
@@ -854,7 +854,9 @@ private void CollectAndReservePackages()
             doorCoordinator.CancelParticipant(
                 doorSessionKey,
                 currentRequestKey,
-                manifest != null && manifest.AvailableOutgoingBaggage > 0
+                manifest != null &&
+                (manifest.AvailableOutgoingBaggage > 0 ||
+                 manifest.AvailableIncomingBaggage > 0)
             );
         }
 
