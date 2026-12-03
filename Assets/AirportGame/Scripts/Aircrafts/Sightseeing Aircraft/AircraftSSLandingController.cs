@@ -8,7 +8,30 @@ using UnityEngine;
 [DisallowMultipleComponent]
 public class AircraftSSLandingController : MonoBehaviour
 {
+    private BoxCollider rootBoxCollider;
     private float movementStepDeltaTime;
+
+    private void Awake()
+    {
+        rootBoxCollider = GetComponent<BoxCollider>();
+    }
+
+    private float GetColliderBottomOffset()
+    {
+        return rootBoxCollider != null && rootBoxCollider.enabled
+            ? rootBoxCollider.bounds.min.y - transform.position.y
+            : 0f;
+    }
+
+    private void SetColliderBottomHeight(float targetBottomY)
+    {
+        Vector3 position = transform.position;
+        position.y += targetBottomY -
+            (rootBoxCollider != null && rootBoxCollider.enabled
+                ? rootBoxCollider.bounds.min.y
+                : position.y);
+        transform.position = position;
+    }
 
     [Header("Debug")]
     [SerializeField] private bool logToConsole = false;
@@ -324,7 +347,7 @@ public class AircraftSSLandingController : MonoBehaviour
 
             Vector3 alignment =
                 touchdown - direction * effectiveDistance;
-            alignment.y = surfaceY + tangent * effectiveDistance;
+            alignment.y = surfaceY + tangent * effectiveDistance + GetColliderBottomOffset();
 
             float distance = Vector3.Distance(transform.position, alignment);
 
@@ -425,12 +448,10 @@ public class AircraftSSLandingController : MonoBehaviour
 
         remaining = Mathf.Max(0f, GetDistanceToThreshold());
 
-        Vector3 position = transform.position;
-        position.y = runwaySurfaceY +
-            Mathf.Tan(glideAngleDegrees * Mathf.Deg2Rad) * remaining;
-        transform.position = position;
-
         SetFlightOrientation(glideAngleDegrees, 0f);
+        SetColliderBottomHeight(
+            runwaySurfaceY +
+            Mathf.Tan(glideAngleDegrees * Mathf.Deg2Rad) * remaining);
 
         if (remaining <= flareDistance + 0.001f)
             DecideFlareOrGoAround();
@@ -486,13 +507,11 @@ public class AircraftSSLandingController : MonoBehaviour
         float progress = Mathf.Clamp01(1f - remaining / FlareDistance());
         float smooth = Mathf.SmoothStep(0f, 1f, progress);
 
-        Vector3 position = transform.position;
-        position.y = runwaySurfaceY + flareHeight * (1f - smooth);
-        transform.position = position;
-
         SetFlightOrientation(
             glideAngleDegrees * (1f - smooth),
             noseRaiseDegrees * smooth);
+        SetColliderBottomHeight(
+            runwaySurfaceY + flareHeight * (1f - smooth));
 
         if (remaining <= 0.001f)
             TouchDown();
@@ -529,6 +548,8 @@ public class AircraftSSLandingController : MonoBehaviour
             this);
 
         SetFlightOrientation(0f, noseRaiseDegrees);
+        SetColliderBottomHeight(runwaySurfaceY);
+        rolloutStartPosition = transform.position;
         state = LandingState.Rollout;
         debugStatus = "Touchdown. Decelerating on runway.";
 
@@ -556,10 +577,6 @@ public class AircraftSSLandingController : MonoBehaviour
         float averageSpeed = (previousSpeed + currentSpeed) * 0.5f;
         transform.position += runwayDirection * averageSpeed * movementTime;
 
-        Vector3 position = transform.position;
-        position.y = runwaySurfaceY;
-        transform.position = position;
-
         rolloutElapsed += movementTime;
         rolloutIntegratedTime += movementTime;
 
@@ -568,6 +585,7 @@ public class AircraftSSLandingController : MonoBehaviour
 
         SetFlightOrientation(
             0f, noseRaiseDegrees * (1f - lowering));
+        SetColliderBottomHeight(runwaySurfaceY);
 
         if (currentSpeed > targetSpeed + 0.001f)
             return;
