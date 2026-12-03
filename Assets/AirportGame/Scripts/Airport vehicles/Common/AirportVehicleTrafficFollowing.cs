@@ -84,6 +84,7 @@ public sealed class AirportVehicleTrafficFollowing : MonoBehaviour
             routeWorldPoints.Add(point);
         }
 
+        float totalDistance = 0f;
         for (int i = 0; i < routeCells.Count - 1; i++)
         {
             Vector3 from = routeWorldPoints[i];
@@ -92,6 +93,7 @@ public sealed class AirportVehicleTrafficFollowing : MonoBehaviour
             float length = segment.magnitude;
             segmentLengths.Add(length);
             segmentDirections.Add(length > 0.001f ? segment / length : Vector3.zero);
+            totalDistance += length;
             cumulativeDistances.Add(totalDistance);
 
             DirectedEdgeKey key = new DirectedEdgeKey(
@@ -208,7 +210,55 @@ public sealed class AirportVehicleTrafficFollowing : MonoBehaviour
         float bestT = 0f;
         Vector3 bestDirection = Vector3.zero;
 
-        for (int i = 0; i < segmentLengths.Count; i++)
+        // Most frames only need to inspect segments near the previous progress.
+        // Fall back to the full cached route if a large movement step skipped ahead.
+        int searchStart = currentSegmentIndex < 0
+            ? 0
+            : Mathf.Max(0, currentSegmentIndex - 1);
+        int searchEnd = currentSegmentIndex < 0
+            ? segmentLengths.Count
+            : Mathf.Min(segmentLengths.Count, currentSegmentIndex + 5);
+
+        FindClosestSegment(
+            position, searchStart, searchEnd,
+            ref bestDistanceSqr, ref bestSegment,
+            ref bestT, ref bestDirection);
+
+        if (bestSegment < 0 ||
+            bestDistanceSqr > routeMatchTolerance * routeMatchTolerance)
+        {
+            FindClosestSegment(
+                position, 0, segmentLengths.Count,
+                ref bestDistanceSqr, ref bestSegment,
+                ref bestT, ref bestDirection);
+        }
+
+        if (bestSegment < 0 ||
+            bestDistanceSqr > routeMatchTolerance * routeMatchTolerance)
+            return false;
+
+        if (Vector3.Dot(bestDirection, forward) < -0.25f)
+            return false;
+
+        currentSegmentIndex = bestSegment;
+        currentEdgeKey = new DirectedEdgeKey(
+            routeCells[bestSegment],
+            routeCells[bestSegment + 1]);
+        currentSegmentProgress = bestT * segmentLengths[bestSegment];
+        currentRouteDirection = bestDirection;
+        return true;
+    }
+
+    private void FindClosestSegment(
+        Vector3 position,
+        int startIndex,
+        int endIndex,
+        ref float bestDistanceSqr,
+        ref int bestSegment,
+        ref float bestT,
+        ref Vector3 bestDirection)
+    {
+        for (int i = startIndex; i < endIndex; i++)
         {
             float length = segmentLengths[i];
             if (length <= 0.001f)
@@ -221,7 +271,8 @@ public sealed class AirportVehicleTrafficFollowing : MonoBehaviour
 
             Vector3 segment = b - a;
             float lengthSqr = segment.sqrMagnitude;
-            float t = Mathf.Clamp01(Vector3.Dot(position - a, segment) / lengthSqr);
+            float t = Mathf.Clamp01(
+                Vector3.Dot(position - a, segment) / lengthSqr);
             Vector3 closest = a + segment * t;
             float distanceSqr = (position - closest).sqrMagnitude;
 
@@ -233,23 +284,6 @@ public sealed class AirportVehicleTrafficFollowing : MonoBehaviour
             bestT = t;
             bestDirection = segment / length;
         }
-
-        if (bestSegment < 0 ||
-            bestDistanceSqr > routeMatchTolerance * routeMatchTolerance)
-        {
-            return false;
-        }
-
-        if (Vector3.Dot(bestDirection, forward) < -0.25f)
-            return false;
-
-        currentSegmentIndex = bestSegment;
-        currentEdgeKey = new DirectedEdgeKey(
-            routeCells[bestSegment],
-            routeCells[bestSegment + 1]);
-        currentSegmentProgress = bestT * segmentLengths[bestSegment];
-        currentRouteDirection = bestDirection;
-        return true;
     }
 
     private float GetCurrentRouteProgress()
