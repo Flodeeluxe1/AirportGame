@@ -729,6 +729,19 @@ public class AirportBaggageDispatcher : MonoBehaviour
             return;
         }
 
+        AirportCargoDoorCoordinator doorCoordinator =
+            AirportCargoDoorCoordinator.GetOrCreate(request.Aircraft);
+        if (doorCoordinator != null)
+        {
+            doorCoordinator.CancelParticipant(
+                AirportCargoDoorCoordinator.GetSessionKey(
+                    request.OperationId,
+                    request.Type == RequestType.Incoming
+                ),
+                requestKey
+            );
+        }
+
         request.Status = RequestStatus.Cancelled;
         request.AssignedVehicle = null;
         requestsByRequestKey.Remove(requestKey);
@@ -1141,6 +1154,19 @@ public class AirportBaggageDispatcher : MonoBehaviour
                     vehicle
                 );
                 continue;
+            }
+
+            AirportCargoDoorCoordinator doorCoordinator =
+                AirportCargoDoorCoordinator.GetOrCreate(request.Aircraft);
+            if (doorCoordinator != null)
+            {
+                doorCoordinator.RegisterParticipant(
+                    AirportCargoDoorCoordinator.GetSessionKey(
+                        request.OperationId,
+                        request.Type == RequestType.Incoming
+                    ),
+                    request.RequestKey
+                );
             }
 
             if (request.Type == RequestType.Incoming)
