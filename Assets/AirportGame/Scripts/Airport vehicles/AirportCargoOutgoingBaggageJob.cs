@@ -13,14 +13,12 @@ public class AirportCargoOutgoingBaggageJob : MonoBehaviour
         Idle,
         DrivingToCargoZone,
         DrivingToAircraftGate,
-        OpeningCargoDoors,
+        WaitingForCargoDoors,
         LoadingBaggage,
         ClosingCargoDoors
     }
 
-    private const float DoorOpeningSeconds = 120f;
     private const float SecondsPerBaggageItem = 30f;
-    private const float DoorClosingSeconds = 120f;
 
     [Header("Time")]
     [SerializeField] private GameTimeManager gameTimeManager;
@@ -38,6 +36,8 @@ public class AirportCargoOutgoingBaggageJob : MonoBehaviour
     private AirportCargoVehicleController vehicle;
     private AircraftTurnaroundController aircraft;
     private AircraftLoadingManifest manifest;
+    private AirportCargoDoorCoordinator doorCoordinator;
+    private string doorSessionKey;
     private AircraftGate actualGate;
     private CargoZone cargoZone;
 
@@ -272,7 +272,7 @@ public class AirportCargoOutgoingBaggageJob : MonoBehaviour
             return;
 
         // These phases are driven by in-game time, not vehicle movement.
-        if (state == JobState.OpeningCargoDoors ||
+        if (state == JobState.WaitingForCargoDoors ||
             state == JobState.LoadingBaggage ||
             state == JobState.ClosingCargoDoors)
         {
@@ -520,56 +520,62 @@ private void CollectAndReservePackages()
             return;
         }
 
+        doorCoordinator = AirportCargoDoorCoordinator.GetOrCreate(aircraft);
+        doorSessionKey = AirportCargoDoorCoordinator.GetSessionKey(
+            currentOperationId,
+            false
+        );
+        if (doorCoordinator == null)
+        {
+            AbortJob("The aircraft cargo-door coordinator is unavailable.");
+            return;
+        }
+
+        doorCoordinator.Arrive(doorSessionKey, currentRequestKey);
         phaseElapsedGameSeconds = 0f;
-        state = JobState.OpeningCargoDoors;
-        jobStatus = "Opening aircraft cargo doors";
+        state = JobState.WaitingForCargoDoors;
+        jobStatus = "Waiting for shared aircraft cargo doors";
 
         Log(
             $"{name}: Arrived at aircraft gate '{actualGate.StableId}'. " +
-            "Opening cargo doors; loading begins after 2 in-game minutes.",
+            "Waiting for the shared cargo doors to open.",
             this
         );
     }
 
     private void UpdateTimedLoadingSequence()
     {
+        if (state == JobState.WaitingForCargoDoors)
+        {
+            if (doorCoordinator == null ||
+                !doorCoordinator.AreDoorsOpen(doorSessionKey))
+            {
+                return;
+            }
+
+            phaseElapsedGameSeconds = 0f;
+            state = JobState.LoadingBaggage;
+            jobStatus = "Loading outgoing baggage";
+
+            Log(
+                $"{name}: Shared cargo doors are open. " +
+                "Loading one bag every 30 in-game seconds.",
+                this
+            );
+        }
+
         phaseElapsedGameSeconds += GameTimeManager.SimulationDeltaTime;
 
-        // Use a loop so a large game-time step can advance the sequence
-        // without losing elapsed time between phases.
         while (state != JobState.Idle)
         {
             switch (state)
             {
-                case JobState.OpeningCargoDoors:
-                    if (phaseElapsedGameSeconds < DoorOpeningSeconds)
-                        return;
-
-                    phaseElapsedGameSeconds -= DoorOpeningSeconds;
-                    state = JobState.LoadingBaggage;
-                    jobStatus = "Loading outgoing baggage";
-
-                    Log(
-                        $"{name}: Cargo doors are open. " +
-                        "Loading one bag every 30 in-game seconds.",
-                        this
-                    );
-
-                    break;
-
                 case JobState.LoadingBaggage:
                     if (reservedPackageIds.Count == 0)
                     {
-                        phaseElapsedGameSeconds = 0f;
-                        state = JobState.ClosingCargoDoors;
-                        jobStatus = "Closing aircraft cargo doors";
-
-                        Log(
-                            $"{name}: All reserved bags have been loaded. " +
-                            "Closing cargo doors.",
-                            this
-                        );
-
+                        CompleteSharedDoorAccess();
+                        if (state == JobState.Idle)
+                            return;
                         break;
                     }
 
@@ -583,22 +589,21 @@ private void CollectAndReservePackages()
 
                     if (reservedPackageIds.Count == 0)
                     {
-                        phaseElapsedGameSeconds = 0f;
-                        state = JobState.ClosingCargoDoors;
-                        jobStatus = "Closing aircraft cargo doors";
-
-                        Log(
-                            $"{name}: All reserved bags have been loaded. " +
-                            "Closing cargo doors.",
-                            this
-                        );
+                        CompleteSharedDoorAccess();
+                        if (state == JobState.Idle)
+                            return;
                     }
 
                     break;
 
                 case JobState.ClosingCargoDoors:
-                    if (phaseElapsedGameSeconds < DoorClosingSeconds)
+                    if (doorCoordinator == null ||
+                        !doorCoordinator.CanDepartAfterClosing(
+                            doorSessionKey,
+                            currentRequestKey))
+                    {
                         return;
+                    }
 
                     phaseElapsedGameSeconds = 0f;
                     FinishAircraftLoadingSequence();
@@ -607,6 +612,33 @@ private void CollectAndReservePackages()
                 default:
                     return;
             }
+        }
+    }
+
+    private void CompleteSharedDoorAccess()
+    {
+        bool lastTug = doorCoordinator != null &&
+            doorCoordinator.CompleteParticipant(
+                doorSessionKey,
+                currentRequestKey
+            );
+
+        phaseElapsedGameSeconds = 0f;
+
+        if (lastTug)
+        {
+            state = JobState.ClosingCargoDoors;
+            jobStatus = "Waiting for shared cargo doors to close";
+
+            Log(
+                $"{name}: All reserved bags have been loaded. " +
+                "This is the last active tug; closing cargo doors.",
+                this
+            );
+        }
+        else
+        {
+            FinishAircraftLoadingSequence();
         }
     }
 
@@ -792,6 +824,14 @@ private void CollectAndReservePackages()
 
     private void AbortJob(string reason)
     {
+        if (doorCoordinator != null)
+        {
+            doorCoordinator.CancelParticipant(
+                doorSessionKey,
+                currentRequestKey
+            );
+        }
+
         LogWarning(
             $"{name}: Outgoing baggage job failed. {reason}",
             this
@@ -840,6 +880,8 @@ private void CollectAndReservePackages()
     {
         aircraft = null;
         manifest = null;
+        doorCoordinator = null;
+        doorSessionKey = string.Empty;
         actualGate = null;
         cargoZone = null;
         currentOperationId = string.Empty;
