@@ -36,8 +36,6 @@ public class AirportCargoIncomingBaggageJob : MonoBehaviour
     private AirportCargoVehicleController vehicle;
     private AircraftTurnaroundController aircraft;
     private AircraftLoadingManifest manifest;
-    private AirportCargoDoorCoordinator doorCoordinator;
-    private string doorSessionKey;
     private JobState state = JobState.Idle;
     public bool IsBusy => state != JobState.Idle;
 
@@ -171,17 +169,7 @@ public class AirportCargoIncomingBaggageJob : MonoBehaviour
         transferredPackageCount = 0;
         phaseElapsedGameSeconds = 0f;
 
-        doorCoordinator = AirportCargoDoorCoordinator.GetOrCreate(aircraft);
-        doorSessionKey = AirportCargoDoorCoordinator.GetSessionKey(
-            currentOperationId
-        );
-        if (doorCoordinator == null)
-        {
-            ResetJob();
-            return false;
-        }
-
-        doorCoordinator.Arrive(doorSessionKey, currentRequestKey);
+        aircraft.ArriveAtCargoDoors(currentRequestKey);
         state = JobState.WaitingForCargoDoors;
         jobStatus = "Waiting for shared aircraft cargo doors";
 
@@ -281,8 +269,7 @@ public class AirportCargoIncomingBaggageJob : MonoBehaviour
 
     private void UpdateWaitingForDoors()
     {
-        if (doorCoordinator == null ||
-            !doorCoordinator.AreDoorsOpen(doorSessionKey))
+        if (aircraft == null || !aircraft.IsCargoDoorOpen)
         {
             return;
         }
@@ -328,9 +315,8 @@ public class AirportCargoIncomingBaggageJob : MonoBehaviour
             return;
 
         phaseElapsedGameSeconds = 0f;
-        bool lastTug = doorCoordinator != null &&
-            doorCoordinator.CompleteParticipant(
-                doorSessionKey,
+        bool lastTug = aircraft != null &&
+            aircraft.CompleteCargoDoorParticipant(
                 currentRequestKey,
                 manifest.AvailableIncomingBaggage > 0 ||
                 manifest.HasOutgoingBaggageRemaining
@@ -355,10 +341,8 @@ public class AirportCargoIncomingBaggageJob : MonoBehaviour
 
     private void UpdateClosingDoors()
     {
-        if (doorCoordinator == null ||
-            !doorCoordinator.CanDepartAfterClosing(
-                doorSessionKey,
-                currentRequestKey))
+        if (aircraft != null &&
+            !aircraft.CanDepartAfterCargoDoorsClose(currentRequestKey))
         {
             return;
         }
@@ -515,8 +499,6 @@ public class AirportCargoIncomingBaggageJob : MonoBehaviour
 
         aircraft = null;
         manifest = null;
-        doorCoordinator = null;
-        doorSessionKey = string.Empty;
         targetZone = null;
         currentOperationId = string.Empty;
         currentRequestKey = string.Empty;
@@ -528,10 +510,9 @@ public class AirportCargoIncomingBaggageJob : MonoBehaviour
     {
         ReleaseUntransferredReservations();
 
-        if (doorCoordinator != null)
+        if (aircraft != null)
         {
-            doorCoordinator.CancelParticipant(
-                doorSessionKey,
+            aircraft.CancelCargoDoorParticipant(
                 currentRequestKey,
                 manifest != null &&
                 (manifest.AvailableIncomingBaggage > 0 ||
