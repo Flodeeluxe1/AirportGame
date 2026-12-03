@@ -83,7 +83,6 @@ public class AircraftHobbyTakeoffController : MonoBehaviour
     private Vector3 runwayCenter;
     private float runwayLength;
     private float runwaySurfaceY;
-    private float groundLevelY;
 
     private float worldUnitsPerSecondPerKnot =>
         AircraftStatus.WorldUnitsPerSecondPerKnot;
@@ -190,6 +189,9 @@ public class AircraftHobbyTakeoffController : MonoBehaviour
         }
 
         if (rootBoxCollider == null)
+            rootBoxCollider = GetComponent<BoxCollider>();
+
+        if (rootBoxCollider == null)
         {
             debugStatus = "Cannot take off: root BoxCollider is missing.";
             LogError($"{name}: {debugStatus}", this);
@@ -205,7 +207,7 @@ public class AircraftHobbyTakeoffController : MonoBehaviour
 
     private float GetRootColliderBottomOffset()
     {
-        BoxCollider collider = GetComponent<BoxCollider>();
+        BoxCollider collider = rootBoxCollider;
         if (collider == null || !collider.enabled)
             return 0f;
 
