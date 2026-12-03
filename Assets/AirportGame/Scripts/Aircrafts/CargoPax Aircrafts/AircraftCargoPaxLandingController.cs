@@ -445,9 +445,10 @@ public class AircraftCargoPaxLandingController : MonoBehaviour
                 candidateTouchdown -
                 candidateDirection * effectiveApproachDistance;
 
+            // Convert the desired collider-bottom height to the root pivot height.
             candidateAlignment.y =
                 surfaceY +
-                tangent * effectiveApproachDistance +
+                tangent * effectiveApproachDistance -
                 GetColliderBottomOffset();
 
             float distance =
