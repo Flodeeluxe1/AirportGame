@@ -939,6 +939,47 @@ public class AircraftSSDepartureTaxiController : MonoBehaviour
         }
     }
 
+    private float GetRootColliderBottomOffset()
+    {
+        BoxCollider collider = GetComponent<BoxCollider>();
+        if (collider == null || !collider.enabled)
+            return 0f;
+
+        Vector3 worldCenter = transform.TransformPoint(collider.center);
+        Vector3 halfSize = collider.size * 0.5f;
+        Vector3 halfX = transform.TransformVector(Vector3.right * halfSize.x);
+        Vector3 halfY = transform.TransformVector(Vector3.up * halfSize.y);
+        Vector3 halfZ = transform.TransformVector(Vector3.forward * halfSize.z);
+
+        return worldCenter.y -
+            Mathf.Abs(halfX.y) -
+            Mathf.Abs(halfY.y) -
+            Mathf.Abs(halfZ.y) -
+            transform.position.y;
+    }
+
+    private float GetRootColliderBottomHeight()
+    {
+        return transform.position.y + GetRootColliderBottomOffset();
+    }
+
+    private void SetRootColliderBottomHeight(float targetBottomY)
+    {
+        if (float.IsNaN(targetBottomY) || float.IsInfinity(targetBottomY))
+            return;
+
+        float currentBottomY = GetRootColliderBottomHeight();
+        if (float.IsNaN(currentBottomY) || float.IsInfinity(currentBottomY))
+            return;
+
+        Vector3 position = transform.position;
+        position.y += targetBottomY - currentBottomY;
+        if (float.IsNaN(position.y) || float.IsInfinity(position.y))
+            return;
+
+        transform.position = position;
+    }
+
     private void BeginFinalRunwayAlignment()
     {
         transform.position = runwayLineUpTarget;
@@ -958,10 +999,13 @@ public class AircraftSSDepartureTaxiController : MonoBehaviour
             runwayLineUpRotation,
             rotationSpeedDegreesPerSecond * GameTimeManager.SimulationDeltaTime);
 
+        SetRootColliderBottomHeight(runwaySurfaceY);
+
         if (Quaternion.Angle(transform.rotation, runwayLineUpRotation) > 0.5f)
             return;
 
         transform.rotation = runwayLineUpRotation;
+        SetRootColliderBottomHeight(runwaySurfaceY);
         currentState = DepartureState.LinedUpReadyForTakeoff;
         debugStatus = $"Lined up on {debugSelectedRunway}; waiting for takeoff.";
 
