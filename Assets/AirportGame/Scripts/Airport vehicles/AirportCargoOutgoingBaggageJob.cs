@@ -825,14 +825,6 @@ private void CollectAndReservePackages()
 
     private void AbortJob(string reason)
     {
-        if (doorCoordinator != null)
-        {
-            doorCoordinator.CancelParticipant(
-                doorSessionKey,
-                currentRequestKey
-            );
-        }
-
         LogWarning(
             $"{name}: Outgoing baggage job failed. {reason}",
             this
@@ -855,6 +847,15 @@ private void CollectAndReservePackages()
             {
                 manifest.ReleaseOutgoingBaggageReservation(packageId);
             }
+        }
+
+        if (doorCoordinator != null)
+        {
+            doorCoordinator.CancelParticipant(
+                doorSessionKey,
+                currentRequestKey,
+                manifest != null && manifest.AvailableOutgoingBaggage > 0
+            );
         }
 
         reservedPackageIds.Clear();
