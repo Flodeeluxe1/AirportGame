@@ -946,6 +946,7 @@ public class AircraftHobbyLandingController : MonoBehaviour
             0f,
             remainingNoseRaise
         );
+        SetColliderBottomHeight(runwaySurfaceY);
 
         if (currentSpeed > targetSpeed + 0.001f)
             return;
