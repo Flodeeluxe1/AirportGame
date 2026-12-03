@@ -387,6 +387,29 @@ public class AircraftTurnaroundController : MonoBehaviour
 
     private long baggageServiceRetryEventId;
 
+    private enum CargoDoorState
+    {
+        Closed,
+        Opening,
+        Open,
+        Closing
+    }
+
+    private const float CargoDoorOperationSeconds = 120f;
+    private readonly HashSet<string> cargoDoorParticipants =
+        new HashSet<string>();
+    private CargoDoorState cargoDoorState = CargoDoorState.Closed;
+    private float cargoDoorElapsedGameSeconds;
+    private string cargoDoorClosingOwnerRequestKey;
+
+    public bool IsCargoDoorOpen =>
+        cargoDoorState == CargoDoorState.Open;
+
+    public bool IsCargoDoorOperating =>
+        cargoDoorState == CargoDoorState.Opening ||
+        cargoDoorState == CargoDoorState.Closing;
+
+
     public bool TurnaroundStarted => turnaroundStarted;
     public bool ReadyToDepart => readyToDepart;
     public bool IsTurnaroundComplete => AllTasksCompleted();
@@ -434,6 +457,8 @@ public class AircraftTurnaroundController : MonoBehaviour
 
     private void Update()
     {
+        UpdateCargoDoorOperation();
+
         if (aircraftFuelTank == null)
             aircraftFuelTank = GetComponent<AircraftFuelTank>();
 
@@ -801,6 +826,125 @@ public class AircraftTurnaroundController : MonoBehaviour
                 $"${name}: Baggage service request was not accepted. It will be retried.",
                 this
             );
+        }
+    }
+
+    public void RegisterCargoDoorParticipant(string requestKey)
+    {
+        if (string.IsNullOrWhiteSpace(requestKey))
+            return;
+
+        cargoDoorParticipants.Add(requestKey);
+
+        // A newly assigned tug can join while closing is underway.
+        // Cancel closing and keep the doors open for the additional work.
+        if (cargoDoorState == CargoDoorState.Closing)
+        {
+            cargoDoorState = CargoDoorState.Open;
+            cargoDoorElapsedGameSeconds = 0f;
+            cargoDoorClosingOwnerRequestKey = null;
+        }
+    }
+
+    public void ArriveAtCargoDoors(string requestKey)
+    {
+        if (string.IsNullOrWhiteSpace(requestKey))
+            return;
+
+        cargoDoorParticipants.Add(requestKey);
+
+        if (cargoDoorState == CargoDoorState.Closed)
+        {
+            cargoDoorState = CargoDoorState.Opening;
+            cargoDoorElapsedGameSeconds = 0f;
+        }
+    }
+
+    public bool AreCargoDoorsOpen => IsCargoDoorOpen;
+
+    public bool CompleteCargoDoorParticipant(
+        string requestKey,
+        bool hasMoreWork)
+    {
+        if (string.IsNullOrWhiteSpace(requestKey))
+            return false;
+
+        cargoDoorParticipants.Remove(requestKey);
+
+        if (cargoDoorParticipants.Count > 0 || hasMoreWork)
+        {
+            if (cargoDoorState != CargoDoorState.Closed)
+                cargoDoorState = CargoDoorState.Open;
+
+            cargoDoorElapsedGameSeconds = 0f;
+            cargoDoorClosingOwnerRequestKey = null;
+            return false;
+        }
+
+        cargoDoorState = CargoDoorState.Closing;
+        cargoDoorElapsedGameSeconds = 0f;
+        cargoDoorClosingOwnerRequestKey = requestKey;
+        return true;
+    }
+
+    public bool CanDepartAfterCargoDoorsClose(string requestKey)
+    {
+        return cargoDoorState == CargoDoorState.Closed ||
+               cargoDoorClosingOwnerRequestKey != requestKey;
+    }
+
+    public void CancelCargoDoorParticipant(
+        string requestKey,
+        bool hasMoreWork)
+    {
+        if (string.IsNullOrWhiteSpace(requestKey))
+            return;
+
+        cargoDoorParticipants.Remove(requestKey);
+
+        if (cargoDoorParticipants.Count > 0 || hasMoreWork)
+        {
+            if (cargoDoorState == CargoDoorState.Closing)
+            {
+                cargoDoorState = CargoDoorState.Open;
+                cargoDoorElapsedGameSeconds = 0f;
+                cargoDoorClosingOwnerRequestKey = null;
+            }
+
+            return;
+        }
+
+        if (cargoDoorState != CargoDoorState.Closed)
+        {
+            cargoDoorState = CargoDoorState.Closing;
+            cargoDoorElapsedGameSeconds = 0f;
+            cargoDoorClosingOwnerRequestKey = requestKey;
+        }
+    }
+
+    private void UpdateCargoDoorOperation()
+    {
+        if (!IsCargoDoorOperating)
+            return;
+
+        float deltaGameSeconds = GameTimeManager.SimulationDeltaTime;
+        if (deltaGameSeconds <= 0f)
+            return;
+
+        cargoDoorElapsedGameSeconds += deltaGameSeconds;
+        if (cargoDoorElapsedGameSeconds < CargoDoorOperationSeconds)
+            return;
+
+        cargoDoorElapsedGameSeconds = 0f;
+
+        if (cargoDoorState == CargoDoorState.Opening)
+        {
+            cargoDoorState = CargoDoorState.Open;
+        }
+        else if (cargoDoorState == CargoDoorState.Closing)
+        {
+            cargoDoorState = CargoDoorState.Closed;
+            cargoDoorClosingOwnerRequestKey = null;
         }
     }
 
