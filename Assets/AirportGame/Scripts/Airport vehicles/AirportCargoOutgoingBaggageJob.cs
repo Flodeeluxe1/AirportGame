@@ -36,8 +36,6 @@ public class AirportCargoOutgoingBaggageJob : MonoBehaviour
     private AirportCargoVehicleController vehicle;
     private AircraftTurnaroundController aircraft;
     private AircraftLoadingManifest manifest;
-    private AirportCargoDoorCoordinator doorCoordinator;
-    private string doorSessionKey;
     private AircraftGate actualGate;
     private CargoZone cargoZone;
 
@@ -520,17 +518,7 @@ private void CollectAndReservePackages()
             return;
         }
 
-        doorCoordinator = AirportCargoDoorCoordinator.GetOrCreate(aircraft);
-        doorSessionKey = AirportCargoDoorCoordinator.GetSessionKey(
-            currentOperationId
-        );
-        if (doorCoordinator == null)
-        {
-            AbortJob("The aircraft cargo-door coordinator is unavailable.");
-            return;
-        }
-
-        doorCoordinator.Arrive(doorSessionKey, currentRequestKey);
+        aircraft.ArriveAtCargoDoors(currentRequestKey);
         phaseElapsedGameSeconds = 0f;
         state = JobState.WaitingForCargoDoors;
         jobStatus = "Waiting for shared aircraft cargo doors";
@@ -546,8 +534,7 @@ private void CollectAndReservePackages()
     {
         if (state == JobState.WaitingForCargoDoors)
         {
-            if (doorCoordinator == null ||
-                !doorCoordinator.AreDoorsOpen(doorSessionKey))
+            if (aircraft == null || !aircraft.IsCargoDoorOpen)
             {
                 return;
             }
@@ -596,10 +583,8 @@ private void CollectAndReservePackages()
                     break;
 
                 case JobState.ClosingCargoDoors:
-                    if (doorCoordinator == null ||
-                        !doorCoordinator.CanDepartAfterClosing(
-                            doorSessionKey,
-                            currentRequestKey))
+                    if (aircraft != null &&
+                        !aircraft.CanDepartAfterCargoDoorsClose(currentRequestKey))
                     {
                         return;
                     }
@@ -616,9 +601,8 @@ private void CollectAndReservePackages()
 
     private void CompleteSharedDoorAccess()
     {
-        bool lastTug = doorCoordinator != null &&
-            doorCoordinator.CompleteParticipant(
-                doorSessionKey,
+        bool lastTug = aircraft != null &&
+            aircraft.CompleteCargoDoorParticipant(
                 currentRequestKey,
                 manifest.AvailableOutgoingBaggage > 0 ||
                 manifest.AvailableIncomingBaggage > 0
@@ -849,10 +833,9 @@ private void CollectAndReservePackages()
             }
         }
 
-        if (doorCoordinator != null)
+        if (aircraft != null)
         {
-            doorCoordinator.CancelParticipant(
-                doorSessionKey,
+            aircraft.CancelCargoDoorParticipant(
                 currentRequestKey,
                 manifest != null &&
                 (manifest.AvailableOutgoingBaggage > 0 ||
@@ -884,8 +867,6 @@ private void CollectAndReservePackages()
     {
         aircraft = null;
         manifest = null;
-        doorCoordinator = null;
-        doorSessionKey = string.Empty;
         actualGate = null;
         cargoZone = null;
         currentOperationId = string.Empty;
