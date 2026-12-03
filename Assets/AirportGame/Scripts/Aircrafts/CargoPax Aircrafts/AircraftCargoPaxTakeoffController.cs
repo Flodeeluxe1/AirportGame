@@ -86,7 +86,6 @@ public class AircraftCargoPaxTakeoffController : MonoBehaviour
     private Vector3 runwayCenter;
     private float runwayLength;
     private float runwaySurfaceY;
-    private float groundLevelY;
 
     public TakeoffState CurrentState => currentState;
 
@@ -199,6 +198,9 @@ public class AircraftCargoPaxTakeoffController : MonoBehaviour
             aircraftStatus = GetComponent<AircraftStatus>();
 
         if (rootBoxCollider == null)
+            rootBoxCollider = GetComponent<BoxCollider>();
+
+        if (rootBoxCollider == null)
         {
             debugStatus = "Cannot take off: root BoxCollider is missing.";
             LogError($"{name}: {debugStatus}", this);
@@ -212,7 +214,7 @@ public class AircraftCargoPaxTakeoffController : MonoBehaviour
 
     private float GetRootColliderBottomOffset()
     {
-        BoxCollider collider = GetComponent<BoxCollider>();
+        BoxCollider collider = rootBoxCollider;
         if (collider == null || !collider.enabled)
             return 0f;
 
@@ -433,6 +435,7 @@ public class AircraftCargoPaxTakeoffController : MonoBehaviour
         {
             currentNoseUpDegrees = targetNoseUpDegrees;
             ApplyTakeoffOrientation(currentNoseUpDegrees);
+            SetRootColliderBottomHeight(runwaySurfaceY + currentAltitudeAboveRunway);
 
             SetOperationalState(TakeoffState.Climbing);
             debugStatus =
