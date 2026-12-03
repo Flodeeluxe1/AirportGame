@@ -620,7 +620,8 @@ private void CollectAndReservePackages()
         bool lastTug = doorCoordinator != null &&
             doorCoordinator.CompleteParticipant(
                 doorSessionKey,
-                currentRequestKey
+                currentRequestKey,
+                manifest.AvailableOutgoingBaggage > 0
             );
 
         phaseElapsedGameSeconds = 0f;
