@@ -158,7 +158,10 @@ public class AirportCargoDoorCoordinator : MonoBehaviour
     /// <summary>
     /// Releases a participant after a failed job so it cannot block later work.
     /// </summary>
-    public void CancelParticipant(string sessionKey, string requestKey)
+    public void CancelParticipant(
+        string sessionKey,
+        string requestKey,
+        bool hasMoreWork)
     {
         if (!TryGetSession(sessionKey, out DoorSession session) ||
             string.IsNullOrWhiteSpace(requestKey))
@@ -168,8 +171,17 @@ public class AirportCargoDoorCoordinator : MonoBehaviour
 
         session.participants.Remove(requestKey);
 
-        if (session.participants.Count == 0 &&
-            session.state != DoorState.Closed)
+        if (session.participants.Count > 0 || hasMoreWork)
+        {
+            if (session.state != DoorState.Closed)
+                session.state = DoorState.Open;
+
+            session.elapsedGameSeconds = 0f;
+            session.closingOwnerRequestKey = null;
+            return;
+        }
+
+        if (session.state != DoorState.Closed)
         {
             session.state = DoorState.Closing;
             session.elapsedGameSeconds = 0f;
