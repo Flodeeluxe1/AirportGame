@@ -729,27 +729,19 @@ public class AirportBaggageDispatcher : MonoBehaviour
             return;
         }
 
-        AirportCargoDoorCoordinator doorCoordinator =
-            AirportCargoDoorCoordinator.GetOrCreate(request.Aircraft);
-        if (doorCoordinator != null)
-        {
-            AircraftLoadingManifest manifest =
-                request.Aircraft != null
-                    ? request.Aircraft.LoadingManifest
-                    : null;
+        AircraftLoadingManifest manifest =
+            request.Aircraft != null
+                ? request.Aircraft.LoadingManifest
+                : null;
 
-            bool hasMoreWork = manifest != null &&
-                (manifest.HasIncomingBaggageRemaining ||
-                 manifest.HasOutgoingBaggageRemaining);
+        bool hasMoreWork = manifest != null &&
+            (manifest.HasIncomingBaggageRemaining ||
+             manifest.HasOutgoingBaggageRemaining);
 
-            doorCoordinator.CancelParticipant(
-                AirportCargoDoorCoordinator.GetSessionKey(
-                    request.OperationId
-                ),
-                requestKey,
-                hasMoreWork
-            );
-        }
+        request.Aircraft?.CancelCargoDoorParticipant(
+            requestKey,
+            hasMoreWork
+        );
 
         request.Status = RequestStatus.Cancelled;
         request.AssignedVehicle = null;
@@ -1165,17 +1157,9 @@ public class AirportBaggageDispatcher : MonoBehaviour
                 continue;
             }
 
-            AirportCargoDoorCoordinator doorCoordinator =
-                AirportCargoDoorCoordinator.GetOrCreate(request.Aircraft);
-            if (doorCoordinator != null)
-            {
-                doorCoordinator.RegisterParticipant(
-                    AirportCargoDoorCoordinator.GetSessionKey(
-                        request.OperationId
-                    ),
-                    request.RequestKey
-                );
-            }
+            request.Aircraft?.RegisterCargoDoorParticipant(
+                request.RequestKey
+            );
 
             if (request.Type == RequestType.Incoming)
             {
