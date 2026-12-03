@@ -76,6 +76,8 @@ public class AirportGroundVehicleMovement : MonoBehaviour
     private readonly List<Vector3> movementPath =
         new List<Vector3>();
 
+    private AirportVehicleTrafficFollowing trafficFollowing;
+
     // Reused A* workspace, following the pedestrian pathfinder's allocation-
     // conscious implementation. Searches run sequentially on Unity's main thread.
     private readonly List<VehicleOpenNode> pathOpenSet =
@@ -153,6 +155,8 @@ public class AirportGroundVehicleMovement : MonoBehaviour
 
     private void Awake()
     {
+        trafficFollowing = GetComponent<AirportVehicleTrafficFollowing>();
+
         if (gridManager == null)
             gridManager = FindAnyObjectByType<GridManager>();
 
@@ -293,6 +297,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         isMoving = false;
         isCalculatingPath = false;
         movementPath.Clear();
+        trafficFollowing?.ResetRoute();
         currentWaypointIndex = 0;
         routeCellCount = 0;
         movementStatus = "Calculating route";
@@ -671,6 +676,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         }
 
         BuildFinalParkingCurve();
+        trafficFollowing?.SetPlannedRoute(cells, gridManager);
 
         currentWaypointIndex = 0;
         while (currentWaypointIndex < movementPath.Count &&
@@ -1411,6 +1417,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         pathGScore.Clear();
         pathClosedSet.Clear();
         movementPath.Clear();
+        trafficFollowing?.ResetRoute();
         currentWaypointIndex = 0;
         movementStatus = "Stopped";
     }
@@ -1424,6 +1431,12 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         }
 
         float remainingTime = GameTimeManager.SimulationDeltaTime;
+        float frameMovementSpeed = trafficFollowing != null
+            ? trafficFollowing.GetFollowingSpeed(
+                movementSpeed,
+                transform.position,
+                transform.forward)
+            : movementSpeed;
         const int maxWaypointsPerUpdate = 64;
 
         for (int step = 0;
@@ -1447,12 +1460,12 @@ public class AirportGroundVehicleMovement : MonoBehaviour
                 continue;
             }
 
-            if (movementSpeed <= 0.001f)
+            if (frameMovementSpeed <= 0.001f)
                 return;
 
-            float timeToWaypoint = distance / movementSpeed;
+            float timeToWaypoint = distance / frameMovementSpeed;
             float segmentTime = Mathf.Min(remainingTime, timeToWaypoint);
-            float travelDistance = movementSpeed * segmentTime;
+            float travelDistance = frameMovementSpeed * segmentTime;
 
             Quaternion targetRotation = Quaternion.LookRotation(
                 direction.normalized,
@@ -1523,6 +1536,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         isMoving = false;
         currentWaypointIndex = movementPath.Count;
         movementStatus = "Arrived";
+        trafficFollowing?.ResetRoute();
 
         Log(
             $"{name}: Reached destination and completed the parking approach.",
@@ -1538,6 +1552,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
     {
         isMoving = false;
         isCalculatingPath = false;
+        trafficFollowing?.ResetRoute();
         movementStatus = "Failed: " + reason;
 
         LogWarning(
