@@ -271,7 +271,7 @@ public class AirportCargoIncomingBaggageJob : MonoBehaviour
                 break;
 
             case JobState.ClosingCargoDoors:
-                UpdateClosingDoors(deltaGameSeconds);
+                UpdateClosingDoors();
                 break;
 
             case JobState.DrivingToCargoZone:
@@ -353,7 +353,7 @@ public class AirportCargoIncomingBaggageJob : MonoBehaviour
         }
     }
 
-    private void UpdateClosingDoors(float deltaGameSeconds)
+    private void UpdateClosingDoors()
     {
         if (doorCoordinator == null ||
             !doorCoordinator.CanDepartAfterClosing(
