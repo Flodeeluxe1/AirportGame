@@ -13,18 +13,40 @@ public class AircraftHobbyLandingController : MonoBehaviour
 
     private float GetColliderBottomOffset()
     {
-        return rootBoxCollider != null && rootBoxCollider.enabled
-            ? rootBoxCollider.bounds.min.y - transform.position.y
-            : 0f;
+        if (rootBoxCollider == null || !rootBoxCollider.enabled)
+            return 0f;
+
+        // Calculate the lowest world-space point of the root BoxCollider
+        // from its local box and transformed axes. Avoid Collider.bounds,
+        // which asks Unity to build a world AABB.
+        Vector3 worldCenter = transform.TransformPoint(rootBoxCollider.center);
+        Vector3 halfSize = rootBoxCollider.size * 0.5f;
+        Vector3 halfAxisX = transform.TransformVector(Vector3.right * halfSize.x);
+        Vector3 halfAxisY = transform.TransformVector(Vector3.up * halfSize.y);
+        Vector3 halfAxisZ = transform.TransformVector(Vector3.forward * halfSize.z);
+
+        float bottomY = worldCenter.y -
+            Mathf.Abs(halfAxisX.y) -
+            Mathf.Abs(halfAxisY.y) -
+            Mathf.Abs(halfAxisZ.y);
+
+        return bottomY - transform.position.y;
     }
 
     private void SetColliderBottomHeight(float targetBottomY)
     {
+        if (float.IsNaN(targetBottomY) || float.IsInfinity(targetBottomY))
+            return;
+
         Vector3 position = transform.position;
-        position.y += targetBottomY -
-            (rootBoxCollider != null && rootBoxCollider.enabled
-                ? rootBoxCollider.bounds.min.y
-                : position.y);
+        float currentBottomY = position.y + GetColliderBottomOffset();
+        if (float.IsNaN(currentBottomY) || float.IsInfinity(currentBottomY))
+            return;
+
+        position.y += targetBottomY - currentBottomY;
+        if (float.IsNaN(position.y) || float.IsInfinity(position.y))
+            return;
+
         transform.position = position;
     }
 
