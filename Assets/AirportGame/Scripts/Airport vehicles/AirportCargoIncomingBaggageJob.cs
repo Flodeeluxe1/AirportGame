@@ -526,15 +526,16 @@ public class AirportCargoIncomingBaggageJob : MonoBehaviour
 
     private void AbortJob(string reason)
     {
+        ReleaseUntransferredReservations();
+
         if (doorCoordinator != null)
         {
             doorCoordinator.CancelParticipant(
                 doorSessionKey,
-                currentRequestKey
+                currentRequestKey,
+                manifest != null && manifest.AvailableIncomingBaggage > 0
             );
         }
-
-        ReleaseUntransferredReservations();
 
         LogWarning(
             $"{name}: Incoming baggage job failed. {reason}",
