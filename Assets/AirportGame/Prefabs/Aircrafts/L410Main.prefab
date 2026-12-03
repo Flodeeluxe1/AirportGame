@@ -39,7 +39,7 @@ Transform:
   m_GameObject: {fileID: 3545578725970996442}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 34.4, y: -0.2, z: 38.11}
+  m_LocalPosition: {x: 34.4, y: 0, z: 38.11}
   m_LocalScale: {x: 2, y: 2, z: 2}
   m_ConstrainProportionsScale: 1
   m_Children:
@@ -268,6 +268,10 @@ MonoBehaviour:
   externalFuelingControlled: 0
   fuelTruckRequestRetryTimer: 0
   externalCleaningControlled: 0
+  externalDeboardingControlled: 0
+  externalBoardingControlled: 0
+  deboardingStartDelayRemaining: 0
+  deboardingStartPending: 0
   cleaningVehicleRequestRetryTimer: 0
   baggageVehicleRequestRetryTimer: 0
 --- !u!114 &-2652892901643927754
@@ -393,13 +397,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::AircraftTaxiTrafficFollowing
   logToConsole: 0
-  trafficLayer:
-    serializedVersion: 2
-    m_Bits: 128
-  trafficDetectionDistance: 8
+  routeMatchTolerance: 2
   safeFollowingDistance: 3
-  rayOriginHeight: 0.5
-  rayOriginForwardOffset: 1
   acceleration: 1.5
   braking: 3
   debugCurrentSpeed: 0
@@ -408,10 +407,9 @@ MonoBehaviour:
   debugTrafficDecision: Not tested
   debugATCClearance: Not requested
   debugCurrentGridCell: {x: 0, y: 0}
-  debugForwardRay: Not scanned
-  debugLeftRay: Not scanned
-  debugRightRay: Not scanned
-  debugRaycastSummary: No raycast performed yet.
+  debugRouteMatch: Not evaluated
+  debugFollowingGap: 0
+  debugFollowingAircraft: None
 --- !u!114 &-5377837908492148942
 MonoBehaviour:
   m_ObjectHideFlags: 0

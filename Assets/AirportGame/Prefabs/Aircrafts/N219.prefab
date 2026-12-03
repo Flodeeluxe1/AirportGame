@@ -26,7 +26,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 329bd202958094e408464039e61f03d4, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 0.0000013580429
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 329bd202958094e408464039e61f03d4, type: 3}
       propertyPath: m_LocalPosition.z
@@ -234,6 +234,8 @@ MonoBehaviour:
   totalOutgoingBaggageLoaded: 0
   remainingOutgoingBaggage: 0
   reservedOutgoingBaggage: 0
+  remainingPassengerBaggage: 0
+  totalCommercialOutgoingBaggageLoaded: 0
 --- !u!114 &-8668039679596606552
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -371,6 +373,10 @@ MonoBehaviour:
   externalFuelingControlled: 0
   fuelTruckRequestRetryTimer: 0
   externalCleaningControlled: 0
+  externalDeboardingControlled: 0
+  externalBoardingControlled: 0
+  deboardingStartDelayRemaining: 0
+  deboardingStartPending: 0
   cleaningVehicleRequestRetryTimer: 0
   baggageVehicleRequestRetryTimer: 0
 --- !u!114 &5518959303240577811
@@ -496,13 +502,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::AircraftTaxiTrafficFollowing
   logToConsole: 0
-  trafficLayer:
-    serializedVersion: 2
-    m_Bits: 128
-  trafficDetectionDistance: 10
+  routeMatchTolerance: 2
   safeFollowingDistance: 7
-  rayOriginHeight: 0.5
-  rayOriginForwardOffset: 5
   acceleration: 0.3
   braking: 3
   debugCurrentSpeed: 0
@@ -511,10 +512,9 @@ MonoBehaviour:
   debugTrafficDecision: Not tested
   debugATCClearance: Not requested
   debugCurrentGridCell: {x: 0, y: 0}
-  debugForwardRay: Not scanned
-  debugLeftRay: Not scanned
-  debugRightRay: Not scanned
-  debugRaycastSummary: No raycast performed yet.
+  debugRouteMatch: Not evaluated
+  debugFollowingGap: 0
+  debugFollowingAircraft: None
 --- !u!114 &5716687695038995830
 MonoBehaviour:
   m_ObjectHideFlags: 0

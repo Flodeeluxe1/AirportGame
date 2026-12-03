@@ -40,7 +40,7 @@ Transform:
   m_GameObject: {fileID: 411983450407012736}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 26.99, y: 1.21, z: 54.78}
+  m_LocalPosition: {x: 26.99, y: 0, z: 54.78}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -153,6 +153,8 @@ MonoBehaviour:
   totalOutgoingBaggageLoaded: 0
   remainingOutgoingBaggage: 0
   reservedOutgoingBaggage: 0
+  remainingPassengerBaggage: 0
+  totalCommercialOutgoingBaggageLoaded: 0
 --- !u!114 &-7700890479519167312
 MonoBehaviour:
   m_ObjectHideFlags: 0

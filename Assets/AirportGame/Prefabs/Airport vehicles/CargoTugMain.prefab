@@ -138,6 +138,7 @@ MonoBehaviour:
   cargoBoxPrefab: {fileID: 2704268867500195016, guid: eac10ae4add626d4fb7013f86e41d626, type: 3}
   gameTimeManager: {fileID: 0}
   currentOperationId: 
+  currentRequestKey: 
   jobStatus: Idle
   reservedPackageCount: 0
   transferredPackageCount: 0
@@ -158,6 +159,7 @@ MonoBehaviour:
   gameTimeManager: {fileID: 0}
   jobStatus: Idle
   currentOperationId: 
+  currentRequestKey: 
   reservedPackageCount: 0
   loadedPackageCount: 0
   phaseElapsedGameSeconds: 0
@@ -186,8 +188,8 @@ MonoBehaviour:
   runwayMovementCost: 100
   pedestrianTarmacMovementCost: 8
   roadMovementCost: 32
-  foundationClearance: 0
-  runwayClearance: 0
+  foundationClearance: 1
+  runwayClearance: 1
   maxPathNodesPerFrame: 50
   lastPathSearchFrames: 0
   lastPathSearchExpandedCells: 0
@@ -205,6 +207,22 @@ MonoBehaviour:
   movementStatus: Idle
   routeCellCount: 0
   currentWaypointIndex: 0
+--- !u!114 &8000000000000000002
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1970913010140861768}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a9c31d7e5b824f06a1d9e3c7b2f84560, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::AirportVehicleTrafficFollowing
+  desiredFollowingDistance: 2.5
+  routeMatchTolerance: 2.5
+  acceleration: 1
+  braking: 3
 --- !u!1 &7085189830102814123
 GameObject:
   m_ObjectHideFlags: 0
@@ -305,19 +323,3 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 3248753907819245599, guid: 37a542770b5a2d24786c9fa66eb93a14, type: 3}
   m_PrefabInstance: {fileID: 5463972992204059384}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &8000000000000000002
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1970913010140861768}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: a9c31d7e5b824f06a1d9e3c7b2f84560, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::AirportVehicleTrafficFollowing
-  desiredFollowingDistance: 2.5
-  routeMatchTolerance: 2.5
-  acceleration: 4
-  braking: 8
