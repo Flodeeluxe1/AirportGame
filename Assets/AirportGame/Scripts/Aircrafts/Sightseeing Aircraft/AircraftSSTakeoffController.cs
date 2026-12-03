@@ -224,16 +224,6 @@ public class AircraftSSTakeoffController : MonoBehaviour
         if (gridManager == null)
             gridManager = FindAnyObjectByType<GridManager>();
 
-        if (rootBoxCollider == null)
-            rootBoxCollider = GetComponent<BoxCollider>();
-
-        if (rootBoxCollider == null)
-        {
-            debugStatus = "Cannot take off: root BoxCollider is missing.";
-            LogError($"{name}: {debugStatus}", this);
-            return false;
-        }
-
         if (aircraftCollider == null)
             aircraftCollider = GetComponentInChildren<BoxCollider>(true);
 
@@ -313,6 +303,13 @@ public class AircraftSSTakeoffController : MonoBehaviour
                 out runwaySurfaceY))
         {
             debugStatus = "Cannot take off: runway geometry is unavailable.";
+            LogError($"{name}: {debugStatus}", this);
+            return false;
+        }
+
+        if (rootBoxCollider == null)
+        {
+            debugStatus = "Cannot take off: root BoxCollider is missing.";
             LogError($"{name}: {debugStatus}", this);
             return false;
         }
@@ -766,7 +763,6 @@ public class AircraftSSTakeoffController : MonoBehaviour
         runwayCenter = Vector3.zero;
         runwayLength = 0f;
         runwaySurfaceY = 0f;
-        groundLevelY = transform.position.y;
         rotationTriggerSpeedKnots = 0f;
         sightseeingCruiseActive = false;
         returnLandingStarted = false;
