@@ -28,10 +28,10 @@ public sealed class AirportVehicleTrafficFollowing : MonoBehaviour
     private readonly List<Vector2Int> routeCells = new List<Vector2Int>();
     private readonly List<float> cumulativeDistances = new List<float>();
     private readonly List<float> segmentLengths = new List<float>();
-    private readonly Dictionary<ulong, int> directedEdgeIndices =
-        new Dictionary<ulong, int>();
-
-    private GridManager gridManager;
+    private readonly List<Vector3> routeWorldPoints = new List<Vector3>();
+    private readonly List<Vector3> segmentDirections = new List<Vector3>();
+    private readonly Dictionary<DirectedEdgeKey, int> directedEdgeIndices =
+        new Dictionary<DirectedEdgeKey, int>();
     private BoxCollider vehicleCollider;
     private float currentSpeed;
     private bool hasRoute;
@@ -74,24 +74,30 @@ public sealed class AirportVehicleTrafficFollowing : MonoBehaviour
         if (plannedRoute == null || plannedRoute.Count < 2 || grid == null)
             return;
 
-        gridManager = grid;
         routeCells.AddRange(plannedRoute);
         cumulativeDistances.Add(0f);
+
+        for (int i = 0; i < routeCells.Count; i++)
+        {
+            Vector3 point = grid.GridToWorldCenter(routeCells[i]);
+            point.y = 0f;
+            routeWorldPoints.Add(point);
+        }
 
         float totalDistance = 0f;
         for (int i = 0; i < routeCells.Count - 1; i++)
         {
-            Vector3 from = gridManager.GridToWorldCenter(routeCells[i]);
-            Vector3 to = gridManager.GridToWorldCenter(routeCells[i + 1]);
-            from.y = 0f;
-            to.y = 0f;
-
-            float length = Vector3.Distance(from, to);
+            Vector3 from = routeWorldPoints[i];
+            Vector3 to = routeWorldPoints[i + 1];
+            Vector3 segment = to - from;
+            float length = segment.magnitude;
             segmentLengths.Add(length);
+            segmentDirections.Add(length > 0.001f ? segment / length : Vector3.zero);
             totalDistance += length;
             cumulativeDistances.Add(totalDistance);
 
-            ulong key = MakeDirectedEdgeKey(routeCells[i], routeCells[i + 1]);
+            DirectedEdgeKey key = new DirectedEdgeKey(
+                routeCells[i], routeCells[i + 1]);
             if (!directedEdgeIndices.ContainsKey(key))
                 directedEdgeIndices.Add(key, i);
         }
@@ -186,7 +192,8 @@ public sealed class AirportVehicleTrafficFollowing : MonoBehaviour
         cumulativeDistances.Clear();
         segmentLengths.Clear();
         directedEdgeIndices.Clear();
-        gridManager = null;
+        routeWorldPoints.Clear();
+        segmentDirections.Clear();
         hasRoute = false;
         hasProgress = false;
         currentEdgeKey = 0;
@@ -209,8 +216,8 @@ public sealed class AirportVehicleTrafficFollowing : MonoBehaviour
             if (length <= 0.001f)
                 continue;
 
-            Vector3 a = gridManager.GridToWorldCenter(routeCells[i]);
-            Vector3 b = gridManager.GridToWorldCenter(routeCells[i + 1]);
+            Vector3 a = routeWorldPoints[i];
+            Vector3 b = routeWorldPoints[i + 1];
             a.y = position.y;
             b.y = position.y;
 
@@ -259,14 +266,7 @@ public sealed class AirportVehicleTrafficFollowing : MonoBehaviour
 
     private Vector3 GetSegmentDirection(int segmentIndex)
     {
-        Vector3 from = gridManager.GridToWorldCenter(routeCells[segmentIndex]);
-        Vector3 to = gridManager.GridToWorldCenter(routeCells[segmentIndex + 1]);
-        from.y = 0f;
-        to.y = 0f;
-        Vector3 direction = to - from;
-        return direction.sqrMagnitude > 0.0001f
-            ? direction.normalized
-            : Vector3.zero;
+        return segmentDirections[segmentIndex];
     }
 
     private bool TryGetProjectedColliderExtents(
@@ -309,19 +309,33 @@ public sealed class AirportVehicleTrafficFollowing : MonoBehaviour
         return true;
     }
 
-    private static ulong MakeDirectedEdgeKey(Vector2Int from, Vector2Int to)
+    private struct DirectedEdgeKey : System.IEquatable<DirectedEdgeKey>
     {
-        // Preserve signed grid coordinates while packing both cells into 64 bits.
-        uint fromX = unchecked((uint)from.x);
-        uint fromY = unchecked((uint)from.y);
-        uint toX = unchecked((uint)to.x);
-        uint toY = unchecked((uint)to.y);
+        private readonly Vector2Int from;
+        private readonly Vector2Int to;
 
-        // A directed edge is uniquely represented by its starting cell and
-        // direction; grid routes only move to one of the eight neighbours.
-        int dx = to.x - from.x;
-        int dy = to.y - from.y;
-        uint direction = (uint)((dx + 1) * 3 + (dy + 1));
-        return ((ulong)fromX << 32) ^ ((ulong)fromY << 8) ^ direction;
+        public DirectedEdgeKey(Vector2Int from, Vector2Int to)
+        {
+            this.from = from;
+            this.to = to;
+        }
+
+        public bool Equals(DirectedEdgeKey other)
+        {
+            return from == other.from && to == other.to;
+        }
+
+        public override bool Equals(object obj)
+        {
+            return obj is DirectedEdgeKey other && Equals(other);
+        }
+
+        public override int GetHashCode()
+        {
+            unchecked
+            {
+                return (from.GetHashCode() * 397) ^ to.GetHashCode();
+            }
+        }
     }
 }
