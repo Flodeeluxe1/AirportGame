@@ -733,12 +733,23 @@ public class AirportBaggageDispatcher : MonoBehaviour
             AirportCargoDoorCoordinator.GetOrCreate(request.Aircraft);
         if (doorCoordinator != null)
         {
+            AircraftLoadingManifest manifest =
+                request.Aircraft != null
+                    ? request.Aircraft.LoadingManifest
+                    : null;
+
+            bool hasMoreWork = manifest != null &&
+                (request.Type == RequestType.Incoming
+                    ? manifest.AvailableIncomingBaggage > 0
+                    : manifest.AvailableOutgoingBaggage > 0);
+
             doorCoordinator.CancelParticipant(
                 AirportCargoDoorCoordinator.GetSessionKey(
                     request.OperationId,
                     request.Type == RequestType.Incoming
                 ),
-                requestKey
+                requestKey,
+                hasMoreWork
             );
         }
 
