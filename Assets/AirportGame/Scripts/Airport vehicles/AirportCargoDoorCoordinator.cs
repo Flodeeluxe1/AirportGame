@@ -108,7 +108,10 @@ public class AirportCargoDoorCoordinator : MonoBehaviour
     /// Releases a tug after its baggage transfer. Returns true only for the
     /// last participant, which must wait for the shared close cycle.
     /// </summary>
-    public bool CompleteParticipant(string sessionKey, string requestKey)
+    public bool CompleteParticipant(
+        string sessionKey,
+        string requestKey,
+        bool hasMoreWork)
     {
         if (!TryGetSession(sessionKey, out DoorSession session) ||
             string.IsNullOrWhiteSpace(requestKey))
@@ -118,8 +121,17 @@ public class AirportCargoDoorCoordinator : MonoBehaviour
 
         session.participants.Remove(requestKey);
 
-        if (session.participants.Count > 0)
+        if (session.participants.Count > 0 || hasMoreWork)
+        {
+            // Keep the doors open across capacity-limited trips. The next tug
+            // can return to an already-open aircraft without another delay.
+            if (session.state != DoorState.Closed)
+                session.state = DoorState.Open;
+
+            session.elapsedGameSeconds = 0f;
+            session.closingOwnerRequestKey = null;
             return false;
+        }
 
         session.state = DoorState.Closing;
         session.elapsedGameSeconds = 0f;
