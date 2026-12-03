@@ -739,14 +739,12 @@ public class AirportBaggageDispatcher : MonoBehaviour
                     : null;
 
             bool hasMoreWork = manifest != null &&
-                (request.Type == RequestType.Incoming
-                    ? manifest.AvailableIncomingBaggage > 0
-                    : manifest.AvailableOutgoingBaggage > 0);
+                (manifest.HasIncomingBaggageRemaining ||
+                 manifest.HasOutgoingBaggageRemaining);
 
             doorCoordinator.CancelParticipant(
                 AirportCargoDoorCoordinator.GetSessionKey(
-                    request.OperationId,
-                    request.Type == RequestType.Incoming
+                    request.OperationId
                 ),
                 requestKey,
                 hasMoreWork
@@ -1173,8 +1171,7 @@ public class AirportBaggageDispatcher : MonoBehaviour
             {
                 doorCoordinator.RegisterParticipant(
                     AirportCargoDoorCoordinator.GetSessionKey(
-                        request.OperationId,
-                        request.Type == RequestType.Incoming
+                        request.OperationId
                     ),
                     request.RequestKey
                 );
