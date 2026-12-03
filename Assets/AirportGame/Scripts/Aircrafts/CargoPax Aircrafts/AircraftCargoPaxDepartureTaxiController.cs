@@ -90,6 +90,7 @@ public class AircraftCargoPaxDepartureTaxiController : MonoBehaviour
     [SerializeField] private string debugTakeoffHeading = "None";
     [SerializeField] private string debugStatus = "Waiting for gate exit";
 
+    private BoxCollider rootBoxCollider;
     private AircraftTaxiTrafficFollowing trafficFollowing;
     private IReadOnlyList<Vector2Int> lastPublishedTaxiRoute;
 
@@ -679,7 +680,10 @@ public class AircraftCargoPaxDepartureTaxiController : MonoBehaviour
 
     private float GetRootColliderBottomOffset()
     {
-        BoxCollider collider = GetComponent<BoxCollider>();
+        if (rootBoxCollider == null)
+            rootBoxCollider = GetComponent<BoxCollider>();
+
+        BoxCollider collider = rootBoxCollider;
         if (collider == null || !collider.enabled)
             return 0f;
 
