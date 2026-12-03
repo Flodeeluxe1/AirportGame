@@ -80,6 +80,7 @@ public class AircraftCargoPaxTakeoffController : MonoBehaviour
     [SerializeField] private bool runwayReservationReleased;
     [SerializeField] private string debugStatus = "Waiting for line-up";
 
+    private BoxCollider rootBoxCollider;
     private AircraftRunway selectedRunway;
     private Vector3 takeoffDirection;
     private Vector3 runwayCenter;
@@ -175,6 +176,9 @@ public class AircraftCargoPaxTakeoffController : MonoBehaviour
 
     private void ResolveReferences()
     {
+        if (rootBoxCollider == null)
+            rootBoxCollider = GetComponent<BoxCollider>();
+
         if (departureController == null)
             departureController =
                 GetComponent<AircraftCargoPaxDepartureTaxiController>();
@@ -194,9 +198,57 @@ public class AircraftCargoPaxTakeoffController : MonoBehaviour
         if (aircraftStatus == null)
             aircraftStatus = GetComponent<AircraftStatus>();
 
+        if (rootBoxCollider == null)
+        {
+            debugStatus = "Cannot take off: root BoxCollider is missing.";
+            LogError($"{name}: {debugStatus}", this);
+            return false;
+        }
+
         if (aircraftCollider == null)
             aircraftCollider =
                 GetComponentInChildren<BoxCollider>(true);
+    }
+
+    private float GetRootColliderBottomOffset()
+    {
+        BoxCollider collider = GetComponent<BoxCollider>();
+        if (collider == null || !collider.enabled)
+            return 0f;
+
+        Vector3 worldCenter = transform.TransformPoint(collider.center);
+        Vector3 halfSize = collider.size * 0.5f;
+        Vector3 halfX = transform.TransformVector(Vector3.right * halfSize.x);
+        Vector3 halfY = transform.TransformVector(Vector3.up * halfSize.y);
+        Vector3 halfZ = transform.TransformVector(Vector3.forward * halfSize.z);
+
+        return worldCenter.y -
+            Mathf.Abs(halfX.y) -
+            Mathf.Abs(halfY.y) -
+            Mathf.Abs(halfZ.y) -
+            transform.position.y;
+    }
+
+    private float GetRootColliderBottomHeight()
+    {
+        return transform.position.y + GetRootColliderBottomOffset();
+    }
+
+    private void SetRootColliderBottomHeight(float targetBottomY)
+    {
+        if (float.IsNaN(targetBottomY) || float.IsInfinity(targetBottomY))
+            return;
+
+        float currentBottomY = GetRootColliderBottomHeight();
+        if (float.IsNaN(currentBottomY) || float.IsInfinity(currentBottomY))
+            return;
+
+        Vector3 position = transform.position;
+        position.y += targetBottomY - currentBottomY;
+        if (float.IsNaN(position.y) || float.IsInfinity(position.y))
+            return;
+
+        transform.position = position;
     }
 
     private float GetSimulationDeltaTime()
@@ -256,7 +308,6 @@ public class AircraftCargoPaxTakeoffController : MonoBehaviour
 
         takeoffDirection.Normalize();
 
-        groundLevelY = transform.position.y;
         currentSpeedKnots = 0f;
         currentNoseUpDegrees = 0f;
 
@@ -265,12 +316,12 @@ public class AircraftCargoPaxTakeoffController : MonoBehaviour
         rotationTriggerSpeedKnots =
             takeoffSpeedKnots * rotationStartSpeedFraction;
 
-        currentAltitudeAboveRunway =
-            Mathf.Max(0f, transform.position.y - runwaySurfaceY);
+        currentAltitudeAboveRunway = 0f;
 
         runwayReservationReleased = false;
 
         ApplyTakeoffOrientation(0f);
+        SetRootColliderBottomHeight(runwaySurfaceY);
 
         SetOperationalState(TakeoffState.TakeoffRoll);
         debugStatus =
@@ -297,6 +348,7 @@ public class AircraftCargoPaxTakeoffController : MonoBehaviour
         MoveAlongRunway(averageSpeed, deltaTime, false);
 
         ApplyTakeoffOrientation(0f);
+        SetRootColliderBottomHeight(runwaySurfaceY);
         UpdateRunwayReservation();
 
         debugStatus =
@@ -369,6 +421,7 @@ public class AircraftCargoPaxTakeoffController : MonoBehaviour
         );
 
         ApplyTakeoffOrientation(currentNoseUpDegrees);
+        SetRootColliderBottomHeight(runwaySurfaceY + currentAltitudeAboveRunway + verticalDistance);
         UpdateAltitude();
         UpdateRunwayReservation();
 
@@ -414,7 +467,7 @@ public class AircraftCargoPaxTakeoffController : MonoBehaviour
             runwaySurfaceY + targetAltitudeAboveRunway;
 
         float remainingAltitude =
-            targetY - transform.position.y;
+            targetY - GetRootColliderBottomHeight();
 
         if (verticalDistance >= remainingAltitude)
         {
@@ -438,6 +491,7 @@ public class AircraftCargoPaxTakeoffController : MonoBehaviour
         );
 
         ApplyTakeoffOrientation(targetNoseUpDegrees);
+        SetRootColliderBottomHeight(runwaySurfaceY + currentAltitudeAboveRunway + verticalDistance);
         UpdateAltitude();
         UpdateRunwayReservation();
 
@@ -466,8 +520,7 @@ public class AircraftCargoPaxTakeoffController : MonoBehaviour
 
         if (allowVerticalMovement)
             position.y += verticalDistance;
-        else
-            position.y = groundLevelY;
+        // Ground height is corrected from the root collider after orientation is applied.
 
         transform.position = position;
     }
@@ -495,7 +548,7 @@ public class AircraftCargoPaxTakeoffController : MonoBehaviour
     private void UpdateAltitude()
     {
         currentAltitudeAboveRunway =
-            Mathf.Max(0f, transform.position.y - runwaySurfaceY);
+            Mathf.Max(0f, GetRootColliderBottomHeight() - runwaySurfaceY);
     }
 
     private void CheckTargetAltitude()
