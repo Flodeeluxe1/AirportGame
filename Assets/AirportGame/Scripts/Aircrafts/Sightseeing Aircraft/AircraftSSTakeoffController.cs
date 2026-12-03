@@ -317,6 +317,13 @@ public class AircraftSSTakeoffController : MonoBehaviour
             return false;
         }
 
+        if (rootBoxCollider == null)
+        {
+            debugStatus = "Cannot take off: root BoxCollider is missing.";
+            LogError($"{name}: {debugStatus}", this);
+            return false;
+        }
+
         takeoffDirection = departureController.TakeoffDirection;
         takeoffDirection.y = 0f;
 
