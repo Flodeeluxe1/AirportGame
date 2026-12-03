@@ -198,6 +198,9 @@ public class AircraftCargoPaxDepartureTaxiController : MonoBehaviour
 
     private void ResolveReferences()
     {
+        if (rootBoxCollider == null)
+            rootBoxCollider = GetComponent<BoxCollider>();
+
         if (gateExitController == null)
             gateExitController =
                 GetComponent<AircraftCargoPaxGateExitController>();
