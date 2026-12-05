@@ -1740,7 +1740,6 @@ public class PassengerCoordinator : MonoBehaviour
             if (pair.Key != null)
                 pair.Key.ReachedBaggageClaim -= HandlePassengerReachedBaggageClaim;
         }
-        incomingPassengersWaitingForBaggage.Clear();
 
         foreach (KeyValuePair<TrafficTestVehicle, OutgoingCarDropoffGroup> pair in outgoingCarGroupsByVehicle)
         {
@@ -1810,6 +1809,18 @@ public class PassengerCoordinator : MonoBehaviour
 
             for (int i = 0; i < alreadyWaiting.Count; i++)
                 HandlePassengerReachedBusStop(alreadyWaiting[i]);
+
+            foreach (KeyValuePair<AirlinePassengerAgent, IncomingPassengerRoute> pair
+                     in incomingPassengersWaitingForBaggage)
+            {
+                if (pair.Key != null)
+                {
+                    pair.Key.ReachedBaggageClaim -=
+                        HandlePassengerReachedBaggageClaim;
+                    pair.Key.ReachedBaggageClaim +=
+                        HandlePassengerReachedBaggageClaim;
+                }
+            }
 
             foreach (KeyValuePair<TrafficTestVehicle, OutgoingCarDropoffGroup> pair in outgoingCarGroupsByVehicle)
             {
