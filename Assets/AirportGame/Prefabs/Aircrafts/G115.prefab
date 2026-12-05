@@ -99,8 +99,9 @@ MonoBehaviour:
   maxTaxiSpeed: 10
   currentTaxiSpeed: 0
   maxCargo: 0
-  incomingCargo: 0
-  outgoingCargo: 0
+  incomingCommercialCargo: 0
+  incomingPassengerBaggage: 0
+  outgoingCommercialCargo: 0
 --- !u!114 &1520858476857260160
 MonoBehaviour:
   m_ObjectHideFlags: 0
