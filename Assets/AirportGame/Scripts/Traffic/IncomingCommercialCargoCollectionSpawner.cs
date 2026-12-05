@@ -130,7 +130,7 @@ public class IncomingCommercialCargoCollectionSpawner : MonoBehaviour
         }
         else
             Debug.LogWarning(
-                "Cannot recover undelivered cargo: IncomingCommercialCargoCollectionSpawner " +
+                "Cannot recover undelivered outgoing load packages: IncomingCommercialCargoCollectionSpawner " +
                 "was not found.");
     }
 
@@ -254,7 +254,7 @@ public class IncomingCommercialCargoCollectionSpawner : MonoBehaviour
                 }
 
                 Log(
-                    "UNDELIVERED OUTGOING CARGO/PASSENGER BAGGAGE RECOVERY VAN SPAWNED | " +
+                    "UNDELIVERED OUTGOING LOAD PACKAGE RECOVERY VAN SPAWNED | " +
                     $"Zone: {zone.name} | Operation: {operationId} | " +
                     $"Packages: {zone.CountAvailablePackages(CargoDirection.Outgoing, operationId)}",
                     truckObject);
