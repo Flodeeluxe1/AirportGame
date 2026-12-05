@@ -6,10 +6,70 @@ public class AircraftStatus : MonoBehaviour
     public static event System.Action<AircraftStatus> StatusChanged;
 
     private AircraftFlightIdentity flightIdentity;
+    private Vector3 groundColliderCenter;
+    private Vector3 groundColliderSize;
+    private bool hasGroundColliderGeometry;
+    private bool groundHeightLocked;
+    private float lockedGroundBottomY;
+
+    public bool IsGroundHeightLocked => groundHeightLocked;
 
     private void Awake()
     {
         flightIdentity = GetComponent<AircraftFlightIdentity>();
+
+        // Cache the collider's local geometry once. Its world-space bottom
+        // can then be calculated cheaply as the aircraft rotates.
+        BoxCollider groundCollider = GetComponent<BoxCollider>();
+        if (groundCollider != null)
+        {
+            groundColliderCenter = groundCollider.center;
+            groundColliderSize = groundCollider.size;
+            hasGroundColliderGeometry = true;
+        }
+    }
+
+    private void LateUpdate()
+    {
+        if (groundHeightLocked)
+            ApplyGroundHeightLock();
+    }
+
+    private void ApplyGroundHeightLock()
+    {
+        Vector3 worldCenter = transform.TransformPoint(groundColliderCenter);
+        Vector3 halfSize = groundColliderSize * 0.5f;
+
+        Vector3 halfAxisX =
+            transform.TransformVector(Vector3.right * halfSize.x);
+        Vector3 halfAxisY =
+            transform.TransformVector(Vector3.up * halfSize.y);
+        Vector3 halfAxisZ =
+            transform.TransformVector(Vector3.forward * halfSize.z);
+
+        float currentBottomY = worldCenter.y -
+            Mathf.Abs(halfAxisX.y) -
+            Mathf.Abs(halfAxisY.y) -
+            Mathf.Abs(halfAxisZ.y);
+
+        if (float.IsNaN(currentBottomY) ||
+            float.IsInfinity(currentBottomY))
+        {
+            return;
+        }
+
+        Vector3 position = transform.position;
+        position.y += lockedGroundBottomY - currentBottomY;
+
+        if (float.IsNaN(position.y) || float.IsInfinity(position.y))
+            return;
+
+        transform.position = position;
+    }
+
+    public void ReleaseGroundHeightLock()
+    {
+        groundHeightLocked = false;
     }
 
     private void NotifyStatusChanged()
@@ -87,6 +147,9 @@ public class AircraftStatus : MonoBehaviour
 
     public void SetFlying(bool value)
     {
+        if (value)
+            ReleaseGroundHeightLock();
+
         bool changed = IsFlying != value ||
                        (value && (IsTaxiing || IsParked));
 
@@ -140,6 +203,7 @@ public class AircraftStatus : MonoBehaviour
         IsParked = false;
         IsFlying = true;
         HasCompletedLanding = false;
+        ReleaseGroundHeightLock();
         CurrentSpeedKnots = Mathf.Max(0f, currentSpeedKnots);
 
         AircraftStats stats = GetComponent<AircraftStats>();
@@ -157,5 +221,22 @@ public class AircraftStatus : MonoBehaviour
 
         HasCompletedLanding = true;
         NotifyStatusChanged();
+    }
+
+    public void MarkLandingComplete(float groundSurfaceY)
+    {
+        MarkLandingComplete();
+
+        if (groundHeightLocked ||
+            !hasGroundColliderGeometry ||
+            float.IsNaN(groundSurfaceY) ||
+            float.IsInfinity(groundSurfaceY))
+        {
+            return;
+        }
+
+        lockedGroundBottomY = groundSurfaceY;
+        groundHeightLocked = true;
+        ApplyGroundHeightLock();
     }
 }
