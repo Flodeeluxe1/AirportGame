@@ -1075,6 +1075,15 @@ public class PassengerCoordinator : MonoBehaviour
         registeredPassengerCounts.Clear();
         registeredOperationTypes.Clear();
         outgoingPassengerBaggageAssignments.Clear();
+        incomingPassengerBaggageAssignments.Clear();
+        AirportBaggageDispatcher baggageDispatcher =
+            AirportBaggageDispatcher.Instance;
+        if (baggageDispatcher != null)
+        {
+            foreach (string operationId in incomingBaggageClaimZonesByOperationId.Keys)
+                baggageDispatcher.ReleaseBaggageClaimZoneAssignment(operationId);
+        }
+        incomingBaggageClaimZonesByOperationId.Clear();
         pendingCheckedBaggageTransfers.Clear();
         bookedPassengerCounts.Clear();
         boardingReadyOperationIds.Clear();
@@ -1724,6 +1733,14 @@ public class PassengerCoordinator : MonoBehaviour
         foreach (AirlinePassengerAgent passenger in walkingToBusStopPassengers)
             if (passenger != null)
                 passenger.ReachedBusStop -= HandlePassengerReachedBusStop;
+
+        foreach (KeyValuePair<AirlinePassengerAgent, IncomingPassengerRoute> pair
+                 in incomingPassengersWaitingForBaggage)
+        {
+            if (pair.Key != null)
+                pair.Key.ReachedBaggageClaim -= HandlePassengerReachedBaggageClaim;
+        }
+        incomingPassengersWaitingForBaggage.Clear();
 
         foreach (KeyValuePair<TrafficTestVehicle, OutgoingCarDropoffGroup> pair in outgoingCarGroupsByVehicle)
         {
@@ -2548,6 +2565,14 @@ public class PassengerCoordinator : MonoBehaviour
             registeredPassengerCounts.Remove(staleOperationIds[i]);
             registeredOperationTypes.Remove(staleOperationIds[i]);
             outgoingPassengerBaggageAssignments.Remove(staleOperationIds[i]);
+            incomingPassengerBaggageAssignments.Remove(staleOperationIds[i]);
+            if (incomingBaggageClaimZonesByOperationId.Remove(
+                    staleOperationIds[i]) &&
+                AirportBaggageDispatcher.Instance != null)
+            {
+                AirportBaggageDispatcher.Instance
+                    .ReleaseBaggageClaimZoneAssignment(staleOperationIds[i]);
+            }
             registeredIncomingPassengerCounts.Remove(staleOperationIds[i]);
             spawnedOutgoingCarPassengerCounts.Remove(staleOperationIds[i]);
             outgoingCarDispatchProcessedOperationIds.Remove(staleOperationIds[i]);
