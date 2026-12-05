@@ -12,6 +12,7 @@ GameObject:
   - component: {fileID: 7666365149083219558}
   - component: {fileID: 6873093332141331372}
   - component: {fileID: 2557216769222652949}
+  - component: {fileID: 902000000000000001}
   m_Layer: 0
   m_Name: BaggageZone
   m_TagString: Untagged
@@ -112,3 +113,19 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 1, y: 1, z: 1}
   m_Center: {x: 0, y: 0, z: 0}
+--- !u!114 &902000000000000001
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1194189746906377386}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c9f1a7d24e8b4c5f9a6d3e2b1c7f8054, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::BaggageZone
+  passengerAccessPoint: {fileID: 0}
+  baggageAreaPoint: {fileID: 0}
+  packageSpacing: 0.65
+  packagesPerRow: 5
