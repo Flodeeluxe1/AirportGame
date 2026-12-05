@@ -243,7 +243,9 @@ internal static class CargoPackageVisualPool
 
         EnsurePoolRoot();
         instance.SetActive(false);
-        instance.transform.SetParent(poolRoot, false);
+        // Preserve the visual's world scale when detaching it from a scaled zone.
+        // Otherwise the zone-relative local scale becomes the pooled world scale.
+        instance.transform.SetParent(poolRoot, true);
         pool.Push(instance);
     }
 
