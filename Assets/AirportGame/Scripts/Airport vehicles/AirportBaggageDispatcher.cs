@@ -283,7 +283,7 @@ public class AirportBaggageDispatcher : MonoBehaviour
             operationCargoZones[operationId] = zone;
             Log(
                 $"{name}: Assigned cargo zone '{zone.name}' to operation " +
-                $"{operationId}; incoming and outgoing baggage will use this zone.",
+                $"{operationId}; incoming passenger baggage and outgoing load packages will use this zone.",
                 zone
             );
             return zone;
@@ -381,7 +381,7 @@ public class AirportBaggageDispatcher : MonoBehaviour
             HasActiveRequests(identity.OperationId, RequestType.IncomingPassengerBaggage))
         {
             Log(
-                $"{name}: Deferring outgoing baggage for {identity.OperationId} " +
+                $"{name}: Deferring outgoing commercial cargo and passenger baggage for {identity.OperationId} " +
                 "until all incoming tug assignments have completed.",
                 aircraft
             );
@@ -462,7 +462,7 @@ public class AirportBaggageDispatcher : MonoBehaviour
         requestQueue.Enqueue(request);
 
         Log(
-            $"{name}: Queued {type} baggage trip {requestKey} for " +
+            $"{name}: Queued {type} load-package trip {requestKey} for " +
             $"{identity.FlightNumber}. Packages: {packageCount}.",
             aircraft
         );
@@ -964,7 +964,7 @@ public class AirportBaggageDispatcher : MonoBehaviour
             return;
         }
 
-        // Keep this tug at the cargo zone. If more incoming baggage is
+        // Keep this tug at the cargo zone. If more incoming passenger baggage is
         // unassigned it can immediately return to the aircraft; otherwise
         // it waits here for the outgoing phase.
         StageVehicleAtCargoZone(
@@ -1263,7 +1263,7 @@ public class AirportBaggageDispatcher : MonoBehaviour
             {
                 // Incoming work must visit the aircraft first to unload it.
                 // Keep staged tugs available for another incoming run when
-                // the aircraft still has baggage aboard.
+                // the aircraft still has incoming passenger baggage aboard.
                 RemoveStagedVehicle(vehicle);
                 request.Status = RequestStatus.Assigned;
                 movementStarted = registration.MoveToGate(
