@@ -597,6 +597,21 @@ public class AircraftTurnaroundController : MonoBehaviour
 
             AircraftFlightIdentity incomingIdentity =
                 GetComponent<AircraftFlightIdentity>();
+
+            bool supportsCommercialCargo =
+                incomingIdentity != null &&
+                incomingIdentity.IsInitialized &&
+                incomingIdentity.Definition != null &&
+                (incomingIdentity.Definition.OperationType ==
+                    FlightOperationType.CargoOnly ||
+                 incomingIdentity.Definition.OperationType ==
+                    FlightOperationType.CargoAndPassengers);
+
+            loadingManifest.ConfigureIncomingCommercialCargoCount(
+                supportsCommercialCargo
+                    ? loadingManifest.ConfiguredIncomingCommercialCargoCount
+                    : 0);
+
             AircraftStats incomingStats = GetComponent<AircraftStats>();
             bool incomingBaggagePrepared =
                 incomingIdentity != null &&
