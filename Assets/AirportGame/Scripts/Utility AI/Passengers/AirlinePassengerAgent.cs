@@ -114,6 +114,13 @@ public class AirlinePassengerAgent : MonoBehaviour
             interactions.MandatoryInteractionCompleted += HandleMandatoryInteractionCompleted;
             interactions.MandatoryInteractionFailed += HandleMandatoryInteractionFailed;
         }
+        if (assignedBaggageClaimZone != null)
+        {
+            assignedBaggageClaimZone.PassengerBaggageAvailable -=
+                HandleBaggageClaimPackagesAvailable;
+            assignedBaggageClaimZone.PassengerBaggageAvailable +=
+                HandleBaggageClaimPackagesAvailable;
+        }
     }
 
     private void OnDisable()
