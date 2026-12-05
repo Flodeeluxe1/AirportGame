@@ -9,15 +9,25 @@ public class AircraftLoadingManifest : MonoBehaviour
 {
     [Header("Debug")]
     [SerializeField] private bool logToConsole = false;
-    [Header("Incoming Passenger Baggage / Outgoing Commercial Cargo")]
-    [Tooltip("Runtime count is set from the flight-wide arriving passenger baggage assignment before tug service starts.")]
+    [Header("Incoming Commercial Cargo")]
+    [Tooltip("Number of incoming commercial cargo packages generated for this flight.")]
     [Min(0)]
     [FormerlySerializedAs("initialIncomingBaggageCount")]
+    [SerializeField] private int configuredIncomingCommercialCargoCount = 10;
+
+    [Header("Incoming Passenger Baggage")]
+    [Tooltip("Runtime count is set from the flight-wide arriving passenger baggage assignment before tug service starts.")]
+    [Min(0)]
     [SerializeField] private int configuredIncomingPassengerBaggageCount = 0;
 
     [Min(0)]
     [FormerlySerializedAs("expectedOutgoingBaggageCount")]
     [SerializeField] private int expectedOutgoingCommercialCargoCount = 10;
+
+    [Header("Incoming Commercial Cargo Runtime Status")]
+    [SerializeField] private int totalIncomingCommercialCargo;
+    [SerializeField] private int remainingIncomingCommercialCargo;
+    [SerializeField] private int reservedIncomingCommercialCargo;
 
     [Header("Incoming Passenger Baggage Runtime Status")]
     [FormerlySerializedAs("totalIncomingBaggage")]
@@ -44,6 +54,12 @@ public class AircraftLoadingManifest : MonoBehaviour
     private AircraftFlightIdentity flightIdentity;
     private AircraftStats aircraftStats;
 
+    private readonly List<string> incomingCommercialCargoPackageIds =
+        new List<string>();
+
+    private readonly HashSet<string> reservedIncomingCommercialCargoPackageIds =
+        new HashSet<string>();
+
     private readonly List<string> incomingPassengerBaggagePackageIds =
         new List<string>();
 
@@ -58,6 +74,12 @@ public class AircraftLoadingManifest : MonoBehaviour
 
     private readonly HashSet<string> passengerBaggagePackageIds =
         new HashSet<string>();
+
+    public int TotalIncomingCommercialCargo => totalIncomingCommercialCargo;
+    public int RemainingIncomingCommercialCargo => remainingIncomingCommercialCargo;
+    public int ReservedIncomingCommercialCargo => reservedIncomingCommercialCargo;
+    public int AvailableIncomingCommercialCargo =>
+        remainingIncomingCommercialCargo - reservedIncomingCommercialCargo;
 
     public int TotalIncomingPassengerBaggage => totalIncomingPassengerBaggage;
     public int RemainingIncomingPassengerBaggage => remainingIncomingPassengerBaggage;
@@ -121,6 +143,9 @@ public class AircraftLoadingManifest : MonoBehaviour
 
     public bool IsInitialized { get; private set; }
 
+    public bool HasIncomingCommercialCargoRemaining =>
+        remainingIncomingCommercialCargo > 0;
+
     public bool HasIncomingPassengerBaggageRemaining =>
         remainingIncomingPassengerBaggage > 0;
 
@@ -162,6 +187,8 @@ public class AircraftLoadingManifest : MonoBehaviour
             return false;
         }
 
+        incomingCommercialCargoPackageIds.Clear();
+        reservedIncomingCommercialCargoPackageIds.Clear();
         incomingPassengerBaggagePackageIds.Clear();
         reservedIncomingPassengerBaggagePackageIds.Clear();
         reservedOutgoingPackageIds.Clear();
@@ -173,11 +200,16 @@ public class AircraftLoadingManifest : MonoBehaviour
 
         string operationId = flightIdentity.OperationId;
 
+        RebuildIncomingCommercialCargoPackageIds();
         RebuildIncomingPassengerBaggagePackageIds();
 
         if (aircraftStats != null)
+        {
+            aircraftStats.SetIncomingCommercialCargo(
+                remainingIncomingCommercialCargo);
             aircraftStats.SetIncomingPassengerBaggage(
                 remainingIncomingPassengerBaggage);
+        }
 
         totalOutgoingLoadPackagesLoaded = 0;
         if (aircraftStats != null)
@@ -195,6 +227,7 @@ public class AircraftLoadingManifest : MonoBehaviour
             $"{name}: Loading manifest initialized for " +
             $"{flightIdentity.FlightNumber} | " +
             $"Operation: {operationId} | " +
+            $"Incoming commercial cargo: {totalIncomingCommercialCargo} | " +
             $"Incoming passenger baggage: {totalIncomingPassengerBaggage} | " +
             $"Expected outgoing commercial cargo: " +
             $"{expectedOutgoingCommercialCargoCount}.",
@@ -220,6 +253,103 @@ public class AircraftLoadingManifest : MonoBehaviour
             aircraftStats.SetIncomingPassengerBaggage(
                 remainingIncomingPassengerBaggage);
         return true;
+    }
+
+    private void RebuildIncomingCommercialCargoPackageIds()
+    {
+        incomingCommercialCargoPackageIds.Clear();
+        reservedIncomingCommercialCargoPackageIds.Clear();
+
+        string operationId = flightIdentity != null
+            ? flightIdentity.OperationId
+            : string.Empty;
+
+        for (int i = 1; i <= configuredIncomingCommercialCargoCount; i++)
+        {
+            string packageId = $"{operationId}:IN:CC:{i:00}";
+            incomingCommercialCargoPackageIds.Add(packageId);
+        }
+
+        totalIncomingCommercialCargo = incomingCommercialCargoPackageIds.Count;
+        remainingIncomingCommercialCargo = totalIncomingCommercialCargo;
+        reservedIncomingCommercialCargo = 0;
+    }
+
+    // -----------------------------
+    // INCOMING COMMERCIAL CARGO
+    // -----------------------------
+
+    public List<string> ReserveIncomingCommercialCargo(int maximumCount)
+    {
+        List<string> result = new List<string>();
+
+        if (!IsInitialized && !InitializeManifest())
+            return result;
+
+        if (maximumCount <= 0)
+            return result;
+
+        foreach (string packageId in incomingCommercialCargoPackageIds)
+        {
+            if (result.Count >= maximumCount)
+                break;
+
+            if (reservedIncomingCommercialCargoPackageIds.Contains(packageId))
+                continue;
+
+            reservedIncomingCommercialCargoPackageIds.Add(packageId);
+            result.Add(packageId);
+        }
+
+        reservedIncomingCommercialCargo =
+            reservedIncomingCommercialCargoPackageIds.Count;
+
+        return result;
+    }
+
+    public bool ConfirmIncomingCommercialCargoTransferred(string packageId)
+    {
+        if (string.IsNullOrWhiteSpace(packageId) ||
+            !reservedIncomingCommercialCargoPackageIds.Remove(packageId))
+            return false;
+
+        if (!incomingCommercialCargoPackageIds.Remove(packageId))
+        {
+            reservedIncomingCommercialCargoPackageIds.Add(packageId);
+            reservedIncomingCommercialCargo =
+                reservedIncomingCommercialCargoPackageIds.Count;
+            return false;
+        }
+
+        remainingIncomingCommercialCargo = incomingCommercialCargoPackageIds.Count;
+        reservedIncomingCommercialCargo =
+            reservedIncomingCommercialCargoPackageIds.Count;
+
+        if (aircraftStats != null)
+            aircraftStats.SetIncomingCommercialCargo(
+                remainingIncomingCommercialCargo);
+
+        Log(
+            $"{name}: Incoming commercial cargo transferred: {packageId} | " +
+            $"Remaining on aircraft: {remainingIncomingCommercialCargo}.",
+            this
+        );
+
+        return true;
+    }
+
+    public bool ReleaseIncomingCommercialCargoReservation(string packageId)
+    {
+        if (string.IsNullOrWhiteSpace(packageId))
+            return false;
+
+        bool released =
+            reservedIncomingCommercialCargoPackageIds.Remove(packageId);
+
+        reservedIncomingCommercialCargo =
+            reservedIncomingCommercialCargoPackageIds.Count;
+
+        return released;
     }
 
     private void RebuildIncomingPassengerBaggagePackageIds()
