@@ -181,7 +181,10 @@ public class AircraftLoadingManifest : MonoBehaviour
 
         totalOutgoingLoadPackagesLoaded = 0;
         if (aircraftStats != null)
+        {
             aircraftStats.SetOutgoingCommercialCargo(0);
+            aircraftStats.SetOutgoingPassengerBaggage(0);
+        }
         remainingOutgoingCommercialCargo =
             Mathf.Max(0, expectedOutgoingCommercialCargoCount);
         reservedOutgoingLoadPackages = 0;
@@ -492,6 +495,9 @@ public class AircraftLoadingManifest : MonoBehaviour
         {
             remainingOutgoingPassengerBaggage =
                 Mathf.Max(0, remainingOutgoingPassengerBaggage - 1);
+            if (aircraftStats != null)
+                aircraftStats.SetOutgoingPassengerBaggage(
+                    TotalOutgoingPassengerBaggageLoaded);
         }
         else
         {
