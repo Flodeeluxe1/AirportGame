@@ -226,16 +226,16 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::AircraftLoadingManifest
   logToConsole: 0
-  initialIncomingBaggageCount: 10
-  expectedOutgoingBaggageCount: 10
-  totalIncomingBaggage: 0
-  remainingIncomingBaggage: 0
-  reservedIncomingBaggage: 0
-  totalOutgoingBaggageLoaded: 0
-  remainingOutgoingBaggage: 0
-  reservedOutgoingBaggage: 0
-  remainingPassengerBaggage: 0
-  totalCommercialOutgoingBaggageLoaded: 0
+  configuredIncomingPassengerBaggageCount: 0
+  expectedOutgoingCommercialCargoCount: 10
+  totalIncomingPassengerBaggage: 0
+  remainingIncomingPassengerBaggage: 0
+  reservedIncomingPassengerBaggage: 0
+  totalOutgoingLoadPackagesLoaded: 0
+  remainingOutgoingCommercialCargo: 0
+  reservedOutgoingLoadPackages: 0
+  remainingOutgoingPassengerBaggage: 0
+  totalOutgoingCommercialCargoLoaded: 0
 --- !u!114 &-8668039679596606552
 MonoBehaviour:
   m_ObjectHideFlags: 0
