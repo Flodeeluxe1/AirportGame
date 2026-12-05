@@ -23,14 +23,14 @@ public class CargoDeliveryTruck : MonoBehaviour
     private static readonly HashSet<PlacedBuilding> ReservedCargoZones =
         new HashSet<PlacedBuilding>();
 
-    private static readonly HashSet<CargoZone> ActiveIncomingCollectionZones =
+    private static readonly HashSet<CargoZone> ActiveIncomingCommercialCargoCollectionZones =
         new HashSet<CargoZone>();
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStaticState()
     {
         ReservedCargoZones.Clear();
-        ActiveIncomingCollectionZones.Clear();
+        ActiveIncomingCommercialCargoCollectionZones.Clear();
     }
 
     private const int CargoBoxCount = 10;
@@ -148,9 +148,9 @@ public class CargoDeliveryTruck : MonoBehaviour
     private TrafficFollowing trafficFollowing;
     public TruckState CurrentState => state;
 
-    public static bool HasActiveIncomingCollection(CargoZone zone)
+    public static bool HasActiveIncomingCommercialCargoCollection(CargoZone zone)
     {
-        return zone != null && ActiveIncomingCollectionZones.Contains(zone);
+        return zone != null && ActiveIncomingCommercialCargoCollectionZones.Contains(zone);
     }
 
     public static bool HasAvailableCargoZoneForFlight(
@@ -251,9 +251,9 @@ public class CargoDeliveryTruck : MonoBehaviour
     private string deliveryOperationId = string.Empty;
     private string deliveryFlightNumber = string.Empty;
 
-    private bool incomingCollectionMode;
-    private bool outgoingRecoveryMode;
-    private CargoZone incomingCollectionZone;
+    private bool incomingCommercialCargoCollectionMode;
+    private bool outgoingLoadPackageRecoveryMode;
+    private CargoZone incomingCommercialCargoCollectionZone;
 
     private readonly List<CargoPackageData> collectedIncomingPackages =
         new List<CargoPackageData>();
@@ -300,7 +300,7 @@ public class CargoDeliveryTruck : MonoBehaviour
             $"Operation: {deliveryOperationId}";
     }
 
-    public bool InitializeOutgoingRecoveryRoute(
+    public bool InitializeOutgoingLoadPackageRecoveryRoute(
         Vector2Int newStartCell,
         Vector2Int newExitCell,
         CargoZone zone,
@@ -308,7 +308,7 @@ public class CargoDeliveryTruck : MonoBehaviour
     {
         if (zone == null ||
             string.IsNullOrWhiteSpace(operationId) ||
-            ActiveIncomingCollectionZones.Contains(zone) ||
+            ActiveIncomingCommercialCargoCollectionZones.Contains(zone) ||
             !zone.HasAvailablePackages(CargoDirection.Outgoing, operationId))
         {
             return false;
@@ -317,25 +317,25 @@ public class CargoDeliveryTruck : MonoBehaviour
         roadModuleSize = Mathf.Max(1, roadModuleSize);
         startCell = GetRoadModuleAnchor(newStartCell);
         exitCell = GetRoadModuleAnchor(newExitCell);
-        outgoingRecoveryMode = true;
-        incomingCollectionZone = zone;
+        outgoingLoadPackageRecoveryMode = true;
+        incomingCommercialCargoCollectionZone = zone;
         deliveryOperationId = operationId;
         deliveryFlightNumber = "Undelivered cargo recovery";
         routeInitializedBySpawner = true;
-        ActiveIncomingCollectionZones.Add(zone);
+        ActiveIncomingCommercialCargoCollectionZones.Add(zone);
         debugMessage =
             $"Outgoing cargo recovery route: {startCell} -> {exitCell}. " +
             $"Zone: {zone.name}, Operation: {operationId}";
         return true;
     }
 
-    public bool InitializeIncomingCollectionRoute(
+    public bool InitializeIncomingCommercialCargoCollectionRoute(
         Vector2Int newStartCell,
         Vector2Int newExitCell,
         CargoZone zone)
     {
         if (zone == null ||
-            ActiveIncomingCollectionZones.Contains(zone))
+            ActiveIncomingCommercialCargoCollectionZones.Contains(zone))
         {
             return false;
         }
@@ -352,13 +352,13 @@ public class CargoDeliveryTruck : MonoBehaviour
         startCell = GetRoadModuleAnchor(newStartCell);
         exitCell = GetRoadModuleAnchor(newExitCell);
 
-        incomingCollectionMode = true;
-        incomingCollectionZone = zone;
+        incomingCommercialCargoCollectionMode = true;
+        incomingCommercialCargoCollectionZone = zone;
         deliveryOperationId = firstIncomingPackage.FlightOperationId;
         deliveryFlightNumber = "Incoming cargo";
 
         routeInitializedBySpawner = true;
-        ActiveIncomingCollectionZones.Add(zone);
+        ActiveIncomingCommercialCargoCollectionZones.Add(zone);
 
         debugMessage =
             $"Incoming cargo collection route: {startCell} -> {exitCell}. " +
@@ -511,7 +511,7 @@ public class CargoDeliveryTruck : MonoBehaviour
             transform.position = GetRoadWorldPosition(startCell);
 
         if (!TryReserveCargoZone(
-                incomingCollectionMode ? incomingCollectionZone : null))
+                incomingCommercialCargoCollectionMode ? incomingCommercialCargoCollectionZone : null))
         {
             EnterCargoZoneWaitingState();
             return;
@@ -557,7 +557,7 @@ public class CargoDeliveryTruck : MonoBehaviour
             GameTimeManager.SimulationTime + Mathf.Max(0.1f, waitingRetryInterval);
 
         if (!TryReserveCargoZone(
-                incomingCollectionMode ? incomingCollectionZone : null))
+                incomingCommercialCargoCollectionMode ? incomingCommercialCargoCollectionZone : null))
         {
             return;
         }
@@ -930,8 +930,8 @@ public class CargoDeliveryTruck : MonoBehaviour
 
         if (!cargoUnloaded)
         {
-            if (incomingCollectionMode || outgoingRecoveryMode)
-                CollectIncomingCargoPackages();
+            if (incomingCommercialCargoCollectionMode || outgoingLoadPackageRecoveryMode)
+                CollectIncomingCommercialCargoPackages();
             else
                 UnloadCargoBoxes();
         }
@@ -1028,7 +1028,7 @@ public class CargoDeliveryTruck : MonoBehaviour
     // INCOMING CARGO COLLECTION
     // ---------------------------------------------------------
 
-    private void CollectIncomingCargoPackages()
+    private void CollectIncomingCommercialCargoPackages()
     {
         cargoUnloaded = true;
         debugBoxesUnloaded = 0;
@@ -1036,14 +1036,14 @@ public class CargoDeliveryTruck : MonoBehaviour
         if (reservedCargoZoneComponent == null)
             return;
 
-        CargoDirection collectionDirection = outgoingRecoveryMode
+        CargoDirection collectionDirection = outgoingLoadPackageRecoveryMode
             ? CargoDirection.Outgoing
             : CargoDirection.Incoming;
 
         List<CargoPackageData> packages =
             reservedCargoZoneComponent.GetAvailablePackages(
                 collectionDirection,
-                outgoingRecoveryMode ? deliveryOperationId : null);
+                outgoingLoadPackageRecoveryMode ? deliveryOperationId : null);
 
         foreach (CargoPackageData package in packages)
         {
@@ -2075,7 +2075,7 @@ public class CargoDeliveryTruck : MonoBehaviour
 
         if (state == TruckState.Arrived)
         {
-            if (incomingCollectionMode || outgoingRecoveryMode)
+            if (incomingCommercialCargoCollectionMode || outgoingLoadPackageRecoveryMode)
                 ResolveCollectedIncomingPackages(true);
 
             ReleaseCargoZone();
@@ -2093,7 +2093,7 @@ public class CargoDeliveryTruck : MonoBehaviour
     {
         debugMessage = message;
 
-        if (incomingCollectionMode || outgoingRecoveryMode)
+        if (incomingCommercialCargoCollectionMode || outgoingLoadPackageRecoveryMode)
             ResolveCollectedIncomingPackages(false);
 
         LogWarning(
@@ -2116,8 +2116,8 @@ public class CargoDeliveryTruck : MonoBehaviour
 
     private void ReleaseCargoZone()
     {
-        if (incomingCollectionZone != null)
-            ActiveIncomingCollectionZones.Remove(incomingCollectionZone);
+        if (incomingCommercialCargoCollectionZone != null)
+            ActiveIncomingCommercialCargoCollectionZones.Remove(incomingCommercialCargoCollectionZone);
 
         if (reservedCargoZoneComponent != null)
         {
@@ -2138,7 +2138,7 @@ public class CargoDeliveryTruck : MonoBehaviour
 
     private void OnDisable()
     {
-        if ((incomingCollectionMode || outgoingRecoveryMode) &&
+        if ((incomingCommercialCargoCollectionMode || outgoingLoadPackageRecoveryMode) &&
             collectedIncomingPackages.Count > 0)
         {
             ResolveCollectedIncomingPackages(false);
