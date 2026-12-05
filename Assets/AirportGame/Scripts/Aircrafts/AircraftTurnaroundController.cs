@@ -619,7 +619,7 @@ public class AircraftTurnaroundController : MonoBehaviour
                 ? loadingManifest.ExpectedOutgoingLoadPackageCount
                 : 0;
 
-        // Outgoing baggage loading is controlled by the cargo vehicle job,
+        // Outgoing commercial cargo and passenger baggage loading is controlled by the cargo vehicle job,
         // rather than by the normal task-duration timer.
         outgoingLoadPackageTransferControlled =
             loadingManifest != null &&
@@ -799,7 +799,7 @@ public class AircraftTurnaroundController : MonoBehaviour
         if (dispatcher == null)
         {
             LogWarning(
-                $"${name}: Cannot request baggage service because the baggage dispatcher is unavailable. Retrying.",
+                $"${name}: Cannot request passenger baggage or outgoing load service because the baggage dispatcher is unavailable. Retrying.",
                 this
             );
             return;
@@ -813,7 +813,7 @@ public class AircraftTurnaroundController : MonoBehaviour
             !identity.HasActualGate)
         {
             LogWarning(
-                $"${name}: Cannot request baggage service because the aircraft has no valid actual gate. Retrying.",
+                $"${name}: Cannot request passenger baggage or outgoing load service because the aircraft has no valid actual gate. Retrying.",
                 this
             );
             return;
@@ -828,7 +828,7 @@ public class AircraftTurnaroundController : MonoBehaviour
                 out AircraftGate actualGate))
         {
             LogWarning(
-                $"${name}: Cannot request baggage service because actual gate '${identity.ActualGateStableId}' could not be found. Retrying.",
+                $"${name}: Cannot request passenger baggage or outgoing load service because actual gate '${identity.ActualGateStableId}' could not be found. Retrying.",
                 this
             );
             return;
