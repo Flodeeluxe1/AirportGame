@@ -24,13 +24,13 @@ public class AirlinePassengerAgent : MonoBehaviour
         AtTerminal,
         WalkingToCarPickup,
         AtCarPickup,
-        WalkingToBaggageClaim,
-        WaitingForBaggageClaimRoute,
-        WaitingForBaggage,
         OnCar,
         OnAircraft,
         Completed,
-        Abandoned
+        Abandoned,
+        WalkingToBaggageClaim,
+        WaitingForBaggageClaimRoute,
+        WaitingForBaggage
     }
 
     [Header("Runtime")]
