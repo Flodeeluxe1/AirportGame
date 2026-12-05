@@ -838,7 +838,7 @@ public class AirlinePassengerAgent : MonoBehaviour
     private bool TryCollectBaggageAtClaim()
     {
         if (assignedBaggageClaimZone == null ||
-            !assignedBaggageClaimZone.TryCollectPassengerBaggage())
+            !assignedBaggageClaimZone.TryCollectPassengerBaggage(flightOperationId))
             return false;
 
         if (passengerJourney == null ||
