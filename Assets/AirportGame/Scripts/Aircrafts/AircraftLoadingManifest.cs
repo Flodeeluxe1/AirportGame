@@ -25,16 +25,16 @@ public class AircraftLoadingManifest : MonoBehaviour
     [SerializeField] private int expectedOutgoingCommercialCargoCount = 10;
 
     [Header("Incoming Commercial Cargo Runtime Status")]
+    [FormerlySerializedAs("totalIncomingBaggage")]
     [SerializeField] private int totalIncomingCommercialCargo;
+    [FormerlySerializedAs("remainingIncomingBaggage")]
     [SerializeField] private int remainingIncomingCommercialCargo;
+    [FormerlySerializedAs("reservedIncomingBaggage")]
     [SerializeField] private int reservedIncomingCommercialCargo;
 
     [Header("Incoming Passenger Baggage Runtime Status")]
-    [FormerlySerializedAs("totalIncomingBaggage")]
     [SerializeField] private int totalIncomingPassengerBaggage;
-    [FormerlySerializedAs("remainingIncomingBaggage")]
     [SerializeField] private int remainingIncomingPassengerBaggage;
-    [FormerlySerializedAs("reservedIncomingBaggage")]
     [SerializeField] private int reservedIncomingPassengerBaggage;
 
     [Header("Outgoing Cargo and Passenger Baggage Runtime Status")]
