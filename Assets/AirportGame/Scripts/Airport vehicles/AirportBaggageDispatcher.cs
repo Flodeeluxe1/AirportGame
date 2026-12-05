@@ -135,10 +135,20 @@ public class AirportBaggageDispatcher : MonoBehaviour
             return null;
 
         if (operationBaggageClaimZones.TryGetValue(
-                operationId, out BaggageZone assignedZone) &&
-            assignedZone != null)
+                operationId, out BaggageZone assignedZone))
         {
-            return assignedZone;
+            if (assignedZone != null && assignedZone.isActiveAndEnabled)
+                return assignedZone;
+
+            if (assignedZone != null &&
+                reservedBaggagePackagesByOperation.TryGetValue(
+                    operationId, out int staleReservation))
+            {
+                assignedZone.ReleaseReservedPackages(staleReservation);
+            }
+
+            reservedBaggagePackagesByOperation.Remove(operationId);
+            operationBaggageClaimZones.Remove(operationId);
         }
 
         IReadOnlyList<BaggageZone> zones = BaggageZone.ActiveZones;
