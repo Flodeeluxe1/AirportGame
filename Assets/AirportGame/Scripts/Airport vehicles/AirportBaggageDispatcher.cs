@@ -394,23 +394,6 @@ public class AirportBaggageDispatcher : MonoBehaviour
             return false;
         }
 
-        // The final incoming tug completes its own incoming stream before
-        // its delivery callback. Defer outgoing dispatch until that assignment
-        // has been released, allowing that same tug to take outgoing cargo
-        // directly from the cargo zone.
-        if (manifest.HasIncomingCommercialCargoRemaining ||
-            manifest.HasIncomingPassengerBaggageRemaining ||
-            HasActiveRequests(identity.OperationId, RequestType.IncomingCommercialCargo) ||
-            HasActiveRequests(identity.OperationId, RequestType.IncomingPassengerBaggage))
-        {
-            Log(
-                $"{name}: Deferring outgoing commercial cargo and passenger baggage for {identity.OperationId} " +
-                "until all incoming tug assignments have completed.",
-                aircraft
-            );
-            return true;
-        }
-
         EnsureOutgoingLoadPackageRequests(aircraft, identity, actualGate);
         ProcessQueue();
         RefreshRuntimeStatus();
@@ -484,7 +467,26 @@ public class AirportBaggageDispatcher : MonoBehaviour
         };
 
         requestsByRequestKey.Add(requestKey, request);
-        requestQueue.Enqueue(request);
+
+        // Outgoing pickup gets the first returned tug. This lets an incoming
+        // tug leave the cargo platform with outbound cargo while other tugs
+        // are still completing their incoming trips.
+        if (type == RequestType.OutgoingLoadPackages && requestQueue.Count > 0)
+        {
+            Queue<BaggageRequest> reorderedQueue =
+                new Queue<BaggageRequest>(requestQueue.Count + 1);
+            reorderedQueue.Enqueue(request);
+
+            while (requestQueue.Count > 0)
+                reorderedQueue.Enqueue(requestQueue.Dequeue());
+
+            while (reorderedQueue.Count > 0)
+                requestQueue.Enqueue(reorderedQueue.Dequeue());
+        }
+        else
+        {
+            requestQueue.Enqueue(request);
+        }
 
         Log(
             $"{name}: Queued {type} load-package trip {requestKey} for " +
@@ -599,11 +601,7 @@ public class AirportBaggageDispatcher : MonoBehaviour
         AircraftLoadingManifest manifest = aircraft.LoadingManifest;
 
         if (manifest == null || !manifest.IsInitialized ||
-            !manifest.HasOutgoingLoadPackagesRemaining ||
-            manifest.HasIncomingCommercialCargoRemaining ||
-            manifest.HasIncomingPassengerBaggageRemaining ||
-            HasActiveRequests(identity.OperationId, RequestType.IncomingCommercialCargo) ||
-            HasActiveRequests(identity.OperationId, RequestType.IncomingPassengerBaggage))
+            !manifest.HasOutgoingLoadPackagesRemaining)
         {
             return;
         }
@@ -1155,8 +1153,8 @@ public class AirportBaggageDispatcher : MonoBehaviour
             availableVehicles.Add(vehicle);
         }
 
-        // Keep both incoming streams independent, but finish both before
-        // allowing the outgoing load phase to begin.
+        // Keep incoming streams running on other tugs, but do not hold this
+        // returned tug at the cargo platform while outbound cargo is waiting.
         if (manifest.HasIncomingCommercialCargoRemaining)
         {
             EnsureIncomingCommercialCargoRequests(
@@ -1169,20 +1167,23 @@ public class AirportBaggageDispatcher : MonoBehaviour
                 aircraft, identity, actualGate);
         }
 
-        if (manifest.HasIncomingCommercialCargoRemaining ||
+        if (manifest.HasOutgoingLoadPackagesRemaining)
+            EnsureOutgoingLoadPackageRequests(aircraft, identity, actualGate);
+
+        bool incomingWorkRemains =
+            manifest.HasIncomingCommercialCargoRemaining ||
             manifest.HasIncomingPassengerBaggageRemaining ||
             HasActiveRequests(operationId, RequestType.IncomingCommercialCargo) ||
-            HasActiveRequests(operationId, RequestType.IncomingPassengerBaggage))
+            HasActiveRequests(operationId, RequestType.IncomingPassengerBaggage);
+
+        ProcessQueue();
+
+        if (incomingWorkRemains)
         {
-            ProcessQueue();
             RefreshRuntimeStatus();
             return;
         }
 
-        if (manifest.HasOutgoingLoadPackagesRemaining)
-            EnsureOutgoingLoadPackageRequests(aircraft, identity, actualGate);
-
-        ProcessQueue();
         ReturnUnusedStagedVehicles(operationId);
         ClearCargoZoneAssignmentIfComplete(operationId, manifest);
         RefreshRuntimeStatus();
