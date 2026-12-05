@@ -356,7 +356,7 @@ public class AircraftCargoPaxLandingTaxiController : MonoBehaviour
             GetMinimumTaxiwayWidth(
                 flightIdentity.Definition.RequiredGateSize);
 
-        // taxiWorldY is the root pivot height; keep the collider bottom at the runway clearance.\n        taxiWorldY = runwaySurfaceY + taxiHeightOffset - GetColliderBottomOffset();
+        taxiWorldY = transform.position.y;
 
         Vector3 aircraftPosition = transform.position;
         aircraftPosition.y = runwaySurfaceY;
@@ -1076,10 +1076,12 @@ public class AircraftCargoPaxLandingTaxiController : MonoBehaviour
         if (movement.sqrMagnitude > 0.0001f)
             FaceMovementDirection(movement);
 
-        transform.position = Vector3.MoveTowards(
+        Vector3 nextPosition = Vector3.MoveTowards(
             transform.position,
             target,
             taxiSpeed * travelTime);
+        nextPosition.y = transform.position.y;
+        transform.position = nextPosition;
 
         remainingTime = Mathf.Max(0f, remainingTime - travelTime);
     }
@@ -1104,7 +1106,7 @@ public class AircraftCargoPaxLandingTaxiController : MonoBehaviour
 
     private void SetPositionAt(Vector3 target)
     {
-        target.y = taxiWorldY;
+        target.y = transform.position.y;
         transform.position = target;
     }
 
