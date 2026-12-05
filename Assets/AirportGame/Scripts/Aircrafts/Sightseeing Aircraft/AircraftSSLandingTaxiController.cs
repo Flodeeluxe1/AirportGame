@@ -305,7 +305,7 @@ public class AircraftSSLandingTaxiController : MonoBehaviour
         }
 
         
-        taxiWorldY = runwaySurfaceY + taxiHeightOffset;
+        taxiWorldY = transform.position.y;
 
         Vector3 aircraftPosition = transform.position;
         aircraftPosition.y = runwaySurfaceY;
@@ -1079,10 +1079,12 @@ public class AircraftSSLandingTaxiController : MonoBehaviour
                 rotationSpeed * travelTime);
         }
 
-        transform.position = Vector3.MoveTowards(
+        Vector3 nextPosition = Vector3.MoveTowards(
             transform.position,
             target,
             speed * travelTime);
+        nextPosition.y = transform.position.y;
+        transform.position = nextPosition;
 
         remainingTime = Mathf.Max(0f, remainingTime - travelTime);
         return HorizontalDistance(transform.position, target) <= arrivalDistance;
@@ -1091,7 +1093,7 @@ public class AircraftSSLandingTaxiController : MonoBehaviour
     private void SetPositionAt(Vector3 target)
     {
         Vector3 position = target;
-        position.y = taxiWorldY;
+        position.y = transform.position.y;
         transform.position = position;
     }
 
