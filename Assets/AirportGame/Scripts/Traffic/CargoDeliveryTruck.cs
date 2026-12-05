@@ -1180,6 +1180,15 @@ public class CargoDeliveryTruck : MonoBehaviour
             : $"Unloaded {debugBoxesUnloaded} visual-only cargo boxes.";
     }
 
+    private void InitializeSmoothedMovementPath()
+    {
+        smoothedMovementWaypoints =
+            BuildSmoothedMovementWaypoints(currentPath);
+
+        currentSmoothedWaypointIndex =
+            smoothedMovementWaypoints.Count > 1 ? 1 : 0;
+    }
+
     private List<Vector3> BuildSmoothedMovementWaypoints(
         List<Vector2Int> cells)
     {
