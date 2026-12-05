@@ -528,6 +528,26 @@ public class AircraftLoadingManifest : MonoBehaviour
         return true;
     }
 
+    public bool TryReserveOutgoingCommercialCargoPackage(
+        string packageId,
+        string operationId)
+    {
+        if (passengerBaggagePackageIds.Contains(packageId))
+            return false;
+
+        return TryReserveOutgoingLoadPackage(packageId, operationId);
+    }
+
+    public bool TryReserveOutgoingPassengerBaggagePackage(
+        string packageId,
+        string operationId)
+    {
+        if (!passengerBaggagePackageIds.Contains(packageId))
+            return false;
+
+        return TryReserveOutgoingLoadPackage(packageId, operationId);
+    }
+
     public bool TryReserveOutgoingLoadPackage(
         string packageId,
         string operationId)
