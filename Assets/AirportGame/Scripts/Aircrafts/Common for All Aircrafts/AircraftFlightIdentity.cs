@@ -221,15 +221,17 @@ public class AircraftFlightIdentity : MonoBehaviour
 
     private void OnDestroy()
     {
-        if (!Application.isPlaying ||
-            !IsInitialized ||
-            GetComponent<AircraftCargoPaxTakeoffController>() == null)
-        {
+        if (!Application.isPlaying || !IsInitialized)
             return;
-        }
 
-        IncomingCommercialCargoCollectionSpawner.QueueOutgoingCommercialCargoRecoveryForFlight(
-            OperationId);
+        PassengerCoordinator.Instance?
+            .ReleaseIncomingPassengerBaggageAssignment(OperationId);
+
+        if (GetComponent<AircraftCargoPaxTakeoffController>() == null)
+            return;
+
+        IncomingCommercialCargoCollectionSpawner
+            .QueueOutgoingCommercialCargoRecoveryForFlight(OperationId);
     }
 
     private void Log(object message, UnityEngine.Object context = null)
