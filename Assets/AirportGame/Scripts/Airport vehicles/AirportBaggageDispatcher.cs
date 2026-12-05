@@ -840,17 +840,40 @@ public class AirportBaggageDispatcher : MonoBehaviour
         }
         else
         {
-            AirportOutgoingCargoAndPassengerBaggageJob outgoingJob =
-                vehicle.GetComponent<AirportOutgoingCargoAndPassengerBaggageJob>();
+            AircraftLoadingManifest outgoingManifest =
+                request.Aircraft != null
+                    ? request.Aircraft.LoadingManifest
+                    : null;
 
-            jobStarted = outgoingJob != null &&
-                outgoingJob.BeginOutgoingCargoAndPassengerBaggageJob(
-                    request.Aircraft,
-                    request.ActualGate,
-                    request.OperationId,
-                    null,
-                    request.RequestKey
-                );
+            if (outgoingManifest != null &&
+                outgoingManifest.HasOutgoingCommercialCargoRemaining)
+            {
+                AirportOutgoingCommercialCargoJob commercialJob =
+                    vehicle.GetComponent<AirportOutgoingCommercialCargoJob>();
+
+                jobStarted = commercialJob != null &&
+                    commercialJob.BeginOutgoingCommercialCargoJob(
+                        request.Aircraft,
+                        request.ActualGate,
+                        request.OperationId,
+                        null,
+                        request.RequestKey
+                    );
+            }
+            else
+            {
+                AirportOutgoingPassengerBaggageJob passengerJob =
+                    vehicle.GetComponent<AirportOutgoingPassengerBaggageJob>();
+
+                jobStarted = passengerJob != null &&
+                    passengerJob.BeginOutgoingPassengerBaggageJob(
+                        request.Aircraft,
+                        request.ActualGate,
+                        request.OperationId,
+                        null,
+                        request.RequestKey
+                    );
+            }
         }
 
         if (!jobStarted)
