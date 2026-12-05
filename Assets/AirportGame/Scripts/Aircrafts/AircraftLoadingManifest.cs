@@ -237,6 +237,26 @@ public class AircraftLoadingManifest : MonoBehaviour
         return true;
     }
 
+    public int ConfiguredIncomingCommercialCargoCount =>
+        configuredIncomingCommercialCargoCount;
+
+    public bool ConfigureIncomingCommercialCargoCount(int count)
+    {
+        if (reservedIncomingCommercialCargo > 0 ||
+            totalIncomingCommercialCargo != remainingIncomingCommercialCargo)
+            return false;
+
+        configuredIncomingCommercialCargoCount = Mathf.Max(0, count);
+        if (!IsInitialized)
+            return true;
+
+        RebuildIncomingCommercialCargoPackageIds();
+        if (aircraftStats != null)
+            aircraftStats.SetIncomingCommercialCargo(
+                remainingIncomingCommercialCargo);
+        return true;
+    }
+
     public bool ConfigureIncomingPassengerBaggageCount(int count)
     {
         if (reservedIncomingPassengerBaggage > 0 ||
