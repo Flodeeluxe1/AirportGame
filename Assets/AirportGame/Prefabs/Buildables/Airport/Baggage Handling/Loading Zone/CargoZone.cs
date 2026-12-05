@@ -332,7 +332,9 @@ public class CargoZone : MonoBehaviour
         {
             if (package == null ||
                 !package.IsAvailableForCollection ||
-                package.Direction != direction)
+                package.Direction != direction ||
+                (direction == CargoDirection.Incoming &&
+                 package.PackageType == CargoPackageType.PassengerBaggage))
             {
                 continue;
             }
@@ -365,7 +367,9 @@ public class CargoZone : MonoBehaviour
         {
             if (package == null ||
                 !package.IsAvailableForCollection ||
-                package.Direction != direction)
+                package.Direction != direction ||
+                (direction == CargoDirection.Incoming &&
+                 package.PackageType == CargoPackageType.PassengerBaggage))
             {
                 continue;
             }
@@ -395,7 +399,9 @@ public class CargoZone : MonoBehaviour
         {
             if (package == null ||
                 !package.IsAvailableForCollection ||
-                package.Direction != direction)
+                package.Direction != direction ||
+                (direction == CargoDirection.Incoming &&
+                 package.PackageType == CargoPackageType.PassengerBaggage))
             {
                 continue;
             }
