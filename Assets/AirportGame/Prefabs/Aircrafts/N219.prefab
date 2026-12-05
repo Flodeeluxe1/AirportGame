@@ -362,12 +362,12 @@ MonoBehaviour:
     durationMinutes: 15
     status: 0
     elapsedGameSeconds: 0
-  incomingBaggageTransferTotal: 0
-  incomingBaggageTransferred: 0
-  incomingBaggageTransferControlled: 0
-  outgoingBaggageTransferTotal: 0
-  outgoingBaggageTransferred: 0
-  outgoingBaggageTransferControlled: 0
+  incomingPassengerBaggageTransferTotal: 0
+  incomingPassengerBaggageTransferred: 0
+  incomingPassengerBaggageTransferControlled: 0
+  outgoingLoadPackageTransferTotal: 0
+  outgoingLoadPackagesTransferred: 0
+  outgoingLoadPackageTransferControlled: 0
   setReadyToDepartAutomatically: 1
   readyToDepart: 0
   turnaroundStarted: 0
