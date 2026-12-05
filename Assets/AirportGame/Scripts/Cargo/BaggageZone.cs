@@ -141,19 +141,25 @@ public sealed class BaggageZone : MonoBehaviour
             reservedPackageCount++;
     }
 
-    public bool TryCollectPassengerBaggage()
+    public bool TryCollectPassengerBaggage(string operationId)
     {
-        while (packages.Count > 0)
+        if (string.IsNullOrWhiteSpace(operationId))
+            return false;
+
+        for (int i = 0; i < packages.Count; i++)
         {
-            CargoPackageData package = packages[0];
-            packages.RemoveAt(0);
-            if (package == null)
+            CargoPackageData package = packages[i];
+            if (package == null ||
+                !string.Equals(
+                    package.FlightOperationId,
+                    operationId,
+                    System.StringComparison.Ordinal))
                 continue;
 
+            packages.RemoveAt(i);
             package.SetDelivered();
             package.ReleaseVisual();
             RefreshPackageVisualPositions();
-
             return true;
         }
 
