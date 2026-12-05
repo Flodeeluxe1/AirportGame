@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 public enum AircraftTurnaroundTaskStatus
 {
@@ -290,19 +291,22 @@ public class AircraftTurnaroundController : MonoBehaviour
     [SerializeField]
     private TaskProgress boarding = new TaskProgress(15f);
 
-    [Header("Incoming Baggage Transfer Progress")]
+    [Header("Incoming Passenger Baggage Transfer Progress")]
 
+    [FormerlySerializedAs("incomingBaggageTransferTotal")]
     [SerializeField]
     private int incomingPassengerBaggageTransferTotal;
 
+    [FormerlySerializedAs("incomingBaggageTransferred")]
     [SerializeField]
     private int incomingPassengerBaggageTransferred;
 
+    [FormerlySerializedAs("incomingBaggageTransferControlled")]
     [SerializeField]
     private bool incomingPassengerBaggageTransferControlled;
 
     /// <summary>
-    /// Progress for unloading baggage from the aircraft.
+    /// Progress for unloading incoming passenger baggage from the aircraft.
     /// Example: "2/10".
     /// </summary>
     public string IncomingPassengerBaggageProgressText =>
@@ -314,29 +318,32 @@ public class AircraftTurnaroundController : MonoBehaviour
     public int IncomingPassengerBaggageTransferred =>
         incomingPassengerBaggageTransferred;
 
-    [Header("Outgoing Baggage Transfer Progress")]
+    [Header("Outgoing Cargo and Passenger Baggage Transfer Progress")]
 
+    [FormerlySerializedAs("outgoingBaggageTransferTotal")]
     [SerializeField]
-    private int outgoingBaggageTransferTotal;
+    private int outgoingLoadPackageTransferTotal;
 
+    [FormerlySerializedAs("outgoingBaggageTransferred")]
     [SerializeField]
-    private int outgoingBaggageTransferred;
+    private int outgoingLoadPackagesTransferred;
 
+    [FormerlySerializedAs("outgoingBaggageTransferControlled")]
     [SerializeField]
-    private bool outgoingBaggageTransferControlled;
+    private bool outgoingLoadPackageTransferControlled;
 
     /// <summary>
-    /// Progress for loading baggage onto the aircraft.
+    /// Progress for loading outgoing commercial cargo and passenger baggage.
     /// Example: "2/10".
     /// </summary>
-    public string OutgoingBaggageProgressText =>
-        $"{outgoingBaggageTransferred}/{outgoingBaggageTransferTotal}";
+    public string OutgoingCargoAndPassengerBaggageProgressText =>
+        $"{outgoingLoadPackagesTransferred}/{outgoingLoadPackageTransferTotal}";
 
-    public int OutgoingBaggageTransferTotal =>
-        outgoingBaggageTransferTotal;
+    public int OutgoingLoadPackageTransferTotal =>
+        outgoingLoadPackageTransferTotal;
 
-    public int OutgoingBaggageTransferred =>
-        outgoingBaggageTransferred;
+    public int OutgoingLoadPackagesTransferred =>
+        outgoingLoadPackagesTransferred;
 
     [Header("Departure Readiness")]
 
@@ -534,7 +541,7 @@ public class AircraftTurnaroundController : MonoBehaviour
             bool tickFueling = false;
 
             bool tickBaggageLoading =
-                !outgoingBaggageTransferControlled &&
+                !outgoingLoadPackageTransferControlled &&
                 baggageLoading.Status ==
                     AircraftTurnaroundTaskStatus.InProgress;
 
@@ -606,15 +613,15 @@ public class AircraftTurnaroundController : MonoBehaviour
                 loadingManifest.TotalIncomingPassengerBaggage;
         }
 
-        outgoingBaggageTransferred = 0;
-        outgoingBaggageTransferTotal =
+        outgoingLoadPackagesTransferred = 0;
+        outgoingLoadPackageTransferTotal =
             loadingManifest != null
                 ? loadingManifest.ExpectedOutgoingLoadPackageCount
                 : 0;
 
         // Outgoing baggage loading is controlled by the cargo vehicle job,
         // rather than by the normal task-duration timer.
-        outgoingBaggageTransferControlled =
+        outgoingLoadPackageTransferControlled =
             loadingManifest != null &&
             loadingManifest.ExpectedOutgoingLoadPackageCount > 0;
 
@@ -691,20 +698,20 @@ public class AircraftTurnaroundController : MonoBehaviour
 
         if (baggageLoading.Status == AircraftTurnaroundTaskStatus.NotStarted)
         {
-            outgoingBaggageTransferControlled = true;
+            outgoingLoadPackageTransferControlled = true;
             StartTask(TaskType.BaggageLoading);
         }
         else if (baggageLoading.Status == AircraftTurnaroundTaskStatus.InProgress)
         {
-            outgoingBaggageTransferControlled = true;
+            outgoingLoadPackageTransferControlled = true;
         }
 
-        outgoingBaggageTransferTotal =
+        outgoingLoadPackageTransferTotal =
             loadingManifest.ExpectedOutgoingLoadPackageCount;
-        outgoingBaggageTransferred = Mathf.Clamp(
+        outgoingLoadPackagesTransferred = Mathf.Clamp(
             loadingManifest.TotalOutgoingLoadPackagesLoaded,
             0,
-            outgoingBaggageTransferTotal);
+            outgoingLoadPackageTransferTotal);
 
         RequestExternalBaggageServiceIfAvailable();
         return baggageLoading.Status == AircraftTurnaroundTaskStatus.InProgress;
@@ -1059,16 +1066,16 @@ public class AircraftTurnaroundController : MonoBehaviour
             return false;
         }
 
-        outgoingBaggageTransferTotal =
+        outgoingLoadPackageTransferTotal =
             loadingManifest.ExpectedOutgoingLoadPackageCount;
 
-        outgoingBaggageTransferred = Mathf.Clamp(
+        outgoingLoadPackagesTransferred = Mathf.Clamp(
             loadingManifest.TotalOutgoingLoadPackagesLoaded,
             0,
-            outgoingBaggageTransferTotal
+            outgoingLoadPackageTransferTotal
         );
 
-        outgoingBaggageTransferControlled = true;
+        outgoingLoadPackageTransferControlled = true;
 
         return true;
     }
@@ -1083,7 +1090,7 @@ public class AircraftTurnaroundController : MonoBehaviour
         if (loadingManifest == null ||
             baggageLoading.Status !=
                 AircraftTurnaroundTaskStatus.InProgress ||
-            !outgoingBaggageTransferControlled)
+            !outgoingLoadPackageTransferControlled)
         {
             return false;
         }
@@ -1097,10 +1104,10 @@ public class AircraftTurnaroundController : MonoBehaviour
         if (!confirmed)
             return false;
 
-        outgoingBaggageTransferred = Mathf.Clamp(
+        outgoingLoadPackagesTransferred = Mathf.Clamp(
             loadingManifest.TotalOutgoingLoadPackagesLoaded,
             0,
-            outgoingBaggageTransferTotal
+            outgoingLoadPackageTransferTotal
         );
 
         return true;
@@ -1112,7 +1119,7 @@ public class AircraftTurnaroundController : MonoBehaviour
     /// </summary>
     public bool CompleteOutgoingLoadPackageTransfer()
     {
-        if (!outgoingBaggageTransferControlled ||
+        if (!outgoingLoadPackageTransferControlled ||
             loadingManifest == null)
         {
             return false;
@@ -1135,13 +1142,13 @@ public class AircraftTurnaroundController : MonoBehaviour
             return false;
         }
 
-        outgoingBaggageTransferred =
+        outgoingLoadPackagesTransferred =
             loadingManifest.TotalOutgoingLoadPackagesLoaded;
 
-        outgoingBaggageTransferTotal =
+        outgoingLoadPackageTransferTotal =
             loadingManifest.ExpectedOutgoingLoadPackageCount;
 
-        outgoingBaggageTransferControlled = false;
+        outgoingLoadPackageTransferControlled = false;
 
         CompleteTask(TaskType.BaggageLoading);
         return true;
@@ -1335,7 +1342,7 @@ public class AircraftTurnaroundController : MonoBehaviour
             (taskType == TaskType.BaggageUnloading &&
              incomingPassengerBaggageTransferControlled) ||
             (taskType == TaskType.BaggageLoading &&
-             outgoingBaggageTransferControlled);
+             outgoingLoadPackageTransferControlled);
         bool externallyControlledPassengers =
             taskType == TaskType.Deboarding ||
             taskType == TaskType.Boarding;
@@ -1521,9 +1528,9 @@ public class AircraftTurnaroundController : MonoBehaviour
         incomingPassengerBaggageTransferred = 0;
         incomingPassengerBaggageTransferControlled = false;
 
-        outgoingBaggageTransferTotal = 0;
-        outgoingBaggageTransferred = 0;
-        outgoingBaggageTransferControlled = false;
+        outgoingLoadPackageTransferTotal = 0;
+        outgoingLoadPackagesTransferred = 0;
+        outgoingLoadPackageTransferControlled = false;
 
         readyToDepart = false;
 
