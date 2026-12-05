@@ -513,7 +513,7 @@ public class AirportIncomingPassengerBaggageJob : MonoBehaviour
         }
 
         Log(
-            $"{name}: Delivered {deliveredCount} incoming baggage " +
+            $"{name}: Delivered {deliveredCount} incoming passenger baggage " +
             $"package(s) via cargo zone '{targetZone.name}' to Baggage Claim " +
             $"'{targetBaggageZone.name}' for {currentOperationId}. " +
             "Remaining on aircraft: " +
@@ -544,6 +544,7 @@ public class AirportIncomingPassengerBaggageJob : MonoBehaviour
         aircraft = null;
         manifest = null;
         targetZone = null;
+        targetBaggageZone = null;
         currentOperationId = string.Empty;
         currentRequestKey = string.Empty;
         nextPackageIndex = 0;
