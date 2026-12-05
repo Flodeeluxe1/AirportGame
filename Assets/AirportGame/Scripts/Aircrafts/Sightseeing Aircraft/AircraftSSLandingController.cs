@@ -571,6 +571,9 @@ public class AircraftSSLandingController : MonoBehaviour
 
         SetFlightOrientation(0f, noseRaiseDegrees);
         SetColliderBottomHeight(runwaySurfaceY);
+        AircraftStatus groundHeightStatus = GetComponent<AircraftStatus>();
+        if (groundHeightStatus != null)
+            groundHeightStatus.LockGroundHeight(runwaySurfaceY);
         rolloutStartPosition = transform.position;
         state = LandingState.Rollout;
         debugStatus = "Touchdown. Decelerating on runway.";
