@@ -55,7 +55,7 @@ public class AirportOutgoingCargoAndPassengerBaggageJob : MonoBehaviour
             gameTimeManager = FindAnyObjectByType<GameTimeManager>();
     }
 
-    public bool BeginOutgoingBaggageJob(
+    public bool BeginOutgoingCargoAndPassengerBaggageJob(
         AircraftTurnaroundController requestingAircraft,
         AircraftGate assignedActualGate,
         string operationId,
