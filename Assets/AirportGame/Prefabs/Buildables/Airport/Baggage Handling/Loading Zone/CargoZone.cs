@@ -60,7 +60,7 @@ public class CargoZone : MonoBehaviour
     [Min(0.1f)]
     [SerializeField] private float packageSpacing = 0.6f;
     [Min(1)]
-    [SerializeField] private int packagesPerRow = 5;
+    [SerializeField] private int packagesPerRow = 3;
 
     [Header("Airline Cargo Capacity")]
     [Tooltip("Maximum number of cargo packages this zone can store at one time.")]
@@ -141,6 +141,8 @@ public class CargoZone : MonoBehaviour
         storageCapacityPackages = Mathf.Max(0, storageCapacityPackages);
         handlingThroughputPackagesPerHour =
             Mathf.Max(0f, handlingThroughputPackagesPerHour);
+        packageSpacing = Mathf.Max(0.1f, packageSpacing);
+        packagesPerRow = Mathf.Max(1, packagesPerRow);
         NotifyAvailabilityChanged();
         CapacityChanged?.Invoke();
     }
