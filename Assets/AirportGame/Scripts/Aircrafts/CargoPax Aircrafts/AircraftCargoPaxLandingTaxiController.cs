@@ -175,12 +175,9 @@ public class AircraftCargoPaxLandingTaxiController : MonoBehaviour
         }
     }
 
-    private BoxCollider rootBoxCollider;
 
     private void Awake()
     {
-        rootBoxCollider = GetComponent<BoxCollider>();
-
         if (landingController == null)
             landingController =
                 GetComponent<AircraftCargoPaxLandingController>();
@@ -208,25 +205,6 @@ public class AircraftCargoPaxLandingTaxiController : MonoBehaviour
         aircraftStatus = GetComponent<AircraftStatus>();
     }
 
-
-    private float GetColliderBottomOffset()
-    {
-        if (rootBoxCollider == null || !rootBoxCollider.enabled)
-            return 0f;
-
-        Vector3 worldCenter = transform.TransformPoint(rootBoxCollider.center);
-        Vector3 halfSize = rootBoxCollider.size * 0.5f;
-        Vector3 halfAxisX = transform.TransformVector(Vector3.right * halfSize.x);
-        Vector3 halfAxisY = transform.TransformVector(Vector3.up * halfSize.y);
-        Vector3 halfAxisZ = transform.TransformVector(Vector3.forward * halfSize.z);
-
-        float bottomY = worldCenter.y -
-            Mathf.Abs(halfAxisX.y) -
-            Mathf.Abs(halfAxisY.y) -
-            Mathf.Abs(halfAxisZ.y);
-
-        return bottomY - transform.position.y;
-    }
 
     private void SetOperationalState(TaxiPhase newState)
     {
