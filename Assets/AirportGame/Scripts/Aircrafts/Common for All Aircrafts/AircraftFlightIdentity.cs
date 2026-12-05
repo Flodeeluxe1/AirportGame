@@ -231,7 +231,7 @@ public class AircraftFlightIdentity : MonoBehaviour
             return;
 
         IncomingCommercialCargoCollectionSpawner
-            .QueueOutgoingCommercialCargoRecoveryForFlight(OperationId);
+            .QueueOutgoingCargoAndPassengerBaggageRecoveryForFlight(OperationId);
     }
 
     private void Log(object message, UnityEngine.Object context = null)
