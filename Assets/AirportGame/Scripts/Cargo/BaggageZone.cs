@@ -128,14 +128,17 @@ public sealed class BaggageZone : MonoBehaviour
         return true;
     }
 
-    public void UnregisterPassengerBaggage(CargoPackageData package)
+    public void UnregisterPassengerBaggage(
+        CargoPackageData package,
+        bool restoreReservation = false)
     {
         if (package == null || !packages.Remove(package))
             return;
 
         package.SetDelivered();
         package.ReleaseVisual();
-
+        if (restoreReservation)
+            reservedPackageCount++;
     }
 
     public bool TryCollectPassengerBaggage()
