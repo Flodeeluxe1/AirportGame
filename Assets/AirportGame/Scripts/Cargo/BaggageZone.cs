@@ -123,9 +123,13 @@ public sealed class BaggageZone : MonoBehaviour
             reservedPackageCount--;
 
         PositionPackageVisual(package, packages.Count - 1);
-        PassengerBaggageAvailable?.Invoke();
 
         return true;
+    }
+
+    public void NotifyPassengerBaggageAvailable()
+    {
+        PassengerBaggageAvailable?.Invoke();
     }
 
     public void UnregisterPassengerBaggage(
