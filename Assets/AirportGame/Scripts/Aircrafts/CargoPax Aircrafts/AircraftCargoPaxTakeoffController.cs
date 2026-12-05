@@ -325,6 +325,10 @@ public class AircraftCargoPaxTakeoffController : MonoBehaviour
         ApplyTakeoffOrientation(0f);
         SetRootColliderBottomHeight(runwaySurfaceY);
 
+        AircraftStatus groundHeightStatus = GetComponent<AircraftStatus>();
+        if (groundHeightStatus != null)
+            groundHeightStatus.ReleaseGroundHeightLock();
+
         SetOperationalState(TakeoffState.TakeoffRoll);
         debugStatus =
             $"Accelerating on runway. Rotation begins at " +
