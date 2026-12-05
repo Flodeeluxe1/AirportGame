@@ -721,8 +721,8 @@ public class AirportBaggageDispatcher : MonoBehaviour
 
         if (request.Type == RequestType.IncomingPassengerBaggage)
         {
-            AirportCargoIncomingBaggageJob incomingJob =
-                vehicle.GetComponent<AirportCargoIncomingBaggageJob>();
+            AirportIncomingPassengerBaggageJob incomingJob =
+                vehicle.GetComponent<AirportIncomingPassengerBaggageJob>();
 
             jobStarted = incomingJob != null &&
                 incomingJob.BeginIncomingBaggageJob(
