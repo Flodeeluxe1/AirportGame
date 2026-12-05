@@ -229,7 +229,7 @@ MonoBehaviour:
   airportVehicleStopPoint: {fileID: 634233464997302549}
   cargoBoxPrefab: {fileID: 2704268867500195016, guid: eac10ae4add626d4fb7013f86e41d626, type: 3}
   packageSpacing: 0.6
-  packagesPerRow: 5
+  packagesPerRow: 3
   storageCapacityPackages: 100
   handlingThroughputPackagesPerHour: 10
   stagedPackageCount: 0
