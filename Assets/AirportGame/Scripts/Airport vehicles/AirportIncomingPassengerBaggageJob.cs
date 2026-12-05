@@ -480,7 +480,7 @@ public class AirportIncomingPassengerBaggageJob : MonoBehaviour
             // physically stored at its assigned passenger baggage claim.
             if (!aircraft.ConfirmIncomingPassengerBaggageTransferred(packageId))
             {
-                targetBaggageZone.UnregisterPassengerBaggage(package.Data);
+                targetBaggageZone.UnregisterPassengerBaggage(package.Data, true);
                 AbortJob(
                     $"The aircraft manifest rejected delivered passenger baggage '{packageId}'."
                 );
