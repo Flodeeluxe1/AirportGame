@@ -317,6 +317,10 @@ public class AircraftHobbyTakeoffController : MonoBehaviour
         ApplyTakeoffOrientation(0f);
         SetRootColliderBottomHeight(runwaySurfaceY);
 
+        AircraftStatus groundHeightStatus = GetComponent<AircraftStatus>();
+        if (groundHeightStatus != null)
+            groundHeightStatus.ReleaseGroundHeightLock();
+
         currentState = TakeoffState.TakeoffRoll;
 
         debugStatus =
