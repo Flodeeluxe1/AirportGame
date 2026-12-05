@@ -554,8 +554,13 @@ public class AirportIncomingCommercialCargoJob : MonoBehaviour
 
     private void ResetJob()
     {
-        if (targetZone != null)
+        if (targetZone != null &&
+            (manifest == null ||
+             (!manifest.HasIncomingCommercialCargoRemaining &&
+              !manifest.HasIncomingPassengerBaggageRemaining)))
+        {
             targetZone.ReleaseFlightReservation(currentOperationId);
+        }
 
         aircraft = null;
         manifest = null;
