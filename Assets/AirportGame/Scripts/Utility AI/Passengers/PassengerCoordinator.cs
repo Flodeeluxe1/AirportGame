@@ -1388,6 +1388,18 @@ public class PassengerCoordinator : MonoBehaviour
         return assignments;
     }
 
+    public void ReleaseIncomingPassengerBaggageAssignment(
+        string operationId)
+    {
+        if (string.IsNullOrWhiteSpace(operationId))
+            return;
+
+        incomingPassengerBaggageAssignments.Remove(operationId);
+        incomingBaggageClaimZonesByOperationId.Remove(operationId);
+        AirportBaggageDispatcher.Instance?
+            .ReleaseBaggageClaimZoneAssignment(operationId);
+    }
+
     public void NotifyAircraftTurnaroundStarted(string operationId)
     {
         if (string.IsNullOrWhiteSpace(operationId) ||
