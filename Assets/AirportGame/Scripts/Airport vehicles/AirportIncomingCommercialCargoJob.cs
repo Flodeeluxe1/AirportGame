@@ -12,7 +12,7 @@ public class AirportIncomingCommercialCargoJob : MonoBehaviour
     {
         Idle,
         WaitingForCargoDoors,
-        TransferringBaggage,
+        TransferringCommercialCargo,
         ClosingCargoDoors,
         DrivingToCargoZone
     }
@@ -134,7 +134,7 @@ public class AirportIncomingCommercialCargoJob : MonoBehaviour
             return false;
         }
 
-        // Find a destination before taking baggage off the aircraft.
+        // Find a destination before unloading commercial cargo from the aircraft.
         if (!TrySelectCargoZone())
         {
             LogWarning(
@@ -157,7 +157,7 @@ public class AirportIncomingCommercialCargoJob : MonoBehaviour
         if (reservedPackageIds.Count == 0)
         {
             LogWarning(
-                $"{name}: No incoming baggage could be reserved for " +
+                $"{name}: No incoming commercial cargo could be reserved for " +
                 $"{operationId}.",
                 this
             );
@@ -254,8 +254,8 @@ public class AirportIncomingCommercialCargoJob : MonoBehaviour
                 UpdateWaitingForDoors();
                 break;
 
-            case JobState.TransferringBaggage:
-                UpdateBaggageTransfer(deltaGameSeconds);
+            case JobState.TransferringCommercialCargo:
+                UpdateCommercialCargoTransfer(deltaGameSeconds);
                 break;
 
             case JobState.ClosingCargoDoors:
@@ -276,8 +276,8 @@ public class AirportIncomingCommercialCargoJob : MonoBehaviour
         }
 
         phaseElapsedGameSeconds = 0f;
-        state = JobState.TransferringBaggage;
-        jobStatus = "Transferring baggage";
+        state = JobState.TransferringCommercialCargo;
+        jobStatus = "Transferring commercial cargo";
 
         Log(
             $"{name}: Shared aircraft cargo doors are open. " +
@@ -286,7 +286,7 @@ public class AirportIncomingCommercialCargoJob : MonoBehaviour
         );
     }
 
-    private void UpdateBaggageTransfer(float deltaGameSeconds)
+    private void UpdateCommercialCargoTransfer(float deltaGameSeconds)
     {
         phaseElapsedGameSeconds += deltaGameSeconds;
 
@@ -305,7 +305,7 @@ public class AirportIncomingCommercialCargoJob : MonoBehaviour
             transferredPackageCount++;
 
             Log(
-                $"{name}: Moved baggage " +
+                $"{name}: Moved commercial cargo " +
                 $"{transferredPackageCount}/{reservedPackageIds.Count} " +
                 $"into the vehicle for {currentOperationId}.",
                 this
@@ -330,7 +330,7 @@ public class AirportIncomingCommercialCargoJob : MonoBehaviour
             jobStatus = "Waiting for shared cargo doors to close";
 
             Log(
-                $"{name}: All reserved baggage has been transferred. " +
+                $"{name}: All reserved commercial cargo has been transferred. " +
                 "This is the last active tug; closing cargo doors.",
                 this
             );
