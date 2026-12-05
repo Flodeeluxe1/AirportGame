@@ -1026,6 +1026,29 @@ public class AirportBaggageDispatcher : MonoBehaviour
         CargoZone completedCargoZone,
         string requestKey)
     {
+        CompleteIncomingRequestAtCargoZone(
+            vehicle, operationId, completedCargoZone, requestKey,
+            RequestType.IncomingPassengerBaggage);
+    }
+
+    public void NotifyIncomingCommercialCargoRequestCompletedAtCargoZone(
+        AirportCargoVehicleController vehicle,
+        string operationId,
+        CargoZone completedCargoZone,
+        string requestKey)
+    {
+        CompleteIncomingRequestAtCargoZone(
+            vehicle, operationId, completedCargoZone, requestKey,
+            RequestType.IncomingCommercialCargo);
+    }
+
+    private void CompleteIncomingRequestAtCargoZone(
+        AirportCargoVehicleController vehicle,
+        string operationId,
+        CargoZone completedCargoZone,
+        string requestKey,
+        RequestType expectedType)
+    {
         if (vehicle == null || string.IsNullOrWhiteSpace(operationId) ||
             completedCargoZone == null ||
             string.IsNullOrWhiteSpace(requestKey) ||
@@ -1040,7 +1063,7 @@ public class AirportBaggageDispatcher : MonoBehaviour
 
         if (incomingRequest.Status != RequestStatus.AtPickup ||
             incomingRequest.AssignedVehicle != vehicle ||
-            incomingRequest.Type != RequestType.IncomingPassengerBaggage ||
+            incomingRequest.Type != expectedType ||
             incomingRequest.OperationId != operationId)
         {
             LogWarning(
@@ -1061,10 +1084,17 @@ public class AirportBaggageDispatcher : MonoBehaviour
         AircraftLoadingManifest manifest =
             aircraft != null ? aircraft.LoadingManifest : null;
 
+        int remaining = 0;
+        if (manifest != null)
+        {
+            remaining = expectedType == RequestType.IncomingCommercialCargo
+                ? manifest.RemainingIncomingCommercialCargo
+                : manifest.RemainingIncomingPassengerBaggage;
+        }
+
         Log(
-            $"{name}: Incoming trip {requestKey} delivered at " +
-            $"'{completedCargoZone.name}'. Remaining on aircraft: " +
-            $"{(manifest != null ? manifest.RemainingIncomingPassengerBaggage : 0)}.",
+            $"{name}: {expectedType} trip {requestKey} delivered at " +
+            $"'{completedCargoZone.name}'. Remaining on aircraft: {remaining}.",
             vehicle
         );
 
@@ -1078,9 +1108,6 @@ public class AirportBaggageDispatcher : MonoBehaviour
             return;
         }
 
-        // Keep this tug at the cargo zone. If more incoming passenger baggage is
-        // unassigned it can immediately return to the aircraft; otherwise
-        // it waits here for the outgoing phase.
         StageVehicleAtCargoZone(
             vehicle,
             operationId,
@@ -1089,33 +1116,34 @@ public class AirportBaggageDispatcher : MonoBehaviour
         );
         availableVehicles.Add(vehicle);
 
-        if (manifest.HasIncomingPassengerBaggageRemaining)
+        // Keep both incoming streams independent, but finish both before
+        // allowing the outgoing load phase to begin.
+        if (manifest.HasIncomingCommercialCargoRemaining)
         {
-            EnsureIncomingPassengerBaggageRequests(aircraft, identity, actualGate);
-            ProcessQueue();
-            RefreshRuntimeStatus();
-            return;
+            EnsureIncomingCommercialCargoRequests(
+                aircraft, identity, actualGate);
         }
 
-        if (HasActiveRequests(operationId, RequestType.IncomingPassengerBaggage))
+        if (manifest.HasIncomingPassengerBaggageRemaining)
         {
-            // All remaining bags may already be reserved by another tug.
-            // Keep this tug staged until that final incoming trip is done.
+            EnsureIncomingPassengerBaggageRequests(
+                aircraft, identity, actualGate);
+        }
+
+        if (manifest.HasIncomingCommercialCargoRemaining ||
+            manifest.HasIncomingPassengerBaggageRemaining ||
+            HasActiveRequests(operationId, RequestType.IncomingCommercialCargo) ||
+            HasActiveRequests(operationId, RequestType.IncomingPassengerBaggage))
+        {
             ProcessQueue();
             RefreshRuntimeStatus();
             return;
         }
 
         if (manifest.HasOutgoingLoadPackagesRemaining)
-        {
             EnsureOutgoingLoadPackageRequests(aircraft, identity, actualGate);
-            ProcessQueue();
-        }
-        else
-        {
-            ProcessQueue();
-        }
 
+        ProcessQueue();
         ReturnUnusedStagedVehicles(operationId);
         ClearCargoZoneAssignmentIfComplete(operationId, manifest);
         RefreshRuntimeStatus();
