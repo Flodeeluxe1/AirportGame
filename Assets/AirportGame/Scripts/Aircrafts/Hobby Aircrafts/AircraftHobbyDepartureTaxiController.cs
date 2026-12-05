@@ -1427,17 +1427,21 @@ public class AircraftHobbyDepartureTaxiController : MonoBehaviour
             float availableDistance = speed * remainingTime;
             if (availableDistance >= distance)
             {
-                transform.position = target;
+                Vector3 nextPosition = target;
+                nextPosition.y = transform.position.y;
+                transform.position = nextPosition;
                 remainingTime -= distance / speed;
                 currentWaypointIndex++;
                 transitions++;
             }
             else
             {
-                transform.position = Vector3.MoveTowards(
+                Vector3 nextPosition = Vector3.MoveTowards(
                     transform.position,
                     target,
                     availableDistance);
+                nextPosition.y = transform.position.y;
+                transform.position = nextPosition;
                 remainingTime = 0f;
             }
         }
