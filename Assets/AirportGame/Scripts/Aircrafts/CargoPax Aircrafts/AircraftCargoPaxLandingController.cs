@@ -308,7 +308,7 @@ public class AircraftCargoPaxLandingController : MonoBehaviour
             }
 
             if (IsLandingComplete)
-                status.MarkLandingComplete();
+                status.MarkLandingComplete(runwaySurfaceY);
         }
 
         if (trafficManager == null)
