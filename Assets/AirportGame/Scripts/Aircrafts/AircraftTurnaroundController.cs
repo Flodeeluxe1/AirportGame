@@ -544,6 +544,7 @@ public class AircraftTurnaroundController : MonoBehaviour
         {
 
             bool tickBaggageUnloading =
+                !incomingCommercialCargoTransferControlled &&
                 !incomingPassengerBaggageTransferControlled &&
                 baggageUnloading.Status ==
                     AircraftTurnaroundTaskStatus.InProgress;
