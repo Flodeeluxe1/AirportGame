@@ -605,6 +605,7 @@ private void CollectAndReservePackages()
             aircraft.CompleteCargoDoorParticipant(
                 currentRequestKey,
                 manifest.AvailableOutgoingLoadPackages > 0 ||
+                manifest.AvailableIncomingCommercialCargo > 0 ||
                 manifest.AvailableIncomingPassengerBaggage > 0
             );
 
@@ -839,6 +840,7 @@ private void CollectAndReservePackages()
                 currentRequestKey,
                 manifest != null &&
                 (manifest.AvailableOutgoingLoadPackages > 0 ||
+                 manifest.AvailableIncomingCommercialCargo > 0 ||
                  manifest.AvailableIncomingPassengerBaggage > 0)
             );
         }
