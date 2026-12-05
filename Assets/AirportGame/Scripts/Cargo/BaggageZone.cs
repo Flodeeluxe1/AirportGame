@@ -16,6 +16,7 @@ public sealed class BaggageZone : MonoBehaviour
 
     [Header("Baggage Display")]
     [SerializeField] private Transform baggageAreaPoint;
+    [SerializeField] private GameObject suitcasePrefab;
     [SerializeField, Min(0.1f)] private float packageSpacing = 0.65f;
     [SerializeField, Min(1)] private int packagesPerRow = 5;
 
@@ -122,6 +123,9 @@ public sealed class BaggageZone : MonoBehaviour
         if (reservedPackageCount > 0)
             reservedPackageCount--;
 
+        // Baggage Claim owns the passenger-luggage visual. The tug and
+        // intermediate CargoZone hand-off only transport package data.
+        package.SetVisualPrefab(suitcasePrefab);
         PositionPackageVisual(package, packages.Count - 1);
 
         return true;
@@ -178,6 +182,15 @@ public sealed class BaggageZone : MonoBehaviour
         Vector3 origin = baggageAreaPoint != null
             ? baggageAreaPoint.position
             : transform.position;
+
+        package.CreateVisualAt(
+            origin,
+            baggageAreaPoint != null ? baggageAreaPoint.rotation : transform.rotation);
+
+        if (package.Visual == null)
+            return;
+
+        package.Visual.transform.SetParent(transform, true);
 
         int row = index / packagesPerRow;
         int column = index % packagesPerRow;
