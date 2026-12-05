@@ -115,16 +115,8 @@ public class CargoDeliveryTruck : MonoBehaviour
     private int returningFromCargoZoneStep;
 
     [Header("Cargo Unloading")]
-    [SerializeField] private GameObject cargoBoxPrefab;
-
     [Min(0f)]
     [SerializeField] private float unloadingDuration = 5f;
-
-    [Min(0.1f)]
-    [SerializeField] private float cargoBoxSpacing = 0.4f;
-
-    [Min(1)]
-    [SerializeField] private int boxesPerRow = 5;
 
     [Header("Cleanup")]
     [SerializeField] private bool destroyOnExit = true;
@@ -1108,19 +1100,6 @@ public class CargoDeliveryTruck : MonoBehaviour
         cargoUnloaded = true;
         debugBoxesUnloaded = 0;
 
-        if (cargoBoxPrefab == null)
-        {
-            debugMessage =
-                "Cannot unload cargo: Cargo Box Prefab is not assigned.";
-
-            LogError(
-                "CargoDeliveryTruck: Assign the Cargo Box Prefab " +
-                "in the Inspector.",
-                this);
-
-            return;
-        }
-
         if (cargoAreaPoint == null ||
             reservedCargoZoneComponent == null)
         {
@@ -1147,80 +1126,49 @@ public class CargoDeliveryTruck : MonoBehaviour
                 this);
         }
 
-        int columns = Mathf.Max(1, boxesPerRow);
-        float boxHeight = cargoBoxPrefab.transform.localScale.y;
-
-        Vector3 basePosition =
-            cargoAreaPoint.position +
-            Vector3.up * (boxHeight * 0.5f);
-
-        Vector3 right = cargoAreaPoint.right;
-        Vector3 forward = cargoAreaPoint.forward;
-
-        int rows = Mathf.CeilToInt(
-            (float)CargoBoxCount / columns);
+        int visualOnlyIndex = reservedCargoZoneComponent.StagedPackageCount;
 
         for (int i = 0; i < CargoBoxCount; i++)
         {
-            int column = i % columns;
-            int row = i / columns;
-
-            float horizontalOffset =
-                (column -
-                 (Mathf.Min(columns, CargoBoxCount) - 1) * 0.5f)
-                * cargoBoxSpacing;
-
-            float forwardOffset =
-                (row - (rows - 1) * 0.5f) * cargoBoxSpacing;
-
-            Vector3 spawnPosition =
-                basePosition +
-                right * horizontalOffset +
-                forward * forwardOffset;
-
-            GameObject cargoBox = Instantiate(
-                cargoBoxPrefab,
-                spawnPosition,
-                cargoAreaPoint.rotation);
-
-            cargoBox.name = $"CargoBox_{i + 1:00}";
-
             if (hasFlightAssignment)
             {
-                CargoPackage package =
-                    cargoBox.GetComponent<CargoPackage>();
+                string packageId =
+                    $"{deliveryOperationId}:OUT:{i + 1:00}";
 
-                if (package == null)
+                CargoPackageData package = new CargoPackageData(
+                    packageId,
+                    CargoDirection.Outgoing,
+                    CargoPackageState.Staged,
+                    deliveryOperationId,
+                    reservedCargoZoneComponent,
+                    CargoPackageType.CommercialCargo);
+
+                if (!reservedCargoZoneComponent.RegisterPackage(package))
                 {
                     LogError(
-                        "CargoDeliveryTruck: CargoBox prefab is missing " +
-                        $"CargoPackage. Box {i + 1} is not registered.",
-                        cargoBox);
+                        $"CargoDeliveryTruck: Could not register " +
+                        $"package {packageId} with cargo zone " +
+                        $"{reservedCargoZoneComponent.name}.",
+                        this);
+                    continue;
                 }
-                else
+            }
+            else
+            {
+                GameObject visual =
+                    reservedCargoZoneComponent.SpawnVisualOnlyCargoBox(
+                        visualOnlyIndex++);
+
+                if (visual == null)
                 {
-                    string packageId =
-                        $"{deliveryOperationId}:OUT:{i + 1:00}";
-
-                    package.Initialize(
-                        packageId,
-                        CargoDirection.Outgoing,
-                        deliveryOperationId,
-                        reservedCargoZoneComponent);
-                    package.SetVisualPrefab(cargoBoxPrefab);
-
-                    bool registered =
-                        reservedCargoZoneComponent.RegisterPackage(package.Data);
-
-                    if (!registered)
-                    {
-                        LogError(
-                            $"CargoDeliveryTruck: Could not register " +
-                            $"package {packageId} with cargo zone " +
-                            $"{reservedCargoZoneComponent.name}.",
-                            cargoBox);
-                    }
+                    LogError(
+                        "CargoDeliveryTruck: CargoZone could not create " +
+                        "a visual-only cargo box. Check its cargo box prefab.",
+                        this);
+                    continue;
                 }
+
+                visual.name = $"CargoBox_{i + 1:00}";
             }
 
             debugBoxesUnloaded++;
@@ -1230,20 +1178,6 @@ public class CargoDeliveryTruck : MonoBehaviour
             ? $"Unloaded {debugBoxesUnloaded} outgoing packages for " +
               $"{deliveryFlightNumber} ({deliveryOperationId})."
             : $"Unloaded {debugBoxesUnloaded} visual-only cargo boxes.";
-    }
-
-    // ---------------------------------------------------------
-    // ROAD PATH SMOOTHING
-    // Mirrors TrafficTestVehicle's Bezier waypoint generation.
-    // ---------------------------------------------------------
-
-    private void InitializeSmoothedMovementPath()
-    {
-        smoothedMovementWaypoints =
-            BuildSmoothedMovementWaypoints(currentPath);
-
-        currentSmoothedWaypointIndex =
-            smoothedMovementWaypoints.Count > 1 ? 1 : 0;
     }
 
     private List<Vector3> BuildSmoothedMovementWaypoints(
