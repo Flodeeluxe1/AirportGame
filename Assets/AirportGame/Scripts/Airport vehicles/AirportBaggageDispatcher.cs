@@ -75,6 +75,14 @@ public class AirportBaggageDispatcher : MonoBehaviour
     private readonly Dictionary<string, CargoZone> operationCargoZones =
         new Dictionary<string, CargoZone>();
 
+    // Passenger baggage uses a separate passenger-facing claim destination.
+    // Reservations include bags still in transit so simultaneous flights do
+    // not all select the same apparently-empty claim.
+    private readonly Dictionary<string, BaggageZone> operationBaggageClaimZones =
+        new Dictionary<string, BaggageZone>();
+    private readonly Dictionary<string, int> reservedBaggagePackagesByOperation =
+        new Dictionary<string, int>();
+
     private int nextRequestSequence;
 
     public int QueuedRequestCount => queuedRequestCount;
@@ -116,6 +124,121 @@ public class AirportBaggageDispatcher : MonoBehaviour
         }
 
         return zone;
+    }
+
+    public BaggageZone GetOrReserveBaggageClaimZoneForOperation(
+        string operationId,
+        int packageCount,
+        Vector3 searchOrigin)
+    {
+        if (string.IsNullOrWhiteSpace(operationId) || packageCount <= 0)
+            return null;
+
+        if (operationBaggageClaimZones.TryGetValue(
+                operationId, out BaggageZone assignedZone) &&
+            assignedZone != null)
+        {
+            return assignedZone;
+        }
+
+        IReadOnlyList<BaggageZone> zones = BaggageZone.ActiveZones;
+        BaggageZone bestFreeZone = null;
+        float bestFreeDistance = float.PositiveInfinity;
+        BaggageZone bestLoadedZone = null;
+        int lowestAssignedLoad = int.MaxValue;
+        float bestLoadedDistance = float.PositiveInfinity;
+
+        for (int i = 0; i < zones.Count; i++)
+        {
+            BaggageZone candidate = zones[i];
+            if (candidate == null || !candidate.isActiveAndEnabled)
+                continue;
+
+            Vector3 candidatePosition = candidate.PassengerAccessPosition;
+            float dx = candidatePosition.x - searchOrigin.x;
+            float dz = candidatePosition.z - searchOrigin.z;
+            float distanceSquared = dx * dx + dz * dz;
+            int assignedLoad = candidate.TotalAssignedLoad;
+
+            if (assignedLoad == 0)
+            {
+                if (distanceSquared < bestFreeDistance)
+                {
+                    bestFreeDistance = distanceSquared;
+                    bestFreeZone = candidate;
+                }
+
+                continue;
+            }
+
+            if (assignedLoad < lowestAssignedLoad ||
+                (assignedLoad == lowestAssignedLoad &&
+                 distanceSquared < bestLoadedDistance))
+            {
+                lowestAssignedLoad = assignedLoad;
+                bestLoadedDistance = distanceSquared;
+                bestLoadedZone = candidate;
+            }
+        }
+
+        BaggageZone selectedZone =
+            bestFreeZone != null ? bestFreeZone : bestLoadedZone;
+
+        if (selectedZone == null)
+            return null;
+
+        selectedZone.ReservePackages(packageCount);
+        operationBaggageClaimZones[operationId] = selectedZone;
+        reservedBaggagePackagesByOperation[operationId] = packageCount;
+
+        Log(
+            $"{name}: Assigned Baggage Claim '{selectedZone.name}' to " +
+            $"{operationId}. Incoming passenger bags: {packageCount}.",
+            selectedZone);
+
+        return selectedZone;
+    }
+
+    public BaggageZone GetBaggageClaimZoneForOperation(string operationId)
+    {
+        if (string.IsNullOrWhiteSpace(operationId) ||
+            !operationBaggageClaimZones.TryGetValue(
+                operationId, out BaggageZone zone))
+            return null;
+
+        return zone;
+    }
+
+    public void NotifyIncomingPassengerBaggageTransferred(string operationId)
+    {
+        if (string.IsNullOrWhiteSpace(operationId) ||
+            !reservedBaggagePackagesByOperation.TryGetValue(
+                operationId, out int remaining))
+            return;
+
+        remaining = Mathf.Max(0, remaining - 1);
+        if (remaining == 0)
+            reservedBaggagePackagesByOperation.Remove(operationId);
+        else
+            reservedBaggagePackagesByOperation[operationId] = remaining;
+    }
+
+    public void ReleaseBaggageClaimZoneAssignment(string operationId)
+    {
+        if (string.IsNullOrWhiteSpace(operationId))
+            return;
+
+        if (operationBaggageClaimZones.TryGetValue(
+                operationId, out BaggageZone zone) &&
+            zone != null &&
+            reservedBaggagePackagesByOperation.TryGetValue(
+                operationId, out int remaining))
+        {
+            zone.ReleaseReservedPackages(remaining);
+        }
+
+        reservedBaggagePackagesByOperation.Remove(operationId);
+        operationBaggageClaimZones.Remove(operationId);
     }
 
     public CargoZone GetOrReserveCargoZoneForOperation(
