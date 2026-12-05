@@ -291,6 +291,23 @@ public class AircraftTurnaroundController : MonoBehaviour
     [SerializeField]
     private TaskProgress boarding = new TaskProgress(15f);
 
+    [Header("Incoming Commercial Cargo Transfer Progress")]
+    [SerializeField]
+    private int incomingCommercialCargoTransferTotal;
+    [SerializeField]
+    private int incomingCommercialCargoTransferred;
+    [SerializeField]
+    private bool incomingCommercialCargoTransferControlled;
+
+    public string IncomingCommercialCargoProgressText =>
+        $"{incomingCommercialCargoTransferred}/{incomingCommercialCargoTransferTotal}";
+
+    public int IncomingCommercialCargoTransferTotal =>
+        incomingCommercialCargoTransferTotal;
+
+    public int IncomingCommercialCargoTransferred =>
+        incomingCommercialCargoTransferred;
+
     [Header("Incoming Passenger Baggage Transfer Progress")]
 
     [FormerlySerializedAs("incomingBaggageTransferTotal")]
@@ -601,6 +618,15 @@ public class AircraftTurnaroundController : MonoBehaviour
             );
         }
 
+        incomingCommercialCargoTransferred = 0;
+        incomingCommercialCargoTransferTotal =
+            loadingManifest != null
+                ? loadingManifest.TotalIncomingCommercialCargo
+                : 0;
+        incomingCommercialCargoTransferControlled =
+            loadingManifest != null &&
+            loadingManifest.HasIncomingCommercialCargoRemaining;
+
         incomingPassengerBaggageTransferred = 0;
         incomingPassengerBaggageTransferTotal = 0;
         incomingPassengerBaggageTransferControlled =
@@ -729,7 +755,8 @@ public class AircraftTurnaroundController : MonoBehaviour
         bool incomingNeeded =
             baggageUnloading.Status ==
                 AircraftTurnaroundTaskStatus.InProgress &&
-            loadingManifest.HasIncomingPassengerBaggageRemaining;
+            (loadingManifest.HasIncomingCommercialCargoRemaining ||
+             loadingManifest.HasIncomingPassengerBaggageRemaining);
 
         bool outgoingNeeded =
             baggageLoading.Status ==
@@ -834,19 +861,42 @@ public class AircraftTurnaroundController : MonoBehaviour
             return;
         }
 
-        bool incomingNeeded =
+        bool incomingCommercialCargoNeeded =
+            baggageUnloading.Status ==
+                AircraftTurnaroundTaskStatus.InProgress &&
+            loadingManifest.HasIncomingCommercialCargoRemaining;
+
+        bool incomingPassengerBaggageNeeded =
             baggageUnloading.Status ==
                 AircraftTurnaroundTaskStatus.InProgress &&
             loadingManifest.HasIncomingPassengerBaggageRemaining;
 
-        bool requestAccepted = incomingNeeded
-            ? dispatcher.RequestIncomingPassengerBaggageService(this, actualGate)
-            : dispatcher.RequestOutgoingCargoAndPassengerBaggageService(this, actualGate);
+        bool requestAccepted = false;
+
+        if (incomingCommercialCargoNeeded)
+        {
+            requestAccepted |=
+                dispatcher.RequestIncomingCommercialCargoService(this, actualGate);
+        }
+
+        if (incomingPassengerBaggageNeeded)
+        {
+            requestAccepted |=
+                dispatcher.RequestIncomingPassengerBaggageService(this, actualGate);
+        }
+
+        if (!incomingCommercialCargoNeeded &&
+            !incomingPassengerBaggageNeeded)
+        {
+            requestAccepted =
+                dispatcher.RequestOutgoingCargoAndPassengerBaggageService(
+                    this, actualGate);
+        }
 
         if (!requestAccepted)
         {
             LogWarning(
-                $"${name}: Baggage service request was not accepted. It will be retried.",
+                $"${name}: Cargo or baggage service request was not accepted. It will be retried.",
                 this
             );
         }
@@ -971,6 +1021,63 @@ public class AircraftTurnaroundController : MonoBehaviour
         }
     }
 
+    public List<string> ReserveIncomingCommercialCargo(int maximumCount)
+    {
+        if (!IsBaggageReadyForCollection || loadingManifest == null)
+            return new List<string>();
+
+        return loadingManifest.ReserveIncomingCommercialCargo(maximumCount);
+    }
+
+    public bool ConfirmIncomingCommercialCargoTransferred(string packageId)
+    {
+        if (loadingManifest == null ||
+            baggageUnloading.Status !=
+                AircraftTurnaroundTaskStatus.InProgress ||
+            !incomingCommercialCargoTransferControlled)
+        {
+            return false;
+        }
+
+        bool confirmed =
+            loadingManifest.ConfirmIncomingCommercialCargoTransferred(packageId);
+
+        if (!confirmed)
+            return false;
+
+        incomingCommercialCargoTransferred = Mathf.Clamp(
+            incomingCommercialCargoTransferTotal -
+                loadingManifest.RemainingIncomingCommercialCargo,
+            0,
+            incomingCommercialCargoTransferTotal
+        );
+
+        return true;
+    }
+
+    public bool ReleaseIncomingCommercialCargoReservation(string packageId)
+    {
+        return loadingManifest != null &&
+            loadingManifest.ReleaseIncomingCommercialCargoReservation(packageId);
+    }
+
+    public bool CompleteIncomingCommercialCargoTransfer()
+    {
+        if (!incomingCommercialCargoTransferControlled ||
+            loadingManifest == null ||
+            loadingManifest.HasIncomingCommercialCargoRemaining ||
+            baggageUnloading.Status !=
+                AircraftTurnaroundTaskStatus.InProgress)
+        {
+            return false;
+        }
+
+        incomingCommercialCargoTransferred =
+            incomingCommercialCargoTransferTotal;
+
+        return TryCompleteIncomingUnloadingTask();
+    }
+
     public List<string> ReserveIncomingPassengerBaggage(int maximumCount)
     {
         if (!IsBaggageReadyForCollection || loadingManifest == null)
@@ -1040,6 +1147,20 @@ public class AircraftTurnaroundController : MonoBehaviour
         }
 
         incomingPassengerBaggageTransferred = incomingPassengerBaggageTransferTotal;
+
+        return TryCompleteIncomingUnloadingTask();
+    }
+
+    private bool TryCompleteIncomingUnloadingTask()
+    {
+        if (loadingManifest == null ||
+            loadingManifest.HasIncomingCommercialCargoRemaining ||
+            loadingManifest.HasIncomingPassengerBaggageRemaining ||
+            baggageUnloading.Status !=
+                AircraftTurnaroundTaskStatus.InProgress)
+        {
+            return false;
+        }
 
         CompleteTask(TaskType.BaggageUnloading);
         return true;
