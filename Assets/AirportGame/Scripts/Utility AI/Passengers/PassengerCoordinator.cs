@@ -127,8 +127,12 @@ public class PassengerCoordinator : MonoBehaviour
         new Dictionary<string, int>();
     private readonly Dictionary<string, FlightOperationType> registeredOperationTypes =
         new Dictionary<string, FlightOperationType>();
-    private readonly Dictionary<string, CheckedBaggageManifest> checkedBaggageManifests =
-        new Dictionary<string, CheckedBaggageManifest>();
+    private readonly Dictionary<string, PassengerBaggageAssignmentManifest> outgoingPassengerBaggageAssignments =
+        new Dictionary<string, PassengerBaggageAssignmentManifest>();
+    private readonly Dictionary<string, PassengerBaggageAssignmentManifest> incomingPassengerBaggageAssignments =
+        new Dictionary<string, PassengerBaggageAssignmentManifest>();
+    private readonly Dictionary<string, BaggageZone> incomingBaggageClaimZonesByOperationId =
+        new Dictionary<string, BaggageZone>();
     private readonly Dictionary<string, PendingCheckedBaggageTransfer> pendingCheckedBaggageTransfers =
         new Dictionary<string, PendingCheckedBaggageTransfer>();
     private readonly Dictionary<string, int> registeredIncomingPassengerCounts =
@@ -172,6 +176,10 @@ public class PassengerCoordinator : MonoBehaviour
     private bool spawningIncomingCar;
     private bool busSpawnerSubscribed;
 
+    private readonly Dictionary<AirlinePassengerAgent, IncomingPassengerRoute>
+        incomingPassengersWaitingForBaggage =
+            new Dictionary<AirlinePassengerAgent, IncomingPassengerRoute>();
+
     private readonly Queue<IncomingPassengerSpawnJob> incomingPassengerSpawnJobs =
         new Queue<IncomingPassengerSpawnJob>();
     private IncomingPassengerSpawnJob activeIncomingPassengerSpawnJob;
@@ -209,11 +217,21 @@ public class PassengerCoordinator : MonoBehaviour
         public int SpawnedCount;
         public int RoutedCount;
         public int FailedCount;
+        public bool[] PassengerBaggageAssignments;
+        public BaggageZone BaggageClaimZone;
+        public bool SpawnCompleted;
+        public int NextCarPassengerToQueue;
         public AircraftGate Gate;
         public PlacedBuilding GateFootprint;
         public PlacedBuilding FirstStop;
     }
 
+
+    private sealed class IncomingPassengerRoute
+    {
+        public IncomingPassengerSpawnJob Job;
+        public bool IsCarPassenger;
+    }
 
     private sealed class IncomingCarPickupGroup
     {
@@ -241,7 +259,7 @@ public class PassengerCoordinator : MonoBehaviour
         public string GateStableId;
     }
 
-    private sealed class CheckedBaggageManifest
+    private sealed class PassengerBaggageAssignmentManifest
     {
         public bool[] Assignments;
         public int NextPassengerIndex;
@@ -989,7 +1007,7 @@ public class PassengerCoordinator : MonoBehaviour
     {
         registeredPassengerCounts.Clear();
         registeredOperationTypes.Clear();
-        checkedBaggageManifests.Clear();
+        outgoingPassengerBaggageAssignments.Clear();
         pendingCheckedBaggageTransfers.Clear();
         bookedPassengerCounts.Clear();
         boardingReadyOperationIds.Clear();
@@ -1187,6 +1205,113 @@ public class PassengerCoordinator : MonoBehaviour
     /// Completes checked-baggage transfers that reached check-in closure
     /// before the assigned aircraft had landed and begun its turnaround.
     /// </summary>
+    /// <summary>
+    /// Prepares the arriving flight's passenger-baggage distribution before
+    /// the aircraft dispatcher requests any incoming tug work.
+    /// </summary>
+    public bool PrepareIncomingPassengerBaggage(
+        string operationId,
+        AircraftLoadingManifest manifest,
+        int passengerCount,
+        Vector3 searchOrigin)
+    {
+        if (string.IsNullOrWhiteSpace(operationId) || manifest == null)
+            return false;
+
+        incomingPassengerBaggageAssignments.Remove(operationId);
+        incomingBaggageClaimZonesByOperationId.Remove(operationId);
+
+        if (!manifest.ConfigureIncomingPassengerBaggageCount(0))
+            return false;
+
+        AircraftFlightIdentity identity =
+            manifest.GetComponent<AircraftFlightIdentity>();
+        if (passengerCount <= 0 ||
+            identity == null ||
+            !identity.IsInitialized ||
+            identity.Definition == null ||
+            identity.Definition.OperationType !=
+                FlightOperationType.CargoAndPassengers)
+        {
+            return true;
+        }
+
+        bool[] assignments = CreatePassengerBaggageAssignments(
+            passengerCount,
+            out int baggageCount);
+
+        if (baggageCount <= 0)
+            return true;
+
+        AirportBaggageDispatcher dispatcher =
+            AirportBaggageDispatcher.Instance;
+        BaggageZone claimZone = dispatcher != null
+            ? dispatcher.GetOrReserveBaggageClaimZoneForOperation(
+                operationId, baggageCount, searchOrigin)
+            : null;
+
+        if (claimZone == null)
+        {
+            Debug.LogWarning(
+                $"PassengerCoordinator: Flight {identity.FlightNumber} has " +
+                $"{baggageCount} arriving passenger bag(s), but no Baggage " +
+                "Claim zone is available. This flight will arrive without " +
+                "checked passenger baggage.",
+                this);
+            return false;
+        }
+
+        if (!manifest.ConfigureIncomingPassengerBaggageCount(baggageCount))
+        {
+            dispatcher.ReleaseBaggageClaimZoneAssignment(operationId);
+            return false;
+        }
+
+        incomingPassengerBaggageAssignments[operationId] =
+            new PassengerBaggageAssignmentManifest
+            {
+                Assignments = assignments,
+                NextPassengerIndex = 0
+            };
+        incomingBaggageClaimZonesByOperationId[operationId] = claimZone;
+        return true;
+    }
+
+    private static bool[] CreatePassengerBaggageAssignments(
+        int passengerCount,
+        out int baggageCount)
+    {
+        passengerCount = Mathf.Max(0, passengerCount);
+        baggageCount = 0;
+
+        bool[] assignments = new bool[passengerCount];
+        if (passengerCount == 0)
+            return assignments;
+
+        int targetPercentage = Random.Range(75, 101);
+        baggageCount = Mathf.Clamp(
+            Mathf.CeilToInt(passengerCount * targetPercentage / 100f),
+            0,
+            passengerCount);
+
+        int[] shuffledIndices = new int[passengerCount];
+        for (int i = 0; i < passengerCount; i++)
+            shuffledIndices[i] = i;
+
+        // Partial Fisher-Yates assigns the exact flight-wide target without
+        // allocating per passenger or randomizing independently per spawn.
+        for (int i = 0; i < baggageCount; i++)
+        {
+            int swapIndex = Random.Range(i, passengerCount);
+            int temporary = shuffledIndices[i];
+            shuffledIndices[i] = shuffledIndices[swapIndex];
+            shuffledIndices[swapIndex] = temporary;
+            assignments[shuffledIndices[i]] = true;
+        }
+
+        return assignments;
+    }
+
     public void NotifyAircraftTurnaroundStarted(string operationId)
     {
         if (string.IsNullOrWhiteSpace(operationId) ||
@@ -2330,7 +2455,7 @@ public class PassengerCoordinator : MonoBehaviour
         {
             registeredPassengerCounts.Remove(staleOperationIds[i]);
             registeredOperationTypes.Remove(staleOperationIds[i]);
-            checkedBaggageManifests.Remove(staleOperationIds[i]);
+            outgoingPassengerBaggageAssignments.Remove(staleOperationIds[i]);
             registeredIncomingPassengerCounts.Remove(staleOperationIds[i]);
             spawnedOutgoingCarPassengerCounts.Remove(staleOperationIds[i]);
             outgoingCarDispatchProcessedOperationIds.Remove(staleOperationIds[i]);
@@ -2465,8 +2590,8 @@ public class PassengerCoordinator : MonoBehaviour
             operationType != FlightOperationType.CargoAndPassengers)
             return false;
 
-        if (!checkedBaggageManifests.TryGetValue(
-            operationId, out CheckedBaggageManifest manifest))
+        if (!outgoingPassengerBaggageAssignments.TryGetValue(
+            operationId, out PassengerBaggageAssignmentManifest manifest))
         {
             if (!registeredPassengerCounts.TryGetValue(
                 operationId, out int passengerCount) || passengerCount <= 0)
@@ -2494,12 +2619,12 @@ public class PassengerCoordinator : MonoBehaviour
                 assignments[shuffledIndices[i]] = true;
             }
 
-            manifest = new CheckedBaggageManifest
+            manifest = new PassengerBaggageAssignmentManifest
             {
                 Assignments = assignments,
                 NextPassengerIndex = 0
             };
-            checkedBaggageManifests.Add(operationId, manifest);
+            outgoingPassengerBaggageAssignments.Add(operationId, manifest);
         }
 
         int passengerIndex = manifest.NextPassengerIndex++;
