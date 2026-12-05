@@ -656,7 +656,9 @@ public class AirlinePassengerAgent : MonoBehaviour
             // are allowed through the critical apron to reach the terminal exit.
             accessProfile.SetSecurityScreened(true);
             accessProfile.SetCriticalAreaAccess(true);
-            accessProfile.SetUnsecureAreaAccess(true);
+            // Passengers with checked baggage must remain in the secured area
+            // until they have collected their assigned suitcase.
+            accessProfile.SetUnsecureAreaAccess(!hasCheckedBaggage);
         }
         else
         {
@@ -847,6 +849,12 @@ public class AirlinePassengerAgent : MonoBehaviour
 
         UnsubscribeFromBaggageClaimZone();
         assignedBaggageClaimZone = null;
+
+        // Baggage claim is the point at which arriving checked-baggage
+        // passengers are allowed to leave the secured area.
+        if (accessProfile != null)
+            accessProfile.SetUnsecureAreaAccess(true);
+
         state = JourneyState.Uninitialized;
 
         if (interactions != null)
