@@ -72,7 +72,8 @@ public sealed class CheckinLuggageVisualDropOff : MonoBehaviour
             CargoDirection.Outgoing,
             CargoPackageState.Staged,
             operationId,
-            null);
+            null,
+            CargoPackageType.PassengerBaggage);
 
         package.SetVisualPrefab(suitcasePrefab);
 
