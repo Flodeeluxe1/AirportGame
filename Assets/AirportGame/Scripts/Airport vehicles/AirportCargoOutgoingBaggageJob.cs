@@ -508,7 +508,7 @@ private void CollectAndReservePackages()
             return;
         }
 
-        if (!aircraft.BeginOutgoingBaggageTransfer())
+        if (!aircraft.BeginOutgoingLoadPackageTransfer())
         {
             AbortJob(
                 "The aircraft could not begin its outgoing baggage transfer. " +
@@ -658,7 +658,7 @@ private void CollectAndReservePackages()
 
         // Confirm the individual bag through the aircraft controller.
         // This updates both the manifest and the outgoing progress counter.
-        bool confirmed = aircraft.ConfirmOutgoingBaggageTransferred(
+        bool confirmed = aircraft.ConfirmOutgoingLoadPackageTransferred(
             packageToLoad.PackageId,
             currentOperationId
         );
@@ -725,7 +725,7 @@ private void CollectAndReservePackages()
         if (allOutgoingBaggageLoaded &&
             aircraft.BaggageLoadingStatus !=
                 AircraftTurnaroundTaskStatus.Completed &&
-            !aircraft.CompleteOutgoingBaggageTransfer())
+            !aircraft.CompleteOutgoingLoadPackageTransfer())
         {
             AbortJob(
                 "The aircraft could not complete baggage loading after " +
