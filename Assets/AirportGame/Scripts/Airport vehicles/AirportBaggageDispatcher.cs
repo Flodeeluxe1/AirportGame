@@ -1131,13 +1131,29 @@ public class AirportBaggageDispatcher : MonoBehaviour
             return;
         }
 
-        StageVehicleAtCargoZone(
-            vehicle,
-            operationId,
-            completedCargoZone,
-            aircraft
-        );
-        availableVehicles.Add(vehicle);
+        // A tug can have two incoming streams assigned concurrently only
+        // when separate requests were dispatched before either job started.
+        // Do not stage or advertise it as free until every job component has
+        // returned to Idle; all jobs share this tug's movement controller.
+        if (IsVehicleRunningCargoJob(vehicle))
+        {
+            Log(
+                $"{name}: Tug '{vehicle.name}' completed {expectedType}, but " +
+                "another cargo job is still active. Keeping it unavailable " +
+                "until that trip completes.",
+                vehicle
+            );
+        }
+        else
+        {
+            StageVehicleAtCargoZone(
+                vehicle,
+                operationId,
+                completedCargoZone,
+                aircraft
+            );
+            availableVehicles.Add(vehicle);
+        }
 
         // Keep both incoming streams independent, but finish both before
         // allowing the outgoing load phase to begin.
@@ -1531,7 +1547,8 @@ public class AirportBaggageDispatcher : MonoBehaviour
         {
             if (vehicle == null ||
                 skippedVehicles.Contains(vehicle) ||
-                stagedVehicles.ContainsKey(vehicle))
+                stagedVehicles.ContainsKey(vehicle) ||
+                IsVehicleRunningCargoJob(vehicle))
             {
                 continue;
             }
@@ -1567,7 +1584,8 @@ public class AirportBaggageDispatcher : MonoBehaviour
                 !stagedVehicles.TryGetValue(
                     stagedVehicle,
                     out StagedVehicle staged) ||
-                staged.OperationId != operationId)
+                staged.OperationId != operationId ||
+                IsVehicleRunningCargoJob(stagedVehicle))
             {
                 continue;
             }
@@ -1577,6 +1595,27 @@ public class AirportBaggageDispatcher : MonoBehaviour
         }
 
         return null;
+    }
+
+    private static bool IsVehicleRunningCargoJob(
+        AirportCargoVehicleController vehicle)
+    {
+        if (vehicle == null)
+            return false;
+
+        AirportIncomingCommercialCargoJob incomingCommercial =
+            vehicle.GetComponent<AirportIncomingCommercialCargoJob>();
+        AirportIncomingPassengerBaggageJob incomingPassenger =
+            vehicle.GetComponent<AirportIncomingPassengerBaggageJob>();
+        AirportOutgoingCommercialCargoJob outgoingCommercial =
+            vehicle.GetComponent<AirportOutgoingCommercialCargoJob>();
+        AirportOutgoingPassengerBaggageJob outgoingPassenger =
+            vehicle.GetComponent<AirportOutgoingPassengerBaggageJob>();
+
+        return (incomingCommercial != null && incomingCommercial.IsBusy) ||
+               (incomingPassenger != null && incomingPassenger.IsBusy) ||
+               (outgoingCommercial != null && outgoingCommercial.IsBusy) ||
+               (outgoingPassenger != null && outgoingPassenger.IsBusy);
     }
 
     private void StageVehicleAtCargoZone(
