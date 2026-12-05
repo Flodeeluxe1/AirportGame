@@ -20,7 +20,6 @@ public class AirportIncomingCommercialCargoJob : MonoBehaviour
     private const float SecondsPerCommercialCargoItem = 30f;
 
     [Header("References")]
-    [SerializeField] private GameObject cargoBoxPrefab;
     [SerializeField] private GameTimeManager gameTimeManager;
 
     [Header("Runtime Status")]
@@ -73,28 +72,6 @@ public class AirportIncomingCommercialCargoJob : MonoBehaviour
         if (requestingAircraft == null ||
             string.IsNullOrWhiteSpace(operationId))
         {
-            return false;
-        }
-
-        if (cargoBoxPrefab == null)
-        {
-            LogError(
-                $"{name}: Assign the CargoBox prefab to " +
-                "AirportIncomingCommercialCargoJob.",
-                this
-            );
-
-            return false;
-        }
-
-        if (cargoBoxPrefab.GetComponent<CargoPackage>() == null)
-        {
-            LogError(
-                $"{name}: The assigned CargoBox prefab must have a " +
-                "CargoPackage component on its root GameObject.",
-                cargoBoxPrefab
-            );
-
             return false;
         }
 
@@ -408,32 +385,16 @@ public class AirportIncomingCommercialCargoJob : MonoBehaviour
 
         foreach (string packageId in packagesToDeliver)
         {
-            GameObject box = Instantiate(
-                cargoBoxPrefab,
-                targetZone.CargoAreaPoint.position,
-                targetZone.CargoAreaPoint.rotation
-            );
-
-            CargoPackage package = box.GetComponent<CargoPackage>();
-            if (package == null)
-            {
-                Destroy(box);
-                AbortJob($"Spawned commercial cargo box '{packageId}' has no CargoPackage component.");
-                return;
-            }
-
-            package.Initialize(
+            CargoPackageData package = new CargoPackageData(
                 packageId,
                 CargoDirection.Incoming,
+                CargoPackageState.Staged,
                 currentOperationId,
                 targetZone,
-                CargoPackageType.CommercialCargo
-            );
-            package.SetVisualPrefab(cargoBoxPrefab);
+                CargoPackageType.CommercialCargo);
 
-            if (!targetZone.RegisterPackage(package.Data))
+            if (!targetZone.RegisterPackage(package))
             {
-                Destroy(box);
                 AbortJob(
                     $"Could not stage incoming commercial cargo '{packageId}' in cargo zone '{targetZone.name}'."
                 );
@@ -442,8 +403,9 @@ public class AirportIncomingCommercialCargoJob : MonoBehaviour
 
             if (!aircraft.ConfirmIncomingCommercialCargoTransferred(packageId))
             {
-                targetZone.UnregisterPackage(package.Data);
-                Destroy(box);
+                targetZone.UnregisterPackage(package);
+                package.SetDelivered();
+                package.ReleaseVisual();
                 AbortJob(
                     $"The aircraft manifest rejected incoming commercial cargo '{packageId}'."
                 );
