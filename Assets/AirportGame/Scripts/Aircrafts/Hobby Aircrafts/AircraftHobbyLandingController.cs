@@ -306,7 +306,7 @@ public class AircraftHobbyLandingController : MonoBehaviour
             }
 
             if (IsLandingComplete)
-                status.MarkLandingComplete();
+                status.MarkLandingComplete(runwaySurfaceY);
         }
 
         if (trafficManager == null)
