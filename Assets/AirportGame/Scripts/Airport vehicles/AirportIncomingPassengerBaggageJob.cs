@@ -20,7 +20,6 @@ public class AirportIncomingPassengerBaggageJob : MonoBehaviour
     private const float SecondsPerPassengerBaggageItem = 30f;
 
     [Header("References")]
-    [SerializeField] private GameObject cargoBoxPrefab;
     [SerializeField] private GameTimeManager gameTimeManager;
 
     [Header("Runtime Status")]
@@ -74,28 +73,6 @@ public class AirportIncomingPassengerBaggageJob : MonoBehaviour
         if (requestingAircraft == null ||
             string.IsNullOrWhiteSpace(operationId))
         {
-            return false;
-        }
-
-        if (cargoBoxPrefab == null)
-        {
-            LogError(
-                $"{name}: Assign the CargoBox prefab to " +
-                "AirportIncomingPassengerBaggageJob.",
-                this
-            );
-
-            return false;
-        }
-
-        if (cargoBoxPrefab.GetComponent<CargoPackage>() == null)
-        {
-            LogError(
-                $"{name}: The assigned CargoBox prefab must have a " +
-                "CargoPackage component on its root GameObject.",
-                cargoBoxPrefab
-            );
-
             return false;
         }
 
@@ -428,60 +405,43 @@ public class AirportIncomingPassengerBaggageJob : MonoBehaviour
 
         foreach (string packageId in packagesToDeliver)
         {
-            GameObject box = Instantiate(
-                cargoBoxPrefab,
-                targetZone.CargoAreaPoint.position,
-                targetZone.CargoAreaPoint.rotation
-            );
-
-            CargoPackage package = box.GetComponent<CargoPackage>();
-
-            if (package == null)
-            {
-                Destroy(box);
-                AbortJob(
-                    $"Spawned cargo box for '{packageId}' has no CargoPackage component."
-                );
-                return;
-            }
-
-            package.Initialize(
+            // CargoZone is only the tug hand-off point for passenger baggage.
+            // Keep this package data-only until Baggage Claim creates its
+            // suitcase visual.
+            CargoPackageData package = new CargoPackageData(
                 packageId,
                 CargoDirection.Incoming,
+                CargoPackageState.Staged,
                 currentOperationId,
                 targetZone,
-                CargoPackageType.PassengerBaggage
-            );
-            package.SetVisualPrefab(cargoBoxPrefab);
+                CargoPackageType.PassengerBaggage);
 
-            if (!targetZone.RegisterPackage(package.Data))
+            if (!targetZone.RegisterPackage(package))
             {
-                Destroy(box);
                 AbortJob(
                     $"Could not stage passenger baggage '{packageId}' in cargo zone '{targetZone.name}'."
                 );
                 return;
             }
 
-            // The CargoZone is the tug's hand-off point. Move the same package
-            // data and visual into the flight's assigned passenger-facing claim.
-            if (!targetBaggageZone.RegisterPassengerBaggage(package.Data))
+            if (!targetBaggageZone.RegisterPassengerBaggage(package))
             {
-                targetZone.UnregisterPackage(package.Data);
-                Destroy(box);
+                targetZone.UnregisterPackage(package);
+                package.SetDelivered();
+                package.ReleaseVisual();
                 AbortJob(
                     $"Could not transfer passenger baggage '{packageId}' to Baggage Claim '{targetBaggageZone.name}'."
                 );
                 return;
             }
 
-            targetZone.UnregisterPackage(package.Data);
+            targetZone.UnregisterPackage(package);
 
             // Commit removal from the aircraft only after the package is
             // physically stored at its assigned passenger baggage claim.
             if (!aircraft.ConfirmIncomingPassengerBaggageTransferred(packageId))
             {
-                targetBaggageZone.UnregisterPassengerBaggage(package.Data, true);
+                targetBaggageZone.UnregisterPassengerBaggage(package, true);
                 AbortJob(
                     $"The aircraft manifest rejected delivered passenger baggage '{packageId}'."
                 );
