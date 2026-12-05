@@ -154,7 +154,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6b44fe5bb953ed644b67483b67f6e83a, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::AirportCargoOutgoingBaggageJob
+  m_EditorClassIdentifier: Assembly-CSharp::AirportOutgoingCargoAndPassengerBaggageJob
   logToConsole: 0
   gameTimeManager: {fileID: 0}
   jobStatus: Idle
