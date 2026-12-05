@@ -214,7 +214,7 @@ public class IncomingCommercialCargoCollectionSpawner : MonoBehaviour
 
                 packagesRemain = true;
 
-                if (CargoDeliveryTruck.HasActiveIncomingCollection(zone))
+                if (CargoDeliveryTruck.HasActiveIncomingCommercialCargoCollection(zone))
                     continue;
 
                 if (!roadNetwork.IsRoad(startCell) ||
@@ -246,7 +246,7 @@ public class IncomingCommercialCargoCollectionSpawner : MonoBehaviour
                     );
                 }
 
-                if (!truck.InitializeOutgoingRecoveryRoute(
+                if (!truck.InitializeOutgoingLoadPackageRecoveryRoute(
                         startCell, exitCell, zone, operationId))
                 {
                     Destroy(truckObject);
@@ -294,7 +294,7 @@ public class IncomingCommercialCargoCollectionSpawner : MonoBehaviour
             }
 
             if (zone.HasFlightReservation ||
-                CargoDeliveryTruck.HasActiveIncomingCollection(zone) ||
+                CargoDeliveryTruck.HasActiveIncomingCommercialCargoCollection(zone) ||
                 !zone.HasAvailablePackages(CargoDirection.Incoming))
             {
                 pendingZones.Remove(zone);
@@ -351,14 +351,14 @@ public class IncomingCommercialCargoCollectionSpawner : MonoBehaviour
                 );
             }
 
-            if (!truck.InitializeIncomingCollectionRoute(
+            if (!truck.InitializeIncomingCommercialCargoCollectionRoute(
                     startCell,
                     exitCell,
                     zone))
             {
                 Destroy(truckObject);
 
-                if (CargoDeliveryTruck.HasActiveIncomingCollection(zone) ||
+                if (CargoDeliveryTruck.HasActiveIncomingCommercialCargoCollection(zone) ||
                     !zone.HasAvailablePackages(CargoDirection.Incoming))
                 {
                     pendingZones.Remove(zone);
