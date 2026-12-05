@@ -337,6 +337,7 @@ public class AirportIncomingPassengerBaggageJob : MonoBehaviour
         bool lastTug = aircraft != null &&
             aircraft.CompleteCargoDoorParticipant(
                 currentRequestKey,
+                manifest.AvailableIncomingCommercialCargo > 0 ||
                 manifest.AvailableIncomingPassengerBaggage > 0 ||
                 manifest.HasOutgoingLoadPackagesRemaining
             );
@@ -560,7 +561,8 @@ public class AirportIncomingPassengerBaggageJob : MonoBehaviour
             aircraft.CancelCargoDoorParticipant(
                 currentRequestKey,
                 manifest != null &&
-                (manifest.AvailableIncomingPassengerBaggage > 0 ||
+                (manifest.AvailableIncomingCommercialCargo > 0 ||
+                 manifest.AvailableIncomingPassengerBaggage > 0 ||
                  manifest.HasOutgoingLoadPackagesRemaining)
             );
         }
