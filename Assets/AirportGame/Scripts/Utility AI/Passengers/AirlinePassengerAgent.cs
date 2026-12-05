@@ -24,6 +24,9 @@ public class AirlinePassengerAgent : MonoBehaviour
         AtTerminal,
         WalkingToCarPickup,
         AtCarPickup,
+        WalkingToBaggageClaim,
+        WaitingForBaggageClaimRoute,
+        WaitingForBaggage,
         OnCar,
         OnAircraft,
         Completed,
@@ -53,6 +56,8 @@ public class AirlinePassengerAgent : MonoBehaviour
     private const int MaxPreSecurityNeedInteractionAttempts = 3;
     private bool boardingCallReceived;
     private Vector3 busStopPosition;
+    private BaggageZone assignedBaggageClaimZone;
+    private double nextBaggageClaimRetryTime;
     private PlacedBuilding busStopGateFootprint;
     private PlacedBuilding waitingBusStopFootprint;
     private Renderer[] passengerRenderers;
@@ -62,8 +67,10 @@ public class AirlinePassengerAgent : MonoBehaviour
 
     public event System.Action<AirlinePassengerAgent> ReachedBusStop;
     public event System.Action<AirlinePassengerAgent> ReachedCarPickup;
+    public event System.Action<AirlinePassengerAgent> ReachedBaggageClaim;
 
     public string FlightOperationId => flightOperationId;
+    public BaggageZone AssignedBaggageClaimZone => assignedBaggageClaimZone;
     public JourneyState State => state;
     public bool HasCompletedCheckIn =>
         passengerJourney != null &&
@@ -121,10 +128,18 @@ public class AirlinePassengerAgent : MonoBehaviour
             interactions.MandatoryInteractionCompleted -= HandleMandatoryInteractionCompleted;
             interactions.MandatoryInteractionFailed -= HandleMandatoryInteractionFailed;
         }
+
+        UnsubscribeFromBaggageClaimZone();
     }
 
     private void Update()
     {
+        if (state == JourneyState.WaitingForBaggageClaimRoute &&
+            GameTimeManager.SimulationTime >= nextBaggageClaimRetryTime)
+        {
+            TryStartBaggageClaimRoute();
+        }
+
         if (checkingNeedsBeforeSecurity)
         {
             if (interactions == null)
@@ -156,6 +171,16 @@ public class AirlinePassengerAgent : MonoBehaviour
 
     private void HandleMovementArrived()
     {
+        if (state == JourneyState.WalkingToBaggageClaim)
+        {
+            if (interactions != null && interactions.IsHandlingInteraction)
+                return;
+
+            if (!TryCollectBaggageAtClaim())
+                state = JourneyState.WaitingForBaggage;
+            return;
+        }
+
         if (state == JourneyState.WalkingToBusStop)
         {
             if (interactions != null && interactions.IsHandlingInteraction)
@@ -208,6 +233,14 @@ public class AirlinePassengerAgent : MonoBehaviour
 
     private void HandleMovementPathFailed()
     {
+        if (state == JourneyState.WalkingToBaggageClaim)
+        {
+            state = JourneyState.WaitingForBaggageClaimRoute;
+            nextBaggageClaimRetryTime =
+                GameTimeManager.SimulationTime + 10d;
+            return;
+        }
+
         if (state == JourneyState.WalkingToTerminal &&
             pendingTerminalFallback)
         {
@@ -580,7 +613,8 @@ public class AirlinePassengerAgent : MonoBehaviour
         string operationId,
         PassengerIdentity.TransportMode transportMode,
         bool isArrivingPassenger = false,
-        bool hasCheckedBaggage = false)
+        bool hasCheckedBaggage = false,
+        BaggageZone baggageClaimZone = null)
     {
         CacheComponents();
 
@@ -590,6 +624,11 @@ public class AirlinePassengerAgent : MonoBehaviour
             return false;
         }
 
+        if (isArrivingPassenger &&
+            hasCheckedBaggage &&
+            baggageClaimZone == null)
+            return false;
+
         flightOperationId = operationId;
         identity.Initialize(transportMode);
         if (passengerJourney == null)
@@ -597,7 +636,10 @@ public class AirlinePassengerAgent : MonoBehaviour
 
         if (isArrivingPassenger)
         {
-            passengerJourney.InitializeArrival(false);
+            assignedBaggageClaimZone =
+                hasCheckedBaggage ? baggageClaimZone : null;
+            passengerJourney.InitializeArrival(
+                hasCheckedBaggage, assignedBaggageClaimZone);
             if (accessProfile == null)
                 accessProfile = GetComponent<PedestrianAccessProfile>();
             if (accessProfile == null)
@@ -611,6 +653,7 @@ public class AirlinePassengerAgent : MonoBehaviour
         }
         else
         {
+            assignedBaggageClaimZone = null;
             passengerJourney.InitializeDeparture(hasCheckedBaggage);
             if (accessProfile == null)
                 accessProfile = GetComponent<PedestrianAccessProfile>();
@@ -713,6 +756,109 @@ public class AirlinePassengerAgent : MonoBehaviour
         state = JourneyState.ProcessingDepartureJourney;
         nextDepartureStationRetryTime = GameTimeManager.SimulationTime;
         BeginNextDepartureStage();
+    }
+
+    public bool WalkToBaggageClaim(BaggageZone baggageClaimZone)
+    {
+        CacheComponents();
+
+        if (movement == null ||
+            passengerJourney == null ||
+            passengerJourney.Direction !=
+                PassengerJourneyController.JourneyDirection.Arrival ||
+            passengerJourney.CurrentStage !=
+                PassengerJourneyController.JourneyStage.BaggageClaim ||
+            baggageClaimZone == null ||
+            baggageClaimZone != passengerJourney.AssignedBaggageClaimZone)
+        {
+            return false;
+        }
+
+        assignedBaggageClaimZone = baggageClaimZone;
+        assignedBaggageClaimZone.PassengerBaggageAvailable -=
+            HandleBaggageClaimPackagesAvailable;
+        assignedBaggageClaimZone.PassengerBaggageAvailable +=
+            HandleBaggageClaimPackagesAvailable;
+
+        if (interactions != null)
+        {
+            interactions.SetJourneyInteractions(
+                true,
+                baggageClaimZone.PassengerAccessPosition,
+                null,
+                baggageClaimZone.Building);
+        }
+
+        state = JourneyState.WaitingForBaggageClaimRoute;
+        nextBaggageClaimRetryTime = GameTimeManager.SimulationTime;
+        TryStartBaggageClaimRoute();
+        return true;
+    }
+
+    private bool TryStartBaggageClaimRoute()
+    {
+        if (movement == null || assignedBaggageClaimZone == null)
+            return false;
+
+        if (movement.IsMoving || movement.IsPathPending)
+            movement.Stop();
+
+        state = JourneyState.WalkingToBaggageClaim;
+        if (!movement.MoveToAllowingOccupiedEndpointsQueued(
+                assignedBaggageClaimZone.PassengerAccessPosition,
+                null,
+                assignedBaggageClaimZone.Building))
+        {
+            state = JourneyState.WaitingForBaggageClaimRoute;
+            nextBaggageClaimRetryTime =
+                GameTimeManager.SimulationTime + 10d;
+            return false;
+        }
+
+        nextBaggageClaimRetryTime = double.PositiveInfinity;
+        return true;
+    }
+
+    private void HandleBaggageClaimPackagesAvailable()
+    {
+        if (state == JourneyState.WaitingForBaggage &&
+            assignedBaggageClaimZone != null)
+        {
+            TryCollectBaggageAtClaim();
+        }
+    }
+
+    private bool TryCollectBaggageAtClaim()
+    {
+        if (assignedBaggageClaimZone == null ||
+            !assignedBaggageClaimZone.TryCollectPassengerBaggage())
+            return false;
+
+        if (passengerJourney == null ||
+            !passengerJourney.CompleteBaggageClaim())
+            return false;
+
+        UnsubscribeFromBaggageClaimZone();
+        assignedBaggageClaimZone = null;
+        state = JourneyState.Uninitialized;
+
+        if (interactions != null)
+        {
+            interactions.StopJourneyInteractions();
+            interactions.SetExternallyControlled(false);
+        }
+
+        ReachedBaggageClaim?.Invoke(this);
+        return true;
+    }
+
+    private void UnsubscribeFromBaggageClaimZone()
+    {
+        if (assignedBaggageClaimZone != null)
+        {
+            assignedBaggageClaimZone.PassengerBaggageAvailable -=
+                HandleBaggageClaimPackagesAvailable;
+        }
     }
 
     public bool WalkToBusStop(
@@ -1124,6 +1270,8 @@ public class AirlinePassengerAgent : MonoBehaviour
         if (movement != null && (movement.IsMoving || movement.IsPathPending))
             movement.Stop();
 
+        UnsubscribeFromBaggageClaimZone();
+        assignedBaggageClaimZone = null;
         state = JourneyState.Abandoned;
     }
 }
