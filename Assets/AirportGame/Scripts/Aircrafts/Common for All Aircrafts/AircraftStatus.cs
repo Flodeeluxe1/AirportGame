@@ -238,9 +238,4 @@ public class AircraftStatus : MonoBehaviour
         ApplyGroundHeightLock();
     }
 
-    public void MarkLandingComplete(float groundSurfaceY)
-    {
-        MarkLandingComplete();
-        LockGroundHeight(groundSurfaceY);
-    }
 }
