@@ -223,10 +223,8 @@ public class AircraftStatus : MonoBehaviour
         NotifyStatusChanged();
     }
 
-    public void MarkLandingComplete(float groundSurfaceY)
+    public void LockGroundHeight(float groundSurfaceY)
     {
-        MarkLandingComplete();
-
         if (groundHeightLocked ||
             !hasGroundColliderGeometry ||
             float.IsNaN(groundSurfaceY) ||
@@ -238,5 +236,11 @@ public class AircraftStatus : MonoBehaviour
         lockedGroundBottomY = groundSurfaceY;
         groundHeightLocked = true;
         ApplyGroundHeightLock();
+    }
+
+    public void MarkLandingComplete(float groundSurfaceY)
+    {
+        MarkLandingComplete();
+        LockGroundHeight(groundSurfaceY);
     }
 }
