@@ -284,7 +284,7 @@ public class AirportBaggageDispatcher : MonoBehaviour
             operationCargoZones[operationId] = zone;
             Log(
                 $"{name}: Assigned cargo zone '{zone.name}' to operation " +
-                $"{operationId}; incoming passenger baggage and outgoing load packages will use this zone.",
+                $"{operationId}; incoming commercial cargo, incoming passenger baggage, and outgoing load packages will use this zone.",
                 zone
             );
             return zone;
@@ -394,7 +394,7 @@ public class AirportBaggageDispatcher : MonoBehaviour
             return false;
         }
 
-        // The last incoming tug calls CompleteIncomingPassengerBaggageTransfer before
+        // The final incoming tug completes its own incoming stream before
         // its delivery callback. Defer outgoing dispatch until that assignment
         // has been released, allowing that same tug to take outgoing cargo
         // directly from the cargo zone.
@@ -1404,8 +1404,8 @@ public class AirportBaggageDispatcher : MonoBehaviour
             else
             {
                 // Incoming work must visit the aircraft first to unload it.
-                // Keep staged tugs available for another incoming run when
-                // the aircraft still has incoming passenger baggage aboard.
+                // Keep staged tugs available for another incoming run while either
+                // incoming commercial cargo or passenger baggage remains aboard.
                 RemoveStagedVehicle(vehicle);
                 request.Status = RequestStatus.Assigned;
                 movementStarted = registration.MoveToGate(
