@@ -489,6 +489,7 @@ public class AirportIncomingPassengerBaggageJob : MonoBehaviour
 
             AirportBaggageDispatcher.Instance?
                 .NotifyIncomingPassengerBaggageTransferred(currentOperationId);
+            targetBaggageZone.NotifyPassengerBaggageAvailable();
 
             reservedPackageIds.Remove(packageId);
             deliveredCount++;
