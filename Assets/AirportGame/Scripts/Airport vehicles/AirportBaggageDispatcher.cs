@@ -725,7 +725,7 @@ public class AirportBaggageDispatcher : MonoBehaviour
                 vehicle.GetComponent<AirportIncomingPassengerBaggageJob>();
 
             jobStarted = incomingJob != null &&
-                incomingJob.BeginIncomingBaggageJob(
+                incomingJob.BeginIncomingPassengerBaggageJob(
                     request.Aircraft,
                     request.OperationId,
                     Mathf.Min(
@@ -741,7 +741,7 @@ public class AirportBaggageDispatcher : MonoBehaviour
                 vehicle.GetComponent<AirportOutgoingCargoAndPassengerBaggageJob>();
 
             jobStarted = outgoingJob != null &&
-                outgoingJob.BeginOutgoingBaggageJob(
+                outgoingJob.BeginOutgoingCargoAndPassengerBaggageJob(
                     request.Aircraft,
                     request.ActualGate,
                     request.OperationId,
@@ -1238,7 +1238,7 @@ public class AirportBaggageDispatcher : MonoBehaviour
                 request.Status = RequestStatus.AtPickup;
 
                 movementStarted = outgoingJob != null &&
-                    outgoingJob.BeginOutgoingBaggageJob(
+                    outgoingJob.BeginOutgoingCargoAndPassengerBaggageJob(
                         request.Aircraft,
                         request.ActualGate,
                         request.OperationId,
