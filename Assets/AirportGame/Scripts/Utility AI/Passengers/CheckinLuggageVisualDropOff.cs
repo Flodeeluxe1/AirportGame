@@ -209,7 +209,8 @@ public sealed class CheckinLuggageVisualDropOff : MonoBehaviour
                     packageId,
                     CargoDirection.Outgoing,
                     operationId,
-                    cargoZone);
+                    cargoZone,
+                    CargoPackageType.PassengerBaggage);
             }
             else
             {
@@ -218,7 +219,8 @@ public sealed class CheckinLuggageVisualDropOff : MonoBehaviour
                     CargoDirection.Outgoing,
                     CargoPackageState.Staged,
                     operationId,
-                    cargoZone);
+                    cargoZone,
+                    CargoPackageType.PassengerBaggage);
             }
 
             if (!cargoZone.RegisterPackage(package))
@@ -231,7 +233,8 @@ public sealed class CheckinLuggageVisualDropOff : MonoBehaviour
                         packageId,
                         CargoDirection.Outgoing,
                         operationId,
-                        null);
+                        null,
+                        CargoPackageType.PassengerBaggage);
                 }
                 else
                 {
@@ -240,7 +243,8 @@ public sealed class CheckinLuggageVisualDropOff : MonoBehaviour
                         CargoDirection.Outgoing,
                         CargoPackageState.Staged,
                         operationId,
-                        null);
+                        null,
+                        CargoPackageType.PassengerBaggage);
                 }
 
                 continue;
