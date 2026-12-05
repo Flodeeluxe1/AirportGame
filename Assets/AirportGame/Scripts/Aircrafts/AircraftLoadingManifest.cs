@@ -12,7 +12,7 @@ public class AircraftLoadingManifest : MonoBehaviour
     [Header("Incoming Passenger Baggage / Outgoing Commercial Cargo")]
     [Min(0)]
     [FormerlySerializedAs("initialIncomingBaggageCount")]
-    [SerializeField] private int configuredIncomingPassengerBaggageCount = 10;
+    [SerializeField] private int configuredIncomingPassengerBaggageCount = 0;
 
     [Min(0)]
     [FormerlySerializedAs("expectedOutgoingBaggageCount")]
