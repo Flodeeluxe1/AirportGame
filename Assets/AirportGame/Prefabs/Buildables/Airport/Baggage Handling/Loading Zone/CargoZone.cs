@@ -55,6 +55,13 @@ public class CargoZone : MonoBehaviour
     [SerializeField] private Transform cargoAreaPoint;
     [SerializeField] private Transform airportVehicleStopPoint;
 
+    [Header("Cargo Display")]
+    [SerializeField] private GameObject cargoBoxPrefab;
+    [Min(0.1f)]
+    [SerializeField] private float packageSpacing = 0.6f;
+    [Min(1)]
+    [SerializeField] private int packagesPerRow = 5;
+
     [Header("Airline Cargo Capacity")]
     [Tooltip("Maximum number of cargo packages this zone can store at one time.")]
     [Min(0)]
@@ -306,6 +313,24 @@ public class CargoZone : MonoBehaviour
             return true;
 
         RefreshPackageCount();
+
+        // CargoZone owns commercial-cargo presentation. Passenger baggage
+        // keeps its suitcase visual (if any) until it reaches BaggageZone.
+        if (package.PackageType == CargoPackageType.CommercialCargo)
+            package.SetVisualPrefab(cargoBoxPrefab);
+
+        int displayIndex = Mathf.Max(0, stagedPackageCount - 1);
+        if (package.PackageType == CargoPackageType.CommercialCargo ||
+            package.Visual != null)
+        {
+            package.CreateVisualAt(
+                GetPackageVisualPosition(displayIndex),
+                cargoAreaPoint != null ? cargoAreaPoint.rotation : transform.rotation);
+
+            if (package.Visual != null)
+                package.Visual.transform.SetParent(transform, true);
+        }
+
         NotifyAvailabilityChanged();
         return true;
     }
@@ -416,6 +441,39 @@ public class CargoZone : MonoBehaviour
         }
 
         return result;
+    }
+
+    public GameObject SpawnVisualOnlyCargoBox(int displayIndex)
+    {
+        if (cargoBoxPrefab == null || cargoAreaPoint == null)
+            return null;
+
+        GameObject instance = Instantiate(
+            cargoBoxPrefab,
+            GetPackageVisualPosition(displayIndex),
+            cargoAreaPoint.rotation,
+            transform);
+
+        return instance;
+    }
+
+    private Vector3 GetPackageVisualPosition(int index)
+    {
+        Vector3 origin = cargoAreaPoint != null
+            ? cargoAreaPoint.position
+            : transform.position;
+
+        int columns = Mathf.Max(1, packagesPerRow);
+        int row = index / columns;
+        int column = index % columns;
+        float rowWidth = (columns - 1) * packageSpacing;
+
+        Vector3 offset = new Vector3(
+            column * packageSpacing - rowWidth * 0.5f,
+            0.35f + row * 0.35f,
+            row * packageSpacing);
+
+        return origin + offset;
     }
 
     private void RefreshPackageCount()
