@@ -1380,23 +1380,46 @@ public class AirportBaggageDispatcher : MonoBehaviour
                 // just finished an incoming trip can use its current zone;
                 // otherwise the outgoing job routes directly to the assigned
                 // zone instead of making an unnecessary visit to the aircraft.
-                AirportOutgoingCargoAndPassengerBaggageJob outgoingJob =
-                    vehicle.GetComponent<AirportOutgoingCargoAndPassengerBaggageJob>();
-
                 CargoZone startingZone = startsDirectlyAtCargoZone
                     ? stagedVehicle.CargoZone
                     : null;
 
                 request.Status = RequestStatus.AtPickup;
 
-                movementStarted = outgoingJob != null &&
-                    outgoingJob.BeginOutgoingCargoAndPassengerBaggageJob(
-                        request.Aircraft,
-                        request.ActualGate,
-                        request.OperationId,
-                        startingZone,
-                        request.RequestKey
-                    );
+                AircraftLoadingManifest outgoingManifest =
+                    request.Aircraft != null
+                        ? request.Aircraft.LoadingManifest
+                        : null;
+
+                if (outgoingManifest != null &&
+                    outgoingManifest.HasOutgoingCommercialCargoRemaining)
+                {
+                    AirportOutgoingCommercialCargoJob commercialJob =
+                        vehicle.GetComponent<AirportOutgoingCommercialCargoJob>();
+
+                    movementStarted = commercialJob != null &&
+                        commercialJob.BeginOutgoingCommercialCargoJob(
+                            request.Aircraft,
+                            request.ActualGate,
+                            request.OperationId,
+                            startingZone,
+                            request.RequestKey
+                        );
+                }
+                else
+                {
+                    AirportOutgoingPassengerBaggageJob passengerJob =
+                        vehicle.GetComponent<AirportOutgoingPassengerBaggageJob>();
+
+                    movementStarted = passengerJob != null &&
+                        passengerJob.BeginOutgoingPassengerBaggageJob(
+                            request.Aircraft,
+                            request.ActualGate,
+                            request.OperationId,
+                            startingZone,
+                            request.RequestKey
+                        );
+                }
 
                 if (movementStarted)
                     RemoveStagedVehicle(vehicle);
