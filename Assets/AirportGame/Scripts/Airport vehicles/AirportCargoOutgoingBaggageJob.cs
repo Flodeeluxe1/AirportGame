@@ -129,7 +129,7 @@ public class AirportCargoOutgoingBaggageJob : MonoBehaviour
             return false;
         }
 
-        if (!requestedManifest.HasOutgoingBaggageRemaining)
+        if (!requestedManifest.HasOutgoingLoadPackagesRemaining)
         {
             Log(
                 $"{name}: No outgoing baggage remains for {operationId}.",
@@ -358,7 +358,7 @@ private void CollectAndReservePackages()
             if (package == null)
                 continue;
 
-            bool reserved = manifest.TryReserveOutgoingBaggage(
+            bool reserved = manifest.TryReserveOutgoingLoadPackage(
                 package.PackageId,
                 currentOperationId
             );
@@ -604,8 +604,8 @@ private void CollectAndReservePackages()
         bool lastTug = aircraft != null &&
             aircraft.CompleteCargoDoorParticipant(
                 currentRequestKey,
-                manifest.AvailableOutgoingBaggage > 0 ||
-                manifest.AvailableIncomingBaggage > 0
+                manifest.AvailableOutgoingLoadPackages > 0 ||
+                manifest.AvailableIncomingPassengerBaggage > 0
             );
 
         phaseElapsedGameSeconds = 0f;
@@ -697,8 +697,8 @@ private void CollectAndReservePackages()
         }
 
         Log(
-            $"{name}: Loaded outgoing bag {loadedPackageCount}/" +
-            $"{manifest.ExpectedOutgoingBaggageCount} for " +
+            $"{name}: Loaded outgoing cargo/passenger bag {loadedPackageCount}/" +
+            $"{manifest.ExpectedOutgoingLoadPackageCount} for " +
             $"{currentOperationId}.",
             this
         );
@@ -720,7 +720,7 @@ private void CollectAndReservePackages()
         // Completing this trip releases the tug for another collection run;
         // the aircraft loading task completes only after the final bag.
         bool allOutgoingBaggageLoaded =
-            !manifest.HasOutgoingBaggageRemaining;
+            !manifest.HasOutgoingLoadPackagesRemaining;
 
         if (allOutgoingBaggageLoaded &&
             aircraft.BaggageLoadingStatus !=
@@ -736,9 +736,9 @@ private void CollectAndReservePackages()
         }
 
         Log(
-            $"{name}: Outgoing baggage trip completed for " +
+            $"{name}: Outgoing cargo and passenger baggage trip completed for " +
             $"{currentOperationId}. Loaded this trip: {loadedPackageCount}. " +
-            $"Remaining manifest load: {manifest.RemainingOutgoingBaggage}.",
+            $"Remaining outgoing load packages: {manifest.RemainingOutgoingLoadPackages}.",
             this
         );
 
@@ -775,7 +775,7 @@ private void CollectAndReservePackages()
         if (manifest != null &&
             !string.IsNullOrWhiteSpace(package.PackageId))
         {
-            manifest.ReleaseOutgoingBaggageReservation(
+            manifest.ReleaseOutgoingLoadPackageReservation(
                 package.PackageId
             );
         }
@@ -829,7 +829,7 @@ private void CollectAndReservePackages()
         {
             foreach (string packageId in reservedPackageIds)
             {
-                manifest.ReleaseOutgoingBaggageReservation(packageId);
+                manifest.ReleaseOutgoingLoadPackageReservation(packageId);
             }
         }
 
@@ -838,8 +838,8 @@ private void CollectAndReservePackages()
             aircraft.CancelCargoDoorParticipant(
                 currentRequestKey,
                 manifest != null &&
-                (manifest.AvailableOutgoingBaggage > 0 ||
-                 manifest.AvailableIncomingBaggage > 0)
+                (manifest.AvailableOutgoingLoadPackages > 0 ||
+                 manifest.AvailableIncomingPassengerBaggage > 0)
             );
         }
 
