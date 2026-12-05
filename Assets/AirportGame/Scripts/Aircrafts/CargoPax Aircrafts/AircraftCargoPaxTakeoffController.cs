@@ -663,7 +663,7 @@ public class AircraftCargoPaxTakeoffController : MonoBehaviour
 
         if (flightIdentity != null && flightIdentity.IsInitialized)
         {
-            IncomingCommercialCargoCollectionSpawner.QueueOutgoingCommercialCargoRecoveryForFlight(
+            IncomingCommercialCargoCollectionSpawner.QueueOutgoingCargoAndPassengerBaggageRecoveryForFlight(
                 flightIdentity.OperationId);
         }
 
