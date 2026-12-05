@@ -1517,7 +1517,7 @@ public class PassengerCoordinator : MonoBehaviour
         // Checked bags are registered at check-in closure, which can be
         // later than the aircraft's normal baggage-loading task. Reopen that
         // task if its timer already completed, then request the tug service.
-        if (!matchingAircraft.RequestLateOutgoingBaggageService() &&
+        if (!matchingAircraft.RequestLateOutgoingCargoAndPassengerBaggageService() &&
             logToConsole)
         {
             Debug.LogWarning(
