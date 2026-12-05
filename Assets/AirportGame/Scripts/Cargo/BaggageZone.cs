@@ -176,7 +176,7 @@ public sealed class BaggageZone : MonoBehaviour
 
     private void PositionPackageVisual(CargoPackageData package, int index)
     {
-        if (package == null || package.Visual == null)
+        if (package == null)
             return;
 
         Vector3 origin = baggageAreaPoint != null
