@@ -128,6 +128,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BaggageZone
   passengerAccessPoint: {fileID: 0}
   baggageAreaPoint: {fileID: 0}
+  suitcasePrefab: {fileID: 3209632837149688148, guid: abff18d1d1d2dc242bee28a013bbd81f, type: 3}
   packageSpacing: 0.65
   packagesPerRow: 5
 --- !u!1 &902000000000000002
