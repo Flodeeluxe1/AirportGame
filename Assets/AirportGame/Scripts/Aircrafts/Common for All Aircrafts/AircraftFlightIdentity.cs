@@ -228,7 +228,7 @@ public class AircraftFlightIdentity : MonoBehaviour
             return;
         }
 
-        IncomingCargoCollectionSpawner.QueueOutgoingRecoveryForFlight(
+        IncomingCommercialCargoCollectionSpawner.QueueOutgoingCommercialCargoRecoveryForFlight(
             OperationId);
     }
 
