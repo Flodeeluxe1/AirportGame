@@ -15,7 +15,8 @@ GameObject:
   - component: {fileID: 3170799302219078531}
   - component: {fileID: 6644041826916707201}
   - component: {fileID: 6644041826916707202}
-  - component: {fileID: 3285098631579699966}
+  - component: {fileID: 8000000000000000003}
+  - component: {fileID: 8000000000000000004}
   - component: {fileID: 6834312223799155472}
   - component: {fileID: 8000000000000000002}
   m_Layer: 0
@@ -165,7 +166,7 @@ MonoBehaviour:
   reservedPackageCount: 0
   transferredPackageCount: 0
   phaseElapsedGameSeconds: 0
---- !u!114 &3285098631579699966
+--- !u!114 &8000000000000000003
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -174,9 +175,29 @@ MonoBehaviour:
   m_GameObject: {fileID: 1970913010140861768}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 6b44fe5bb953ed644b67483b67f6e83a, type: 3}
+  m_Script: {fileID: 11500000, guid: 9e1d7b3a6c5f4a2b8d0e1f7a3c9b5d62, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::AirportOutgoingCargoAndPassengerBaggageJob
+  m_EditorClassIdentifier: Assembly-CSharp::AirportOutgoingCommercialCargoJob
+  logToConsole: 0
+  gameTimeManager: {fileID: 0}
+  jobStatus: Idle
+  currentOperationId: 
+  currentRequestKey: 
+  reservedPackageCount: 0
+  loadedPackageCount: 0
+  phaseElapsedGameSeconds: 0
+--- !u!114 &8000000000000000004
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1970913010140861768}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8a2f6d1b7e49a0b3d5c6e8f2a1d709, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::AirportOutgoingPassengerBaggageJob
   logToConsole: 0
   gameTimeManager: {fileID: 0}
   jobStatus: Idle
