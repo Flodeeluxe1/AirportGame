@@ -133,7 +133,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: dabd77b151ea97941baad8b94277c45b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::AirportCargoIncomingBaggageJob
+  m_EditorClassIdentifier: Assembly-CSharp::AirportIncomingPassengerBaggageJob
   logToConsole: 0
   cargoBoxPrefab: {fileID: 2704268867500195016, guid: eac10ae4add626d4fb7013f86e41d626, type: 3}
   gameTimeManager: {fileID: 0}
