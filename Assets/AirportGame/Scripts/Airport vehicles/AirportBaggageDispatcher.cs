@@ -737,8 +737,8 @@ public class AirportBaggageDispatcher : MonoBehaviour
         }
         else
         {
-            AirportCargoOutgoingBaggageJob outgoingJob =
-                vehicle.GetComponent<AirportCargoOutgoingBaggageJob>();
+            AirportOutgoingCargoAndPassengerBaggageJob outgoingJob =
+                vehicle.GetComponent<AirportOutgoingCargoAndPassengerBaggageJob>();
 
             jobStarted = outgoingJob != null &&
                 outgoingJob.BeginOutgoingBaggageJob(
@@ -1228,8 +1228,8 @@ public class AirportBaggageDispatcher : MonoBehaviour
                 // just finished an incoming trip can use its current zone;
                 // otherwise the outgoing job routes directly to the assigned
                 // zone instead of making an unnecessary visit to the aircraft.
-                AirportCargoOutgoingBaggageJob outgoingJob =
-                    vehicle.GetComponent<AirportCargoOutgoingBaggageJob>();
+                AirportOutgoingCargoAndPassengerBaggageJob outgoingJob =
+                    vehicle.GetComponent<AirportOutgoingCargoAndPassengerBaggageJob>();
 
                 CargoZone startingZone = startsDirectlyAtCargoZone
                     ? stagedVehicle.CargoZone
