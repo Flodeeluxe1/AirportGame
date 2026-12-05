@@ -1025,7 +1025,7 @@ public class CargoDeliveryTruck : MonoBehaviour
     }
 
     // ---------------------------------------------------------
-    // INCOMING CARGO COLLECTION
+    // INCOMING COMMERCIAL CARGO COLLECTION
     // ---------------------------------------------------------
 
     private void CollectIncomingCommercialCargoPackages()
