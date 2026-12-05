@@ -285,7 +285,7 @@ public class AircraftSSLandingController : MonoBehaviour
             }
 
             if (IsLandingComplete)
-                status.MarkLandingComplete(runwaySurfaceY);
+                status.MarkLandingComplete();
         }
 
         if (trafficManager == null)
