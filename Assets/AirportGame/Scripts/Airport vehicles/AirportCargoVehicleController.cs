@@ -470,6 +470,15 @@ public class AirportCargoVehicleController : MonoBehaviour
         CargoZone zone,
         string flightOperationId)
     {
+        return CollectOutgoingPackages(
+            zone, flightOperationId, null);
+    }
+
+    public int CollectOutgoingPackages(
+        CargoZone zone,
+        string flightOperationId,
+        CargoPackageType? requiredPackageType)
+    {
         if (zone == null)
         {
             LogWarning(
@@ -509,7 +518,10 @@ public class AirportCargoVehicleController : MonoBehaviour
             if (collected >= freeCapacity)
                 break;
 
-            if (package == null || !package.TryReserve())
+            if (package == null ||
+                (requiredPackageType.HasValue &&
+                 package.PackageType != requiredPackageType.Value) ||
+                !package.TryReserve())
                 continue;
 
             zone.UnregisterPackage(package);
