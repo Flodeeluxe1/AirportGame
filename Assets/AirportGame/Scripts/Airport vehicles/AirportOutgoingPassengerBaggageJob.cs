@@ -65,7 +65,7 @@ public class AirportOutgoingPassengerBaggageJob : MonoBehaviour
         if (IsBusy)
         {
             LogWarning(
-                $"{name}: Cannot start outgoing passenger passenger baggage. " +
+                $"{name}: Cannot start outgoing passenger baggage. " +
                 "Another outgoing job is already active.",
                 this
             );
@@ -79,7 +79,7 @@ public class AirportOutgoingPassengerBaggageJob : MonoBehaviour
             string.IsNullOrWhiteSpace(operationId))
         {
             LogWarning(
-                $"{name}: Outgoing passenger passenger baggage job has missing references.",
+                $"{name}: Outgoing passenger baggage job has missing references.",
                 this
             );
 
@@ -90,7 +90,7 @@ public class AirportOutgoingPassengerBaggageJob : MonoBehaviour
         {
             LogWarning(
                 $"{name}: Vehicle must be stationary and empty " +
-                "before starting outgoing passenger passenger baggage loading.",
+                "before starting outgoing passenger baggage loading.",
                 this
             );
 
@@ -129,10 +129,10 @@ public class AirportOutgoingPassengerBaggageJob : MonoBehaviour
             return false;
         }
 
-        if (!requestedManifest.HasOutgoingLoadPackagesRemaining)
+        if (!requestedManifest.HasOutgoingPassengerBaggageRemaining)
         {
             Log(
-                $"{name}: No outgoing passenger passenger baggage remains for {operationId}.",
+                $"{name}: No outgoing passenger baggage remains for {operationId}.",
                 this
             );
 
@@ -171,10 +171,10 @@ public class AirportOutgoingPassengerBaggageJob : MonoBehaviour
 
             cargoZone = startingZone;
             state = JobState.DrivingToCargoZone;
-            jobStatus = "Collecting outgoing passenger passenger baggage at cargo zone";
+            jobStatus = "Collecting outgoing passenger baggage at cargo zone";
 
             Log(
-                $"{name}: Starting outgoing passenger passenger baggage for {operationId} " +
+                $"{name}: Starting outgoing passenger baggage for {operationId} " +
                 $"directly at cargo zone '{cargoZone.name}'. " +
                 $"Destination gate: {actualGate.StableId}.",
                 this
@@ -205,7 +205,7 @@ public class AirportOutgoingPassengerBaggageJob : MonoBehaviour
         jobStatus = "Driving to cargo zone";
 
         Log(
-            $"{name}: Outgoing passenger passenger baggage job started for {operationId}. " +
+            $"{name}: Outgoing passenger baggage job started for {operationId}. " +
             $"Destination gate: {actualGate.StableId}.",
             this
         );
@@ -230,7 +230,7 @@ public class AirportOutgoingPassengerBaggageJob : MonoBehaviour
                 LogWarning(
                     $"{name}: The cargo zone assigned to {currentOperationId} " +
                     "is unavailable; refusing to collect this aircraft's " +
-                    "outgoing passenger passenger baggage from a different zone.",
+                    "outgoing passenger baggage from a different zone.",
                     this
                 );
                 return false;
@@ -323,7 +323,7 @@ private void CollectAndReservePackages()
 
         // The selected zone may be empty because road trucks delivered
         // the packages to another zone. Search the other zones before
-        // failing the outgoing passenger passenger baggage job.
+        // failing the outgoing passenger baggage job.
         if (collected <= 0)
         {
             if (TryDriveToZoneWithAvailablePackages(cargoZone))
@@ -518,7 +518,7 @@ private void CollectAndReservePackages()
         if (!aircraft.BeginOutgoingLoadPackageTransfer())
         {
             AbortJob(
-                "The aircraft could not begin its outgoing passenger passenger baggage transfer. " +
+                "The aircraft could not begin its outgoing passenger baggage transfer. " +
                 "Check that its passenger baggage-loading task is in progress."
             );
 
@@ -548,7 +548,7 @@ private void CollectAndReservePackages()
 
             phaseElapsedGameSeconds = 0f;
             state = JobState.LoadingBaggage;
-            jobStatus = "Loading outgoing passenger passenger baggage";
+            jobStatus = "Loading outgoing passenger baggage";
 
             Log(
                 $"{name}: Shared cargo doors are open. " +
@@ -657,7 +657,7 @@ private void CollectAndReservePackages()
         if (packageToLoad == null)
         {
             AbortJob(
-                "A reserved passenger passenger baggage package could not be found " +
+                "A reserved passenger baggage package could not be found " +
                 "on the cargo vehicle."
             );
 
@@ -724,7 +724,7 @@ private void CollectAndReservePackages()
             return;
         }
 
-        // A tug may only carry part of the flight's outgoing passenger passenger baggage.
+        // A tug may only carry part of the flight's outgoing passenger baggage.
         // Completing this trip releases the tug for another collection run;
         // the aircraft loading task completes only after the final passenger bag.
         bool allOutgoingBaggageLoaded =
@@ -744,7 +744,7 @@ private void CollectAndReservePackages()
         }
 
         Log(
-            $"{name}: Outgoing cargo and passenger passenger baggage trip completed for " +
+            $"{name}: Outgoing commercial cargo trip completed for " +
             $"{currentOperationId}. Loaded this trip: {loadedPackageCount}. " +
             $"Remaining outgoing load packages: {manifest.RemainingOutgoingPassengerBaggage}.",
             this
@@ -818,7 +818,7 @@ private void CollectAndReservePackages()
     private void AbortJob(string reason)
     {
         LogWarning(
-            $"{name}: Outgoing passenger passenger baggage job failed. {reason}",
+            $"{name}: Outgoing passenger baggage job failed. {reason}",
             this
         );
 
