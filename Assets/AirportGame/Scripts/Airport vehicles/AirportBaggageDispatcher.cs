@@ -19,6 +19,7 @@ public class AirportBaggageDispatcher : MonoBehaviour
 
     private enum RequestType
     {
+        IncomingCommercialCargo,
         IncomingPassengerBaggage,
         OutgoingLoadPackages
     }
@@ -298,8 +299,10 @@ public class AirportBaggageDispatcher : MonoBehaviour
     {
         if (string.IsNullOrWhiteSpace(operationId) ||
             (manifest != null && manifest.IsInitialized &&
-             (manifest.HasIncomingPassengerBaggageRemaining ||
+             (manifest.HasIncomingCommercialCargoRemaining ||
+              manifest.HasIncomingPassengerBaggageRemaining ||
               manifest.HasOutgoingLoadPackagesRemaining)) ||
+            HasActiveRequests(operationId, RequestType.IncomingCommercialCargo) ||
             HasActiveRequests(operationId, RequestType.IncomingPassengerBaggage) ||
             HasActiveRequests(operationId, RequestType.OutgoingLoadPackages))
         {
@@ -335,6 +338,24 @@ public class AirportBaggageDispatcher : MonoBehaviour
 
         availableVehicles.Remove(vehicle);
         RemoveStagedVehicle(vehicle);
+    }
+
+    public bool RequestIncomingCommercialCargoService(
+        AircraftTurnaroundController aircraft,
+        AircraftGate actualGate)
+    {
+        if (!TryValidateAircraftRequest(aircraft, actualGate, out AircraftFlightIdentity identity))
+            return false;
+
+        AircraftLoadingManifest manifest = aircraft.LoadingManifest;
+        if (manifest == null || !manifest.IsInitialized ||
+            !manifest.HasIncomingCommercialCargoRemaining)
+            return false;
+
+        EnsureIncomingCommercialCargoRequests(aircraft, identity, actualGate);
+        ProcessQueue();
+        RefreshRuntimeStatus();
+        return HasActiveRequests(identity.OperationId, RequestType.IncomingCommercialCargo);
     }
 
     public bool RequestIncomingPassengerBaggageService(
@@ -377,7 +398,9 @@ public class AirportBaggageDispatcher : MonoBehaviour
         // its delivery callback. Defer outgoing dispatch until that assignment
         // has been released, allowing that same tug to take outgoing cargo
         // directly from the cargo zone.
-        if (manifest.HasIncomingPassengerBaggageRemaining ||
+        if (manifest.HasIncomingCommercialCargoRemaining ||
+            manifest.HasIncomingPassengerBaggageRemaining ||
+            HasActiveRequests(identity.OperationId, RequestType.IncomingCommercialCargo) ||
             HasActiveRequests(identity.OperationId, RequestType.IncomingPassengerBaggage))
         {
             Log(
@@ -427,7 +450,9 @@ public class AirportBaggageDispatcher : MonoBehaviour
 
     private string CreateRequestKey(string operationId, RequestType type)
     {
-        string typeCode = type == RequestType.IncomingPassengerBaggage ? "IN" : "OUT";
+        string typeCode =
+            type == RequestType.IncomingCommercialCargo ? "IC" :
+            type == RequestType.IncomingPassengerBaggage ? "PB" : "OUT";
         nextRequestSequence++;
         return $"{operationId}:{typeCode}:{nextRequestSequence}";
     }
@@ -465,6 +490,44 @@ public class AirportBaggageDispatcher : MonoBehaviour
             $"{name}: Queued {type} load-package trip {requestKey} for " +
             $"{identity.FlightNumber}. Packages: {packageCount}.",
             aircraft
+        );
+    }
+
+    private void EnsureIncomingCommercialCargoRequests(
+        AircraftTurnaroundController aircraft,
+        AircraftFlightIdentity identity,
+        AircraftGate actualGate)
+    {
+        if (aircraft == null || identity == null || actualGate == null)
+            return;
+
+        AircraftLoadingManifest manifest = aircraft.LoadingManifest;
+        if (manifest == null || !manifest.IsInitialized ||
+            !manifest.HasIncomingCommercialCargoRemaining)
+            return;
+
+        int outstanding = GetOutstandingRequestedCount(
+            identity.OperationId,
+            RequestType.IncomingCommercialCargo
+        );
+
+        int unassignedPackages = Mathf.Max(
+            0,
+            manifest.RemainingIncomingCommercialCargo - outstanding
+        );
+        if (unassignedPackages <= 0)
+            return;
+
+        int capacity = GetLargestAvailableVehicleCapacity();
+        if (capacity <= 0)
+            capacity = unassignedPackages;
+
+        QueueRequest(
+            aircraft,
+            identity,
+            actualGate,
+            RequestType.IncomingCommercialCargo,
+            Mathf.Min(unassignedPackages, capacity)
         );
     }
 
@@ -537,7 +600,9 @@ public class AirportBaggageDispatcher : MonoBehaviour
 
         if (manifest == null || !manifest.IsInitialized ||
             !manifest.HasOutgoingLoadPackagesRemaining ||
+            manifest.HasIncomingCommercialCargoRemaining ||
             manifest.HasIncomingPassengerBaggageRemaining ||
+            HasActiveRequests(identity.OperationId, RequestType.IncomingCommercialCargo) ||
             HasActiveRequests(identity.OperationId, RequestType.IncomingPassengerBaggage))
         {
             return;
@@ -651,7 +716,8 @@ public class AirportBaggageDispatcher : MonoBehaviour
 
     private void EnsureRequestsForActiveOperations()
     {
-        HashSet<string> incomingOperations = new HashSet<string>();
+        HashSet<string> incomingCommercialOperations = new HashSet<string>();
+        HashSet<string> incomingPassengerOperations = new HashSet<string>();
         HashSet<string> outgoingOperations = new HashSet<string>();
         List<BaggageRequest> snapshot =
             new List<BaggageRequest>(requestsByRequestKey.Values);
@@ -669,9 +735,20 @@ public class AirportBaggageDispatcher : MonoBehaviour
                 continue;
             }
 
-            if (request.Type == RequestType.IncomingPassengerBaggage)
+            if (request.Type == RequestType.IncomingCommercialCargo)
             {
-                if (incomingOperations.Add(request.OperationId))
+                if (incomingCommercialOperations.Add(request.OperationId))
+                {
+                    EnsureIncomingCommercialCargoRequests(
+                        request.Aircraft,
+                        request.FlightIdentity,
+                        request.ActualGate
+                    );
+                }
+            }
+            else if (request.Type == RequestType.IncomingPassengerBaggage)
+            {
+                if (incomingPassengerOperations.Add(request.OperationId))
                 {
                     EnsureIncomingPassengerBaggageRequests(
                         request.Aircraft,
@@ -729,7 +806,23 @@ public class AirportBaggageDispatcher : MonoBehaviour
 
         bool jobStarted;
 
-        if (request.Type == RequestType.IncomingPassengerBaggage)
+        if (request.Type == RequestType.IncomingCommercialCargo)
+        {
+            AirportIncomingCommercialCargoJob incomingCommercialJob =
+                vehicle.GetComponent<AirportIncomingCommercialCargoJob>();
+
+            jobStarted = incomingCommercialJob != null &&
+                incomingCommercialJob.BeginIncomingCommercialCargoJob(
+                    request.Aircraft,
+                    request.OperationId,
+                    Mathf.Min(
+                        request.RequestedPackageCount,
+                        vehicle.AvailableCargoCapacity
+                    ),
+                    request.RequestKey
+                );
+        }
+        else if (request.Type == RequestType.IncomingPassengerBaggage)
         {
             AirportIncomingPassengerBaggageJob incomingJob =
                 vehicle.GetComponent<AirportIncomingPassengerBaggageJob>();
@@ -769,6 +862,26 @@ public class AirportBaggageDispatcher : MonoBehaviour
             );
         }
 
+        RefreshRuntimeStatus();
+    }
+
+    public void NotifyIncomingCommercialCargoPackagesReserved(
+        AirportCargoVehicleController vehicle,
+        string requestKey,
+        int reservedCount)
+    {
+        if (!TryGetOwnedRequest(
+                vehicle, requestKey, RequestType.IncomingCommercialCargo,
+                out BaggageRequest request))
+            return;
+
+        request.RequestedPackageCount = Mathf.Max(0, reservedCount);
+        EnsureIncomingCommercialCargoRequests(
+            request.Aircraft,
+            request.FlightIdentity,
+            request.ActualGate
+        );
+        ProcessQueue();
         RefreshRuntimeStatus();
     }
 
@@ -868,7 +981,8 @@ public class AirportBaggageDispatcher : MonoBehaviour
                 : null;
 
         bool hasMoreWork = manifest != null &&
-            (manifest.HasIncomingPassengerBaggageRemaining ||
+            (manifest.HasIncomingCommercialCargoRemaining ||
+             manifest.HasIncomingPassengerBaggageRemaining ||
              manifest.HasOutgoingLoadPackagesRemaining);
 
         request.Aircraft?.CancelCargoDoorParticipant(
@@ -1294,7 +1408,15 @@ public class AirportBaggageDispatcher : MonoBehaviour
                 request.RequestKey
             );
 
-            if (request.Type == RequestType.IncomingPassengerBaggage)
+            if (request.Type == RequestType.IncomingCommercialCargo)
+            {
+                EnsureIncomingCommercialCargoRequests(
+                    request.Aircraft,
+                    request.FlightIdentity,
+                    request.ActualGate
+                );
+            }
+            else if (request.Type == RequestType.IncomingPassengerBaggage)
             {
                 EnsureIncomingPassengerBaggageRequests(
                     request.Aircraft,
@@ -1346,7 +1468,9 @@ public class AirportBaggageDispatcher : MonoBehaviour
 
         // If every non-staged tug is busy, an incoming request may reuse a tug
         // waiting at a cargo zone for this same aircraft operation.
-        if (request != null && request.Type == RequestType.IncomingPassengerBaggage)
+        if (request != null &&
+            (request.Type == RequestType.IncomingCommercialCargo ||
+             request.Type == RequestType.IncomingPassengerBaggage))
             return FindAvailableStagedVehicle(request.OperationId);
 
         return null;
@@ -1447,7 +1571,9 @@ public class AirportBaggageDispatcher : MonoBehaviour
 
         if (manifest != null &&
             manifest.IsInitialized &&
-            (manifest.HasIncomingPassengerBaggageRemaining ||
+            (manifest.HasIncomingCommercialCargoRemaining ||
+             manifest.HasIncomingPassengerBaggageRemaining ||
+             HasActiveRequests(operationId, RequestType.IncomingCommercialCargo) ||
              HasActiveRequests(operationId, RequestType.IncomingPassengerBaggage)))
         {
             return;
