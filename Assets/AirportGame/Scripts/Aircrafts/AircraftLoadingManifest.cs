@@ -10,6 +10,7 @@ public class AircraftLoadingManifest : MonoBehaviour
     [Header("Debug")]
     [SerializeField] private bool logToConsole = false;
     [Header("Incoming Passenger Baggage / Outgoing Commercial Cargo")]
+    [Tooltip("Runtime count is set from the flight-wide arriving passenger baggage assignment before tug service starts.")]
     [Min(0)]
     [FormerlySerializedAs("initialIncomingBaggageCount")]
     [SerializeField] private int configuredIncomingPassengerBaggageCount = 0;
@@ -76,6 +77,35 @@ public class AircraftLoadingManifest : MonoBehaviour
 
     public int TotalOutgoingLoadPackagesLoaded =>
         totalOutgoingLoadPackagesLoaded;
+
+    public int TotalOutgoingCommercialCargoLoaded =>
+        totalOutgoingCommercialCargoLoaded;
+
+    public int TotalOutgoingPassengerBaggageLoaded =>
+        Mathf.Max(0,
+            ExpectedOutgoingPassengerBaggageCount -
+            remainingOutgoingPassengerBaggage);
+
+    public int RemainingOutgoingCommercialCargo =>
+        remainingOutgoingCommercialCargo;
+
+    public int ReservedOutgoingCommercialCargo =>
+        reservedOutgoingCommercialCargo;
+
+    public int ReservedOutgoingPassengerBaggage =>
+        Mathf.Max(0,
+            reservedOutgoingLoadPackages -
+            reservedOutgoingCommercialCargo);
+
+    public int AvailableOutgoingCommercialCargo =>
+        Mathf.Max(0,
+            remainingOutgoingCommercialCargo -
+            reservedOutgoingCommercialCargo);
+
+    public int AvailableOutgoingPassengerBaggage =>
+        Mathf.Max(0,
+            remainingOutgoingPassengerBaggage -
+            ReservedOutgoingPassengerBaggage);
 
     public int RemainingOutgoingLoadPackages =>
         remainingOutgoingCommercialCargo + remainingOutgoingPassengerBaggage;
