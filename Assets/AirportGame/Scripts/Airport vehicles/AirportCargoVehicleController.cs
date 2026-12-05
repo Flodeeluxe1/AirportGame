@@ -185,11 +185,11 @@ public class AirportCargoVehicleController : MonoBehaviour
         if (registration != null && registration.HasActiveAssignment)
             return false;
 
-        AirportCargoIncomingBaggageJob incomingJob =
-            GetComponent<AirportCargoIncomingBaggageJob>();
+        AirportIncomingPassengerBaggageJob incomingJob =
+            GetComponent<AirportIncomingPassengerBaggageJob>();
 
-        AirportCargoOutgoingBaggageJob outgoingJob =
-            GetComponent<AirportCargoOutgoingBaggageJob>();
+        AirportOutgoingCargoAndPassengerBaggageJob outgoingJob =
+            GetComponent<AirportOutgoingCargoAndPassengerBaggageJob>();
 
         if ((incomingJob != null && incomingJob.IsBusy) ||
             (outgoingJob != null && outgoingJob.IsBusy))
