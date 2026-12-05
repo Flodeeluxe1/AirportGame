@@ -17,7 +17,7 @@ public class AirportIncomingPassengerBaggageJob : MonoBehaviour
         DrivingToCargoZone
     }
 
-    private const float SecondsPerBaggageItem = 30f;
+    private const float SecondsPerPassengerBaggageItem = 30f;
 
     [Header("References")]
     [SerializeField] private GameObject cargoBoxPrefab;
@@ -54,7 +54,7 @@ public class AirportIncomingPassengerBaggageJob : MonoBehaviour
             gameTimeManager = FindAnyObjectByType<GameTimeManager>();
     }
 
-    public bool BeginIncomingBaggageJob(
+    public bool BeginIncomingPassengerBaggageJob(
         AircraftTurnaroundController requestingAircraft,
         string operationId,
         int requestedCount,
@@ -308,10 +308,10 @@ public class AirportIncomingPassengerBaggageJob : MonoBehaviour
     {
         phaseElapsedGameSeconds += deltaGameSeconds;
 
-        while (phaseElapsedGameSeconds >= SecondsPerBaggageItem &&
+        while (phaseElapsedGameSeconds >= SecondsPerPassengerBaggageItem &&
                nextPackageIndex < reservedPackageIds.Count)
         {
-            phaseElapsedGameSeconds -= SecondsPerBaggageItem;
+            phaseElapsedGameSeconds -= SecondsPerPassengerBaggageItem;
 
             string packageId =
                 reservedPackageIds[nextPackageIndex];
@@ -564,7 +564,7 @@ public class AirportIncomingPassengerBaggageJob : MonoBehaviour
         }
 
         LogWarning(
-            $"{name}: Incoming baggage job failed. {reason}",
+            $"{name}: Incoming passenger baggage job failed. {reason}",
             this
         );
 
