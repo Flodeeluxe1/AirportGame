@@ -336,7 +336,7 @@ public class AircraftLoadingManifest : MonoBehaviour
         return true;
     }
 
-    public bool TryReserveOutgoingLoadPackages(
+    public bool TryReserveOutgoingLoadPackage(
         string packageId,
         string operationId)
     {
