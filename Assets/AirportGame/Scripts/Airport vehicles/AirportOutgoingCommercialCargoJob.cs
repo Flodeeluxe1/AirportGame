@@ -129,7 +129,7 @@ public class AirportOutgoingCommercialCargoJob : MonoBehaviour
             return false;
         }
 
-        if (!requestedManifest.HasOutgoingLoadPackagesRemaining)
+        if (!requestedManifest.HasOutgoingCommercialCargoRemaining)
         {
             Log(
                 $"{name}: No outgoing commercial cargo remains for {operationId}.",
@@ -329,7 +329,7 @@ private void CollectAndReservePackages()
             if (TryDriveToZoneWithAvailablePackages(cargoZone))
             {
                 state = JobState.DrivingToCargoZone;
-                jobStatus = "Driving to cargo zone with available cargo packagegage";
+                jobStatus = "Driving to cargo zone with available cargo package";
 
                 Log(
                     $"{name}: No matching packages at the current zone. " +
@@ -519,7 +519,7 @@ private void CollectAndReservePackages()
         {
             AbortJob(
                 "The aircraft could not begin its outgoing commercial cargo transfer. " +
-                "Check that its cargo packagegage-loading task is in progress."
+                "Check that its cargo package-loading task is in progress."
             );
 
             return;
@@ -736,7 +736,7 @@ private void CollectAndReservePackages()
             !aircraft.CompleteOutgoingLoadPackageTransfer())
         {
             AbortJob(
-                "The aircraft could not complete cargo packagegage loading after " +
+                "The aircraft could not complete cargo package loading after " +
                 "the final outgoing package was transferred."
             );
 
@@ -744,7 +744,7 @@ private void CollectAndReservePackages()
         }
 
         Log(
-            $"{name}: Outgoing cargo and passenger cargo packagegage trip completed for " +
+            $"{name}: Outgoing cargo and passenger cargo package trip completed for " +
             $"{currentOperationId}. Loaded this trip: {loadedPackageCount}. " +
             $"Remaining outgoing load packages: {manifest.RemainingOutgoingCommercialCargo}.",
             this
@@ -752,7 +752,7 @@ private void CollectAndReservePackages()
 
         jobStatus = allOutgoingBaggageLoaded
             ? "Completed"
-            : "Trip completed - more cargo packagegage remains";
+            : "Trip completed - more cargo package remains";
 
         string completedOperationId = currentOperationId;
         string completedRequestKey = currentRequestKey;
