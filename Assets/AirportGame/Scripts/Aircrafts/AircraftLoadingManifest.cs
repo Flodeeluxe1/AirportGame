@@ -19,16 +19,25 @@ public class AircraftLoadingManifest : MonoBehaviour
     [SerializeField] private int expectedOutgoingCommercialCargoCount = 10;
 
     [Header("Incoming Passenger Baggage Runtime Status")]
+    [FormerlySerializedAs("totalIncomingBaggage")]
     [SerializeField] private int totalIncomingPassengerBaggage;
+    [FormerlySerializedAs("remainingIncomingBaggage")]
     [SerializeField] private int remainingIncomingPassengerBaggage;
+    [FormerlySerializedAs("reservedIncomingBaggage")]
     [SerializeField] private int reservedIncomingPassengerBaggage;
 
     [Header("Outgoing Cargo and Passenger Baggage Runtime Status")]
+    [FormerlySerializedAs("totalOutgoingBaggageLoaded")]
     [SerializeField] private int totalOutgoingLoadPackagesLoaded;
+    [FormerlySerializedAs("remainingOutgoingBaggage")]
     [SerializeField] private int remainingOutgoingCommercialCargo;
+    [FormerlySerializedAs("reservedOutgoingBaggage")]
     [SerializeField] private int reservedOutgoingLoadPackages;
+    [FormerlySerializedAs("remainingPassengerBaggage")]
     [SerializeField] private int remainingOutgoingPassengerBaggage;
+    [FormerlySerializedAs("totalCommercialOutgoingBaggageLoaded")]
     [SerializeField] private int totalOutgoingCommercialCargoLoaded;
+    [FormerlySerializedAs("reservedCommercialOutgoingBaggage")]
     private int reservedOutgoingCommercialCargo;
 
     private AircraftFlightIdentity flightIdentity;
@@ -153,8 +162,8 @@ public class AircraftLoadingManifest : MonoBehaviour
             $"{name}: Loading manifest initialized for " +
             $"{flightIdentity.FlightNumber} | " +
             $"Operation: {operationId} | " +
-            $"Incoming baggage: {totalIncomingPassengerBaggage} | " +
-            $"Expected outgoing baggage: " +
+            $"Incoming passenger baggage: {totalIncomingPassengerBaggage} | " +
+            $"Expected outgoing commercial cargo: " +
             $"{expectedOutgoingCommercialCargoCount}.",
             this
         );
@@ -203,7 +212,7 @@ public class AircraftLoadingManifest : MonoBehaviour
     }
 
     // -----------------------------
-    // INCOMING BAGGAGE
+    // INCOMING PASSENGER BAGGAGE
     // -----------------------------
 
     public List<string> ReserveIncomingPassengerBaggage(int maximumCount)
@@ -261,7 +270,7 @@ public class AircraftLoadingManifest : MonoBehaviour
             reservedIncomingPassengerBaggagePackageIds.Count;
 
         Log(
-            $"{name}: Baggage transferred: {packageId} | " +
+            $"{name}: Passenger baggage transferred: {packageId} | " +
             $"Remaining on aircraft: {remainingIncomingPassengerBaggage}.",
             this
         );
@@ -284,7 +293,7 @@ public class AircraftLoadingManifest : MonoBehaviour
     }
 
     // -----------------------------
-    // OUTGOING BAGGAGE
+    // OUTGOING COMMERCIAL CARGO AND PASSENGER BAGGAGE
     // -----------------------------
 
     /// <summary>
@@ -476,7 +485,7 @@ public class AircraftLoadingManifest : MonoBehaviour
             reservedOutgoingPackageIds.Count;
 
         Log(
-            $"{name}: Outgoing baggage loaded: {packageId} | " +
+            $"{name}: Outgoing cargo/passenger baggage loaded: {packageId} | " +
             $"Flight: {operationId} | " +
             $"Loaded: {totalOutgoingLoadPackagesLoaded} | " +
             $"Commercial remaining: {remainingOutgoingCommercialCargo} | " +
