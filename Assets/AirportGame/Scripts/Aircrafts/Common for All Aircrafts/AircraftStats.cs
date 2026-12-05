@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Serialization;
 
 [DisallowMultipleComponent]
 public class AircraftStats : MonoBehaviour
@@ -30,18 +31,26 @@ public class AircraftStats : MonoBehaviour
     [Min(0)]
     public int maxCargo = 20;
 
+    [Header("Commercial Cargo Status")]
     [SerializeField, Min(0)]
-    private int incomingCargo;
+    private int incomingCommercialCargo;
 
+    [FormerlySerializedAs("incomingCargo")]
     [SerializeField, Min(0)]
-    private int outgoingCargo;
+    private int incomingPassengerBaggage;
+
+    [FormerlySerializedAs("outgoingCargo")]
+    [SerializeField, Min(0)]
+    private int outgoingCommercialCargo;
 
     public int IncomingPassengers => incomingPassengers;
     public int OutgoingPassengers => outgoingPassengers;
     public float CurrentTaxiSpeed => currentTaxiSpeed;
-    public int IncomingCargo => incomingCargo;
-    public int OutgoingCargo => outgoingCargo;
-    public int TotalCargo => incomingCargo + outgoingCargo;
+    public int IncomingCommercialCargo => incomingCommercialCargo;
+    public int IncomingPassengerBaggage => incomingPassengerBaggage;
+    public int OutgoingCommercialCargo => outgoingCommercialCargo;
+    public int TotalCommercialCargo =>
+        incomingCommercialCargo + outgoingCommercialCargo;
 
     public void SetIncomingPassengers(int count)
     {
@@ -58,19 +67,24 @@ public class AircraftStats : MonoBehaviour
         currentTaxiSpeed = Mathf.Clamp(speedKnots, 0f, maxTaxiSpeed);
     }
 
-    public void SetIncomingCargo(int count)
+    public void SetIncomingCommercialCargo(int count)
     {
-        incomingCargo = Mathf.Max(0, count);
+        incomingCommercialCargo = Mathf.Max(0, count);
     }
 
-    public void SetOutgoingCargo(int count)
+    public void SetIncomingPassengerBaggage(int count)
     {
-        outgoingCargo = Mathf.Max(0, count);
+        incomingPassengerBaggage = Mathf.Max(0, count);
+    }
+
+    public void SetOutgoingCommercialCargo(int count)
+    {
+        outgoingCommercialCargo = Mathf.Max(0, count);
     }
 
     public bool HasCargoCapacityFor(int additionalPackages)
     {
         return additionalPackages >= 0 &&
-               TotalCargo + additionalPackages <= maxCargo;
+               TotalCommercialCargo + additionalPackages <= maxCargo;
     }
 }
