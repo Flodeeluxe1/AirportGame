@@ -728,7 +728,7 @@ private void CollectAndReservePackages()
         // Completing this trip releases the tug for another collection run;
         // the aircraft loading task completes only after the final cargo package.
         bool allOutgoingBaggageLoaded =
-            !manifest.HasOutgoingCommercialCargoRemaining;
+            !manifest.HasOutgoingLoadPackagesRemaining;
 
         if (allOutgoingBaggageLoaded &&
             aircraft.BaggageLoadingStatus !=
