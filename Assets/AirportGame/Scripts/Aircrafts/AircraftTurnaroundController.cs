@@ -464,7 +464,8 @@ public class AircraftTurnaroundController : MonoBehaviour
             AircraftTurnaroundTaskStatus.InProgress &&
         loadingManifest != null &&
         loadingManifest.IsInitialized &&
-        loadingManifest.HasIncomingPassengerBaggageRemaining;
+        (loadingManifest.HasIncomingCommercialCargoRemaining ||
+         loadingManifest.HasIncomingPassengerBaggageRemaining);
 
     private AircraftFuelTank aircraftFuelTank;
 
@@ -1075,7 +1076,8 @@ public class AircraftTurnaroundController : MonoBehaviour
         incomingCommercialCargoTransferred =
             incomingCommercialCargoTransferTotal;
 
-        return TryCompleteIncomingUnloadingTask();
+        TryCompleteIncomingUnloadingTask();
+        return true;
     }
 
     public List<string> ReserveIncomingPassengerBaggage(int maximumCount)
@@ -1148,7 +1150,8 @@ public class AircraftTurnaroundController : MonoBehaviour
 
         incomingPassengerBaggageTransferred = incomingPassengerBaggageTransferTotal;
 
-        return TryCompleteIncomingUnloadingTask();
+        TryCompleteIncomingUnloadingTask();
+        return true;
     }
 
     private bool TryCompleteIncomingUnloadingTask()
