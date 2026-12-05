@@ -848,11 +848,21 @@ public class PassengerCoordinator : MonoBehaviour
             passengerObject.GetComponent<AirlinePassengerAgent>();
 
         bool isCarPassenger = passengerIndex < job.CarPassengerCount;
+        bool hasPassengerBaggage =
+            job.PassengerBaggageAssignments != null &&
+            passengerIndex >= 0 &&
+            passengerIndex < job.PassengerBaggageAssignments.Length &&
+            job.PassengerBaggageAssignments[passengerIndex];
+
         PassengerIdentity.TransportMode transportMode = isCarPassenger
             ? PassengerIdentity.TransportMode.Car
             : PassengerIdentity.TransportMode.Bus;
         if (passenger == null || !passenger.Initialize(
-            job.OperationId, transportMode, true))
+            job.OperationId,
+            transportMode,
+            true,
+            hasPassengerBaggage,
+            job.BaggageClaimZone))
         {
             job.FailedCount++;
             job.NextPassengerIndex++;
@@ -869,14 +879,42 @@ public class PassengerCoordinator : MonoBehaviour
         if (passenger.Movement != null)
             passenger.Movement.AlignFeetToGround(spawnPosition);
 
+        if (hasPassengerBaggage)
+        {
+            incomingPassengersWaitingForBaggage[passenger] =
+                new IncomingPassengerRoute
+                {
+                    Job = job,
+                    IsCarPassenger = isCarPassenger
+                };
+            passenger.ReachedBaggageClaim += HandlePassengerReachedBaggageClaim;
+            if (!passenger.WalkToBaggageClaim(job.BaggageClaimZone))
+            {
+                passenger.ReachedBaggageClaim -= HandlePassengerReachedBaggageClaim;
+                incomingPassengersWaitingForBaggage.Remove(passenger);
+                job.FailedCount++;
+                Debug.LogWarning(
+                    $"PassengerCoordinator: Passenger for flight {job.FlightNumber} could not start walking to Baggage Claim '{job.BaggageClaimZone.name}'.",
+                    passengerObject);
+            }
+            return;
+        }
+
         if (isCarPassenger)
         {
             job.CarPassengers.Add(passenger);
             return;
         }
 
-        if (job.FirstStop == null)
-            return;
+        RouteIncomingPassengerToBusStop(job, passenger);
+    }
+
+    private bool RouteIncomingPassengerToBusStop(
+        IncomingPassengerSpawnJob job,
+        AirlinePassengerAgent passenger)
+    {
+        if (job == null || passenger == null || job.FirstStop == null)
+            return false;
 
         Vector3 waitingPosition;
         if (pedestrianPathfinder == null ||
@@ -890,11 +928,12 @@ public class PassengerCoordinator : MonoBehaviour
             job.FailedCount++;
             Debug.LogWarning(
                 $"PassengerCoordinator: Arriving passenger for flight {job.FlightNumber} was created but no walkable waiting position could be found at bus stop '{job.FirstStop.name}'.",
-                passengerObject);
-            return;
+                passenger);
+            return false;
         }
 
         walkingToBusStopPassengers.Add(passenger);
+        passenger.ReachedBusStop -= HandlePassengerReachedBusStop;
         passenger.ReachedBusStop += HandlePassengerReachedBusStop;
         if (!passenger.WalkToBusStop(
                 waitingPosition,
@@ -906,11 +945,38 @@ public class PassengerCoordinator : MonoBehaviour
             job.FailedCount++;
             Debug.LogWarning(
                 $"PassengerCoordinator: Passenger for flight {job.FlightNumber} spawned at '{(job.Gate != null ? job.Gate.name : job.Turnaround.name)}' but could not start walking to bus stop '{job.FirstStop.name}'.",
-                passengerObject);
-            return;
+                passenger);
+            return false;
         }
 
         job.RoutedCount++;
+        return true;
+    }
+
+    private void HandlePassengerReachedBaggageClaim(
+        AirlinePassengerAgent passenger)
+    {
+        if (passenger == null ||
+            !incomingPassengersWaitingForBaggage.TryGetValue(
+                passenger, out IncomingPassengerRoute route))
+            return;
+
+        passenger.ReachedBaggageClaim -= HandlePassengerReachedBaggageClaim;
+        incomingPassengersWaitingForBaggage.Remove(passenger);
+
+        IncomingPassengerSpawnJob job = route != null ? route.Job : null;
+        if (job == null)
+            return;
+
+        if (route.IsCarPassenger)
+        {
+            job.CarPassengers.Add(passenger);
+            if (job.SpawnCompleted)
+                QueueIncomingCarPickupGroups(job);
+            return;
+        }
+
+        RouteIncomingPassengerToBusStop(job, passenger);
     }
 
     private void CompleteIncomingPassengerSpawnJob()
@@ -924,6 +990,7 @@ public class PassengerCoordinator : MonoBehaviour
             $"requested {job.PassengerCount}, spawned {job.SpawnedCount}, walking to bus stop {job.RoutedCount}, failed {job.FailedCount}.",
             job.Turnaround);
 
+        job.SpawnCompleted = true;
         QueueIncomingCarPickupGroups(job);
         activeIncomingPassengerSpawnJob = null;
         if (job.Turnaround != null)
@@ -2217,6 +2284,29 @@ public class PassengerCoordinator : MonoBehaviour
                 gateFootprint = gate.GetComponentInParent<PlacedBuilding>();
         }
 
+        bool[] passengerBaggageAssignments = null;
+        BaggageZone baggageClaimZone = null;
+        if (incomingPassengerBaggageAssignments.TryGetValue(
+                identity.OperationId,
+                out PassengerBaggageAssignmentManifest baggageManifest))
+        {
+            passengerBaggageAssignments = baggageManifest.Assignments;
+            incomingPassengerBaggageAssignments.Remove(identity.OperationId);
+        }
+
+        if (incomingBaggageClaimZonesByOperationId.TryGetValue(
+                identity.OperationId, out baggageClaimZone))
+        {
+            incomingBaggageClaimZonesByOperationId.Remove(identity.OperationId);
+        }
+
+        if (passengerBaggageAssignments == null ||
+            baggageClaimZone == null)
+        {
+            passengerBaggageAssignments = null;
+            baggageClaimZone = null;
+        }
+
         IncomingPassengerSpawnJob job = new IncomingPassengerSpawnJob
         {
             Turnaround = turnaround,
@@ -2224,6 +2314,8 @@ public class PassengerCoordinator : MonoBehaviour
             FlightNumber = identity.FlightNumber,
             PassengerCount = stats.IncomingPassengers,
             CarPassengerCount = Mathf.Clamp(incomingCarCount, 0, stats.IncomingPassengers),
+            PassengerBaggageAssignments = passengerBaggageAssignments,
+            BaggageClaimZone = baggageClaimZone,
             Gate = gate,
             GateFootprint = gateFootprint,
             FirstStop = firstStop
@@ -2546,15 +2638,15 @@ public class PassengerCoordinator : MonoBehaviour
 
     private void QueueIncomingCarPickupGroups(IncomingPassengerSpawnJob job)
     {
-        if (job == null || job.CarPassengers.Count == 0)
+        if (job == null || !job.SpawnCompleted ||
+            job.NextCarPassengerToQueue >= job.CarPassengers.Count)
             return;
 
-        int nextPassenger = 0;
-        while (nextPassenger < job.CarPassengers.Count)
+        while (job.NextCarPassengerToQueue < job.CarPassengers.Count)
         {
-            int groupSize = Random.Range(1, 5);
-            int remaining = job.CarPassengers.Count - nextPassenger;
-            groupSize = Mathf.Min(groupSize, remaining);
+            int remaining =
+                job.CarPassengers.Count - job.NextCarPassengerToQueue;
+            int groupSize = Mathf.Min(Random.Range(1, 5), remaining);
 
             IncomingCarPickupGroup group = new IncomingCarPickupGroup
             {
@@ -2565,7 +2657,7 @@ public class PassengerCoordinator : MonoBehaviour
             for (int i = 0; i < groupSize; i++)
             {
                 AirlinePassengerAgent passenger =
-                    job.CarPassengers[nextPassenger++];
+                    job.CarPassengers[job.NextCarPassengerToQueue++];
                 if (passenger != null)
                     group.Passengers.Add(passenger);
             }
