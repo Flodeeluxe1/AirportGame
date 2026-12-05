@@ -915,6 +915,9 @@ public class AircraftHobbyLandingController : MonoBehaviour
             noseRaiseDegrees
         );
         SetColliderBottomHeight(runwaySurfaceY);
+        AircraftStatus groundHeightStatus = GetComponent<AircraftStatus>();
+        if (groundHeightStatus != null)
+            groundHeightStatus.LockGroundHeight(runwaySurfaceY);
         rolloutStartPosition = transform.position;
 
         state =
