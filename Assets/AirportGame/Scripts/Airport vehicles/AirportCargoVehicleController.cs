@@ -188,10 +188,14 @@ public class AirportCargoVehicleController : MonoBehaviour
         AirportIncomingPassengerBaggageJob incomingJob =
             GetComponent<AirportIncomingPassengerBaggageJob>();
 
+        AirportIncomingCommercialCargoJob incomingCommercialCargoJob =
+            GetComponent<AirportIncomingCommercialCargoJob>();
+
         AirportOutgoingCargoAndPassengerBaggageJob outgoingJob =
             GetComponent<AirportOutgoingCargoAndPassengerBaggageJob>();
 
         if ((incomingJob != null && incomingJob.IsBusy) ||
+            (incomingCommercialCargoJob != null && incomingCommercialCargoJob.IsBusy) ||
             (outgoingJob != null && outgoingJob.IsBusy))
         {
             return false;
