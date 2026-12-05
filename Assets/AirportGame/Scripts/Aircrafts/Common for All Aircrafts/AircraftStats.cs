@@ -32,6 +32,7 @@ public class AircraftStats : MonoBehaviour
     public int maxCargo = 20;
 
     [Header("Commercial Cargo Status")]
+    [FormerlySerializedAs("incomingCargo")]
     [SerializeField, Min(0)]
     private int incomingCommercialCargo;
 
@@ -40,7 +41,6 @@ public class AircraftStats : MonoBehaviour
     private int outgoingCommercialCargo;
 
     [Header("Passenger Baggage Status")]
-    [FormerlySerializedAs("incomingCargo")]
     [SerializeField, Min(0)]
     private int incomingPassengerBaggage;
 
