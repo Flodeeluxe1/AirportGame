@@ -763,6 +763,9 @@ public class AircraftCargoPaxLandingController : MonoBehaviour
 
         SetFlightOrientation(0f, noseRaiseDegrees);
         SetColliderBottomHeight(runwaySurfaceY);
+        AircraftStatus groundHeightStatus = GetComponent<AircraftStatus>();
+        if (groundHeightStatus != null)
+            groundHeightStatus.LockGroundHeight(runwaySurfaceY);
         rolloutStartPosition = transform.position;
 
         SetOperationalState(LandingState.Rollout);
