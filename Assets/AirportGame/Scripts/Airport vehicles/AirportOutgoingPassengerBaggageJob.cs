@@ -698,14 +698,14 @@ private void CollectAndReservePackages()
 
         if (AirportBaggageDispatcher.Instance != null)
         {
-            AirportBaggageDispatcher.Instance.NotifyOutgoingPassengerBaggagePackageLoaded(
+            AirportBaggageDispatcher.Instance.NotifyOutgoingPackageLoaded(
                 vehicle,
                 currentRequestKey
             );
         }
 
         Log(
-            $"{name}: Loaded outgoing cargo/passenger passenger bag {loadedPackageCount}/" +
+            $"{name}: Loaded outgoing passenger baggage bag {loadedPackageCount}/" +
             $"{manifest.ExpectedOutgoingPassengerBaggageCount} for " +
             $"{currentOperationId}.",
             this
@@ -762,7 +762,7 @@ private void CollectAndReservePackages()
         if (AirportBaggageDispatcher.Instance != null)
         {
             AirportBaggageDispatcher.Instance
-                .NotifyOutgoingPassengerBaggageRequestCompleted(
+                .NotifyOutgoingRequestCompleted(
                     vehicle,
                     completedOperationId,
                     completedRequestKey
@@ -864,7 +864,7 @@ private void CollectAndReservePackages()
             !string.IsNullOrWhiteSpace(failedOperationId))
         {
             AirportBaggageDispatcher.Instance
-                .NotifyOutgoingPassengerBaggageAssignmentFailed(
+                .NotifyOutgoingAssignmentFailed(
                     vehicle,
                     failedRequestKey,
                     reason
