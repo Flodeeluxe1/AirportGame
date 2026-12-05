@@ -27,7 +27,7 @@ public class AircraftStats : MonoBehaviour
     [SerializeField, Min(0f)]
     private float currentTaxiSpeed;
 
-    [Header("Cargo Capacity (packages)")]
+    [Header("Commercial Cargo Capacity (packages)")]
     [Min(0)]
     public int maxCargo = 20;
 
@@ -35,13 +35,17 @@ public class AircraftStats : MonoBehaviour
     [SerializeField, Min(0)]
     private int incomingCommercialCargo;
 
+    [FormerlySerializedAs("outgoingCargo")]
+    [SerializeField, Min(0)]
+    private int outgoingCommercialCargo;
+
+    [Header("Passenger Baggage Status")]
     [FormerlySerializedAs("incomingCargo")]
     [SerializeField, Min(0)]
     private int incomingPassengerBaggage;
 
-    [FormerlySerializedAs("outgoingCargo")]
     [SerializeField, Min(0)]
-    private int outgoingCommercialCargo;
+    private int outgoingPassengerBaggage;
 
     public int IncomingPassengers => incomingPassengers;
     public int OutgoingPassengers => outgoingPassengers;
@@ -49,6 +53,7 @@ public class AircraftStats : MonoBehaviour
     public int IncomingCommercialCargo => incomingCommercialCargo;
     public int IncomingPassengerBaggage => incomingPassengerBaggage;
     public int OutgoingCommercialCargo => outgoingCommercialCargo;
+    public int OutgoingPassengerBaggage => outgoingPassengerBaggage;
     public int TotalCommercialCargo =>
         incomingCommercialCargo + outgoingCommercialCargo;
 
@@ -80,6 +85,11 @@ public class AircraftStats : MonoBehaviour
     public void SetOutgoingCommercialCargo(int count)
     {
         outgoingCommercialCargo = Mathf.Max(0, count);
+    }
+
+    public void SetOutgoingPassengerBaggage(int count)
+    {
+        outgoingPassengerBaggage = Mathf.Max(0, count);
     }
 
     public bool HasCargoCapacityFor(int additionalPackages)
