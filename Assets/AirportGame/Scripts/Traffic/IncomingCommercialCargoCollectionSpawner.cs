@@ -115,7 +115,7 @@ public class IncomingCommercialCargoCollectionSpawner : MonoBehaviour
         EnsureRetryScheduled(0.0);
     }
 
-    public static void QueueOutgoingCommercialCargoRecoveryForFlight(string operationId)
+    public static void QueueOutgoingCargoAndPassengerBaggageRecoveryForFlight(string operationId)
     {
         if (string.IsNullOrWhiteSpace(operationId))
             return;
@@ -254,7 +254,7 @@ public class IncomingCommercialCargoCollectionSpawner : MonoBehaviour
                 }
 
                 Log(
-                    "UNDELIVERED OUTGOING CARGO RECOVERY VAN SPAWNED | " +
+                    "UNDELIVERED OUTGOING CARGO/PASSENGER BAGGAGE RECOVERY VAN SPAWNED | " +
                     $"Zone: {zone.name} | Operation: {operationId} | " +
                     $"Packages: {zone.CountAvailablePackages(CargoDirection.Outgoing, operationId)}",
                     truckObject);
