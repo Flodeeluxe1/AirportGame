@@ -43,6 +43,7 @@ public class AirportCargoIncomingBaggageJob : MonoBehaviour
         new List<string>();
 
     private CargoZone targetZone;
+    private BaggageZone targetBaggageZone;
     private int nextPackageIndex;
 
     private void Awake()
@@ -116,6 +117,23 @@ public class AirportCargoIncomingBaggageJob : MonoBehaviour
             return false;
         }
 
+        AirportBaggageDispatcher baggageDispatcher =
+            AirportBaggageDispatcher.Instance;
+        targetBaggageZone = baggageDispatcher != null
+            ? baggageDispatcher.GetBaggageClaimZoneForOperation(currentOperationId)
+            : null;
+
+        if (targetBaggageZone == null)
+        {
+            LogWarning(
+                $"{name}: No Baggage Claim has been assigned for " +
+                $"{currentOperationId}; passenger baggage cannot be unloaded.",
+                aircraft
+            );
+            ResetJob();
+            return false;
+        }
+
         int capacity = Mathf.Min(
             vehicle.AvailableCargoCapacity,
             Mathf.Max(0, requestedCount)
@@ -148,7 +166,7 @@ public class AirportCargoIncomingBaggageJob : MonoBehaviour
 
         reservedPackageIds.Clear();
         reservedPackageIds.AddRange(
-            aircraft.ReserveIncomingBaggage(capacity)
+            aircraft.ReserveIncomingPassengerBaggage(capacity)
         );
 
         reservedPackageCount = reservedPackageIds.Count;
@@ -224,6 +242,7 @@ public class AirportCargoIncomingBaggageJob : MonoBehaviour
         }
 
         targetZone = null;
+        targetBaggageZone = null;
         return false;
     }
 
@@ -318,8 +337,8 @@ public class AirportCargoIncomingBaggageJob : MonoBehaviour
         bool lastTug = aircraft != null &&
             aircraft.CompleteCargoDoorParticipant(
                 currentRequestKey,
-                manifest.AvailableIncomingBaggage > 0 ||
-                manifest.HasOutgoingBaggageRemaining
+                manifest.AvailableIncomingPassengerBaggage > 0 ||
+                manifest.HasOutgoingLoadPackagesRemaining
             );
 
         if (lastTug)
@@ -429,7 +448,8 @@ public class AirportCargoIncomingBaggageJob : MonoBehaviour
                 packageId,
                 CargoDirection.Incoming,
                 currentOperationId,
-                targetZone
+                targetZone,
+                CargoPackageType.PassengerBaggage
             );
             package.SetVisualPrefab(cargoBoxPrefab);
 
@@ -437,22 +457,38 @@ public class AirportCargoIncomingBaggageJob : MonoBehaviour
             {
                 Destroy(box);
                 AbortJob(
-                    $"Could not register baggage '{packageId}' in cargo zone '{targetZone.name}'."
+                    $"Could not stage passenger baggage '{packageId}' in cargo zone '{targetZone.name}'."
                 );
                 return;
             }
 
-            // Commit removal from the aircraft only after the physical
-            // package exists in, and is registered with, its destination.
-            if (!aircraft.ConfirmIncomingBaggageTransferred(packageId))
+            // The CargoZone is the tug's hand-off point. Move the same package
+            // data and visual into the flight's assigned passenger-facing claim.
+            if (!targetBaggageZone.RegisterPassengerBaggage(package.Data))
             {
                 targetZone.UnregisterPackage(package.Data);
                 Destroy(box);
                 AbortJob(
-                    $"The aircraft manifest rejected delivered baggage '{packageId}'."
+                    $"Could not transfer passenger baggage '{packageId}' to Baggage Claim '{targetBaggageZone.name}'."
                 );
                 return;
             }
+
+            targetZone.UnregisterPackage(package.Data);
+
+            // Commit removal from the aircraft only after the package is
+            // physically stored at its assigned passenger baggage claim.
+            if (!aircraft.ConfirmIncomingPassengerBaggageTransferred(packageId))
+            {
+                targetBaggageZone.UnregisterPassengerBaggage(package.Data);
+                AbortJob(
+                    $"The aircraft manifest rejected delivered passenger baggage '{packageId}'."
+                );
+                return;
+            }
+
+            AirportBaggageDispatcher.Instance?
+                .NotifyIncomingPassengerBaggageTransferred(currentOperationId);
 
             reservedPackageIds.Remove(packageId);
             deliveredCount++;
@@ -460,20 +496,27 @@ public class AirportCargoIncomingBaggageJob : MonoBehaviour
 
         targetZone.ReleaseFlightReservation(currentOperationId);
 
-        if (!manifest.HasIncomingBaggageRemaining &&
-            !aircraft.CompleteIncomingBaggageTransfer())
+        if (!manifest.HasIncomingPassengerBaggageRemaining &&
+            !aircraft.CompleteIncomingPassengerBaggageTransfer())
         {
             AbortJob(
-                "The aircraft did not accept completion after all incoming baggage reached a cargo zone."
+                "The aircraft did not accept completion after all passenger baggage reached Baggage Claim."
             );
             return;
         }
 
+        if (!manifest.HasIncomingPassengerBaggageRemaining)
+        {
+            AirportBaggageDispatcher.Instance?
+                .ReleaseBaggageClaimZoneAssignment(currentOperationId);
+        }
+
         Log(
             $"{name}: Delivered {deliveredCount} incoming baggage " +
-            $"package(s) to cargo zone '{targetZone.name}' for " +
-            $"{currentOperationId}. Remaining on aircraft: " +
-            $"{manifest.RemainingIncomingBaggage}.",
+            $"package(s) via cargo zone '{targetZone.name}' to Baggage Claim " +
+            $"'{targetBaggageZone.name}' for {currentOperationId}. " +
+            "Remaining on aircraft: " +
+            $"{manifest.RemainingIncomingPassengerBaggage}.",
             this
         );
 
@@ -515,8 +558,8 @@ public class AirportCargoIncomingBaggageJob : MonoBehaviour
             aircraft.CancelCargoDoorParticipant(
                 currentRequestKey,
                 manifest != null &&
-                (manifest.AvailableIncomingBaggage > 0 ||
-                 manifest.HasOutgoingBaggageRemaining)
+                (manifest.AvailableIncomingPassengerBaggage > 0 ||
+                 manifest.HasOutgoingLoadPackagesRemaining)
             );
         }
 
@@ -544,7 +587,7 @@ public class AirportCargoIncomingBaggageJob : MonoBehaviour
         {
             foreach (string packageId in reservedPackageIds)
             {
-                aircraft.ReleaseIncomingBaggageReservation(packageId);
+                aircraft.ReleaseIncomingPassengerBaggageReservation(packageId);
             }
         }
 
