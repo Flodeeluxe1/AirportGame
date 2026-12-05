@@ -26,7 +26,7 @@ public sealed class BaggageZone : MonoBehaviour
     private PlacedBuilding building;
 
     public static IReadOnlyList<BaggageZone> ActiveZones => activeZones;
-    public event System.Action PackagesChanged;
+    public event System.Action PassengerBaggageAvailable;
 
     public int PassengerBaggageCount => packages.Count;
     public int ReservedPackageCount => reservedPackageCount;
@@ -62,7 +62,7 @@ public sealed class BaggageZone : MonoBehaviour
     private void OnDisable()
     {
         activeZones.Remove(this);
-        PackagesChanged?.Invoke();
+
     }
 
     private void OnValidate()
@@ -96,14 +96,14 @@ public sealed class BaggageZone : MonoBehaviour
     public void ReservePackages(int count)
     {
         reservedPackageCount += Mathf.Max(0, count);
-        PackagesChanged?.Invoke();
+
     }
 
     public void ReleaseReservedPackages(int count)
     {
         reservedPackageCount = Mathf.Max(
             0, reservedPackageCount - Mathf.Max(0, count));
-        PackagesChanged?.Invoke();
+
     }
 
     public bool RegisterPassengerBaggage(CargoPackageData package)
@@ -123,7 +123,8 @@ public sealed class BaggageZone : MonoBehaviour
             reservedPackageCount--;
 
         PositionPackageVisual(package, packages.Count - 1);
-        PackagesChanged?.Invoke();
+        PassengerBaggageAvailable?.Invoke();
+
         return true;
     }
 
@@ -134,7 +135,7 @@ public sealed class BaggageZone : MonoBehaviour
 
         package.SetDelivered();
         package.ReleaseVisual();
-        PackagesChanged?.Invoke();
+
     }
 
     public bool TryCollectPassengerBaggage()
@@ -149,7 +150,7 @@ public sealed class BaggageZone : MonoBehaviour
             package.SetDelivered();
             package.ReleaseVisual();
             RefreshPackageVisualPositions();
-            PackagesChanged?.Invoke();
+
             return true;
         }
 
