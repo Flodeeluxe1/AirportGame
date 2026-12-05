@@ -54,11 +54,13 @@ public sealed class PassengerJourneyController : MonoBehaviour
     [SerializeField] private JourneyStage currentStage;
     [SerializeField] private TransportDestination transportDestination;
     [SerializeField] private bool hasLuggage;
+    [SerializeField] private BaggageZone assignedBaggageClaimZone;
 
     public JourneyDirection Direction => direction;
     public JourneyStage CurrentStage => currentStage;
     public TransportDestination CurrentTransportDestination => transportDestination;
     public bool HasLuggage => hasLuggage;
+    public BaggageZone AssignedBaggageClaimZone => assignedBaggageClaimZone;
     public string CheckInCompatibilityKey { get; private set; }
 
     /// <summary>
@@ -441,10 +443,15 @@ public sealed class PassengerJourneyController : MonoBehaviour
     /// from aircraft deboarding. Baggage claim is only mandatory when luggage
     /// is present; passengers without luggage proceed directly to transport.
     /// </summary>
-    public void InitializeArrival(bool passengerHasLuggage)
+    public void InitializeArrival(
+        bool passengerHasLuggage,
+        BaggageZone baggageClaimZone = null)
     {
         direction = JourneyDirection.Arrival;
         hasLuggage = passengerHasLuggage;
+        assignedBaggageClaimZone = passengerHasLuggage
+            ? baggageClaimZone
+            : null;
         transportDestination = TransportDestination.None;
         currentStage = JourneyStage.Aircraft;
         AdvancePastAircraft();
@@ -455,6 +462,7 @@ public sealed class PassengerJourneyController : MonoBehaviour
     {
         direction = JourneyDirection.Departure;
         hasLuggage = passengerHasLuggage;
+        assignedBaggageClaimZone = null;
         CheckInCompatibilityKey = null;
         transportDestination = TransportDestination.None;
         currentStage = JourneyStage.CheckIn;
@@ -487,6 +495,7 @@ public sealed class PassengerJourneyController : MonoBehaviour
             return false;
 
         currentStage = JourneyStage.AwaitingTransport;
+        assignedBaggageClaimZone = null;
         return true;
     }
 
