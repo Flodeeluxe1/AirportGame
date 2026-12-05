@@ -454,7 +454,11 @@ public class AirportIncomingCommercialCargoJob : MonoBehaviour
             deliveredCount++;
         }
 
-        targetZone.ReleaseFlightReservation(currentOperationId);
+        if (!manifest.HasIncomingCommercialCargoRemaining &&
+            !manifest.HasIncomingPassengerBaggageRemaining)
+        {
+            targetZone.ReleaseFlightReservation(currentOperationId);
+        }
 
         if (!manifest.HasIncomingCommercialCargoRemaining &&
             !aircraft.CompleteIncomingCommercialCargoTransfer())
