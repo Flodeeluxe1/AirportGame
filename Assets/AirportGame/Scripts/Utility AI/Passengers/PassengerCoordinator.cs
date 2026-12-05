@@ -2597,27 +2597,9 @@ public class PassengerCoordinator : MonoBehaviour
                 operationId, out int passengerCount) || passengerCount <= 0)
                 return false;
 
-            int targetPercentage = Random.Range(75, 101);
-            int checkedBaggageCount = Mathf.Clamp(
-                Mathf.CeilToInt(passengerCount * targetPercentage / 100f),
-                0,
-                passengerCount);
-
-            bool[] assignments = new bool[passengerCount];
-            int[] shuffledIndices = new int[passengerCount];
-            for (int i = 0; i < passengerCount; i++)
-                shuffledIndices[i] = i;
-
-            // Partial Fisher-Yates shuffle selects exactly the target number
-            // of passengers without allocating a collection per passenger.
-            for (int i = 0; i < checkedBaggageCount; i++)
-            {
-                int swapIndex = Random.Range(i, passengerCount);
-                int temporary = shuffledIndices[i];
-                shuffledIndices[i] = shuffledIndices[swapIndex];
-                shuffledIndices[swapIndex] = temporary;
-                assignments[shuffledIndices[i]] = true;
-            }
+            bool[] assignments = CreatePassengerBaggageAssignments(
+                passengerCount,
+                out _);
 
             manifest = new PassengerBaggageAssignmentManifest
             {
