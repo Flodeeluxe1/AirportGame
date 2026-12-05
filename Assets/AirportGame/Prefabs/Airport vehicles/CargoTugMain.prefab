@@ -14,6 +14,7 @@ GameObject:
   - component: {fileID: 4770373362077910615}
   - component: {fileID: 3170799302219078531}
   - component: {fileID: 6644041826916707201}
+  - component: {fileID: 6644041826916707202}
   - component: {fileID: 3285098631579699966}
   - component: {fileID: 6834312223799155472}
   - component: {fileID: 8000000000000000002}
@@ -134,6 +135,27 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: dabd77b151ea97941baad8b94277c45b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::AirportIncomingPassengerBaggageJob
+  logToConsole: 0
+  cargoBoxPrefab: {fileID: 2704268867500195016, guid: eac10ae4add626d4fb7013f86e41d626, type: 3}
+  gameTimeManager: {fileID: 0}
+  currentOperationId: 
+  currentRequestKey: 
+  jobStatus: Idle
+  reservedPackageCount: 0
+  transferredPackageCount: 0
+  phaseElapsedGameSeconds: 0
+--- !u!114 &6644041826916707202
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1970913010140861768}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c4e2b7f68a9d4a1fa2c3e6b7d8f90123, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::AirportIncomingCommercialCargoJob
   logToConsole: 0
   cargoBoxPrefab: {fileID: 2704268867500195016, guid: eac10ae4add626d4fb7013f86e41d626, type: 3}
   gameTimeManager: {fileID: 0}
