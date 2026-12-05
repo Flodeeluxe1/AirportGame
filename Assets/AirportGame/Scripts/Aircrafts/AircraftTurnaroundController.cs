@@ -843,7 +843,7 @@ public class AircraftTurnaroundController : MonoBehaviour
         if (dispatcher == null)
         {
             LogWarning(
-                $"${name}: Cannot request passenger baggage or outgoing load service because the baggage dispatcher is unavailable. Retrying.",
+                $"${name}: Cannot request incoming cargo or outgoing load service because the baggage dispatcher is unavailable. Retrying.",
                 this
             );
             return;
@@ -857,7 +857,7 @@ public class AircraftTurnaroundController : MonoBehaviour
             !identity.HasActualGate)
         {
             LogWarning(
-                $"${name}: Cannot request passenger baggage or outgoing load service because the aircraft has no valid actual gate. Retrying.",
+                $"${name}: Cannot request incoming cargo or outgoing load service because the aircraft has no valid actual gate. Retrying.",
                 this
             );
             return;
@@ -872,7 +872,7 @@ public class AircraftTurnaroundController : MonoBehaviour
                 out AircraftGate actualGate))
         {
             LogWarning(
-                $"${name}: Cannot request passenger baggage or outgoing load service because actual gate '${identity.ActualGateStableId}' could not be found. Retrying.",
+                $"${name}: Cannot request incoming cargo or outgoing load service because actual gate '${identity.ActualGateStableId}' could not be found. Retrying.",
                 this
             );
             return;
