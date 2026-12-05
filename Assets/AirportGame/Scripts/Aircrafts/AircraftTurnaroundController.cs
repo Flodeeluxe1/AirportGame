@@ -1664,6 +1664,10 @@ public class AircraftTurnaroundController : MonoBehaviour
         baggageLoading.ResetTask();
         boarding.ResetTask();
 
+        incomingCommercialCargoTransferTotal = 0;
+        incomingCommercialCargoTransferred = 0;
+        incomingCommercialCargoTransferControlled = false;
+
         incomingPassengerBaggageTransferTotal = 0;
         incomingPassengerBaggageTransferred = 0;
         incomingPassengerBaggageTransferControlled = false;
