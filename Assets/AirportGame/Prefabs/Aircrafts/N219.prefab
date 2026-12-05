@@ -227,6 +227,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::AircraftLoadingManifest
   logToConsole: 0
+  configuredIncomingCommercialCargoCount: 10
   configuredIncomingPassengerBaggageCount: 0
   expectedOutgoingCommercialCargoCount: 10
   totalIncomingPassengerBaggage: 0
