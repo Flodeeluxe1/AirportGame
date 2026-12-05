@@ -6,6 +6,12 @@ public enum CargoDirection
     Outgoing
 }
 
+public enum CargoPackageType
+{
+    CommercialCargo,
+    PassengerBaggage
+}
+
 public enum CargoPackageState
 {
     Staged,
@@ -27,6 +33,7 @@ public class CargoPackage : MonoBehaviour
 
     [Header("Cargo Classification")]
     [SerializeField] private CargoDirection direction;
+    [SerializeField] private CargoPackageType packageType = CargoPackageType.CommercialCargo;
     [SerializeField] private CargoPackageState state =
         CargoPackageState.Staged;
 
@@ -39,6 +46,7 @@ public class CargoPackage : MonoBehaviour
 
     [Header("Current Location")]
     [SerializeField] private CargoZone currentZone;
+    [SerializeField] private BaggageZone currentBaggageZone;
 
     private CargoPackageData data;
 
@@ -59,9 +67,11 @@ public class CargoPackage : MonoBehaviour
 
     public string PackageId => Data.PackageId;
     public CargoDirection Direction => Data.Direction;
+    public CargoPackageType PackageType => Data.PackageType;
     public CargoPackageState State => Data.State;
     public string FlightOperationId => Data.FlightOperationId;
     public CargoZone CurrentZone => Data.CurrentZone;
+    public BaggageZone CurrentBaggageZone => Data.CurrentBaggageZone;
     public bool IsAvailableForCollection => Data.IsAvailableForCollection;
 
     private void Awake()
@@ -79,7 +89,8 @@ public class CargoPackage : MonoBehaviour
             direction,
             state,
             flightOperationId,
-            currentZone);
+            currentZone,
+            packageType);
         data.AttachVisual(this);
     }
 
@@ -121,7 +132,8 @@ public class CargoPackage : MonoBehaviour
         string id,
         CargoDirection cargoDirection,
         string assignedFlightOperationId,
-        CargoZone startingZone)
+        CargoZone startingZone,
+        CargoPackageType type = CargoPackageType.CommercialCargo)
     {
         if (string.IsNullOrWhiteSpace(id))
         {
@@ -150,7 +162,8 @@ public class CargoPackage : MonoBehaviour
             cargoDirection,
             CargoPackageState.Staged,
             assignedFlightOperationId,
-            startingZone);
+            startingZone,
+            type);
         data.AttachVisual(this);
         SyncSerializedFields();
     }
@@ -205,6 +218,11 @@ public class CargoPackage : MonoBehaviour
         SyncSerializedFields();
     }
 
+    internal void SyncLocationFromData()
+    {
+        SyncSerializedFields();
+    }
+
     private void SyncSerializedFields()
     {
         if (data == null)
@@ -215,6 +233,8 @@ public class CargoPackage : MonoBehaviour
         state = data.State;
         flightOperationId = data.FlightOperationId;
         currentZone = data.CurrentZone;
+        packageType = data.PackageType;
+        currentBaggageZone = data.CurrentBaggageZone;
     }
 
     private void Log(object message, UnityEngine.Object context = null)
