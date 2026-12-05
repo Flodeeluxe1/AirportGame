@@ -12,9 +12,11 @@ public sealed class CargoPackageData
 {
     [SerializeField] private string packageId;
     [SerializeField] private CargoDirection direction;
+    [SerializeField] private CargoPackageType packageType = CargoPackageType.CommercialCargo;
     [SerializeField] private CargoPackageState state = CargoPackageState.Staged;
     [SerializeField] private string flightOperationId;
     [SerializeField] private CargoZone currentZone;
+    [SerializeField] private BaggageZone currentBaggageZone;
 
     [NonSerialized] private CargoPackage visual;
     [NonSerialized] private GameObject visualPrefab;
@@ -23,9 +25,11 @@ public sealed class CargoPackageData
 
     public string PackageId => packageId;
     public CargoDirection Direction => direction;
+    public CargoPackageType PackageType => packageType;
     public CargoPackageState State => state;
     public string FlightOperationId => flightOperationId;
     public CargoZone CurrentZone => currentZone;
+    public BaggageZone CurrentBaggageZone => currentBaggageZone;
 
     public bool IsAvailableForCollection =>
         state == CargoPackageState.Staged && currentZone != null;
@@ -37,14 +41,16 @@ public sealed class CargoPackageData
         CargoDirection cargoDirection,
         CargoPackageState packageState,
         string assignedFlightOperationId,
-        CargoZone startingZone)
+        CargoZone startingZone,
+        CargoPackageType type = CargoPackageType.CommercialCargo)
     {
         Initialize(
             id,
             cargoDirection,
             packageState,
             assignedFlightOperationId,
-            startingZone);
+            startingZone,
+            type);
     }
 
     public void SetVisualPrefab(GameObject prefab)
@@ -104,13 +110,29 @@ public sealed class CargoPackageData
         CargoDirection cargoDirection,
         CargoPackageState packageState,
         string assignedFlightOperationId,
-        CargoZone startingZone)
+        CargoZone startingZone,
+        CargoPackageType type = CargoPackageType.CommercialCargo)
     {
         packageId = id;
         direction = cargoDirection;
+        packageType = type;
         state = packageState;
         flightOperationId = assignedFlightOperationId ?? string.Empty;
         currentZone = startingZone;
+        currentBaggageZone = null;
+    }
+
+    public bool TransferToBaggageZone(BaggageZone zone)
+    {
+        if (zone == null || packageType != CargoPackageType.PassengerBaggage ||
+            currentBaggageZone != null)
+            return false;
+
+        currentZone = null;
+        currentBaggageZone = zone;
+        state = CargoPackageState.Staged;
+        visual?.SyncLocationFromData();
+        return true;
     }
 
     public bool IsForFlight(string operationId)
@@ -143,6 +165,8 @@ public sealed class CargoPackageData
     {
         state = CargoPackageState.Delivered;
         currentZone = null;
+        currentBaggageZone = null;
+        visual?.SyncLocationFromData();
     }
 
     public bool ReturnToZone(CargoZone zone)
@@ -151,7 +175,9 @@ public sealed class CargoPackageData
             return false;
 
         currentZone = zone;
+        currentBaggageZone = null;
         state = CargoPackageState.Staged;
+        visual?.SyncLocationFromData();
         return true;
     }
 }
