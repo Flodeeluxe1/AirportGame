@@ -160,7 +160,7 @@ public class ScheduledCargoDeliverySpawner : MonoBehaviour
         gameDayIndex = gameTimeManager.CurrentDay - 1;
         initialized = true;
 
-        SetupIncomingCollectionSpawner();
+        SetupIncomingCommercialCargoCollectionSpawner();
 
         Log(
             "ScheduledCargoDeliverySpawner ready. " +
@@ -213,14 +213,14 @@ public class ScheduledCargoDeliverySpawner : MonoBehaviour
         ProcessDeliveryQueue();
     }
 
-    private void SetupIncomingCollectionSpawner()
+    private void SetupIncomingCommercialCargoCollectionSpawner()
     {
-        IncomingCargoCollectionSpawner incomingSpawner =
-            GetComponent<IncomingCargoCollectionSpawner>();
+        IncomingCommercialCargoCollectionSpawner incomingSpawner =
+            GetComponent<IncomingCommercialCargoCollectionSpawner>();
 
         if (incomingSpawner == null)
             incomingSpawner =
-                gameObject.AddComponent<IncomingCargoCollectionSpawner>();
+                gameObject.AddComponent<IncomingCommercialCargoCollectionSpawner>();
 
         if (!incomingSpawner.enabled)
             incomingSpawner.enabled = true;
