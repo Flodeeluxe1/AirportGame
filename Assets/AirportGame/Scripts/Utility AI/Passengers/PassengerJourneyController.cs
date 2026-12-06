@@ -139,7 +139,6 @@ public sealed class PassengerJourneyController : MonoBehaviour
 
             IReadOnlyList<PassengerJourneyServicePoint> servicePoints =
                 PassengerJourneyServicePoint.ActiveServicePoints;
-            bool hasRoleServicePoint = false;
 
             for (int serviceIndex = 0; serviceIndex < servicePoints.Count; serviceIndex++)
             {
@@ -149,16 +148,13 @@ public sealed class PassengerJourneyController : MonoBehaviour
                     servicePoint.Role != role)
                     continue;
 
-                hasRoleServicePoint = true;
                 InteractionProvider candidateProvider = servicePoint.Provider;
                 if (candidateProvider == null ||
                     !candidateProvider.InteractionsEnabled ||
                     !IsCompatibilityMatch(servicePoint, requiredCompatibilityKey) ||
                     (requireCompatibleBaggageDrop &&
-                     !HasCompatibleBaggageDrop(servicePoint)))
-                    continue;
-
-                if (!ProviderHasAvailableInteraction(candidateProvider))
+                     !HasCompatibleBaggageDrop(servicePoint)) ||
+                    !ProviderHasAvailableInteraction(candidateProvider))
                     continue;
 
                 float distanceSquared =
@@ -171,32 +167,6 @@ public sealed class PassengerJourneyController : MonoBehaviour
                 building = candidateBuilding;
                 selectedCompatibilityKey = servicePoint.CompatibilityKey;
             }
-
-            // Legacy single-service buildings continue to use their root
-            // BuildableDefinition and root InteractionProvider.
-            if (hasRoleServicePoint ||
-                candidateBuilding.Definition == null ||
-                candidateBuilding.Definition.passengerJourneyStationRole != role ||
-                !string.IsNullOrEmpty(requiredCompatibilityKey) ||
-                requireCompatibleBaggageDrop)
-                continue;
-
-            InteractionProvider legacyProvider =
-                candidateBuilding.GetComponent<InteractionProvider>();
-            if (legacyProvider == null ||
-                !legacyProvider.InteractionsEnabled ||
-                !ProviderHasAvailableInteraction(legacyProvider))
-                continue;
-
-            float legacyDistanceSquared =
-                (legacyProvider.InteractionPosition - worldPosition).sqrMagnitude;
-            if (legacyDistanceSquared >= nearestDistanceSquared)
-                continue;
-
-            nearestDistanceSquared = legacyDistanceSquared;
-            provider = legacyProvider;
-            building = candidateBuilding;
-            selectedCompatibilityKey = null;
         }
 
         return provider != null;
@@ -307,7 +277,6 @@ public sealed class PassengerJourneyController : MonoBehaviour
                     candidateBuilding, requiredAircraftGateStableId))
                 continue;
 
-            bool hasRoleServicePoint = false;
             for (int serviceIndex = 0; serviceIndex < servicePoints.Count; serviceIndex++)
             {
                 PassengerJourneyServicePoint servicePoint = servicePoints[serviceIndex];
@@ -316,7 +285,6 @@ public sealed class PassengerJourneyController : MonoBehaviour
                     servicePoint.Role != role)
                     continue;
 
-                hasRoleServicePoint = true;
                 InteractionProvider candidateProvider = servicePoint.Provider;
                 if (candidateProvider == null ||
                     !candidateProvider.InteractionsEnabled ||
@@ -328,21 +296,6 @@ public sealed class PassengerJourneyController : MonoBehaviour
                 AddStationCandidate(
                     candidateProvider, candidateBuilding,
                     servicePoint.CompatibilityKey, movement);
-            }
-
-            if (hasRoleServicePoint ||
-                candidateBuilding.Definition == null ||
-                candidateBuilding.Definition.passengerJourneyStationRole != role ||
-                !string.IsNullOrEmpty(requiredCompatibilityKey) ||
-                requireCompatibleBaggageDrop)
-                continue;
-
-            InteractionProvider legacyProvider =
-                candidateBuilding.GetComponent<InteractionProvider>();
-            if (legacyProvider != null && legacyProvider.InteractionsEnabled)
-            {
-                AddStationCandidate(
-                    legacyProvider, candidateBuilding, null, movement);
             }
         }
 
