@@ -234,6 +234,15 @@ public class AirportGroundVehicleMovement : MonoBehaviour
     }
 
     /// <summary>
+    /// Recalculates the fixed movement height after a spawner adjusts the
+    /// vehicle root to align its collider with the ground.
+    /// </summary>
+    public void RefreshMovementHeight()
+    {
+        movementHeight = transform.position.y + groundHeightOffset;
+    }
+
+    /// <summary>
     /// Starts route calculation with an optional final facing direction.\n    /// Returns true when the request is accepted; completion is asynchronous.
     /// </summary>
     public bool MoveTo(
