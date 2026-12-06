@@ -18,6 +18,7 @@ public class DoorInfoPanelUIController : MonoBehaviour
     [SerializeField] private BuildController buildController;
     [SerializeField] private RoomInfoPanelUIController roomInfoPanel;
     [SerializeField] private CargoTugLotShopUIController cargoTugPanel;
+    [SerializeField] private BoardingDeskInfoPanelUIController boardingDeskPanel;
     [Header("Double Click")]
     [SerializeField, Min(0.1f)] private float doubleClickSeconds = 0.35f;
     [Header("Panel")]
@@ -81,7 +82,8 @@ public class DoorInfoPanelUIController : MonoBehaviour
         Vector2 mousePosition = Mouse.current.position.ReadValue();
         if (IsPointerOverPanel(mousePosition) ||
             (roomInfoPanel != null && roomInfoPanel.IsPointerOverPanel(mousePosition)) ||
-            (cargoTugPanel != null && cargoTugPanel.IsPointerOverPanel(mousePosition)))
+            (cargoTugPanel != null && cargoTugPanel.IsPointerOverPanel(mousePosition)) ||
+            (boardingDeskPanel != null && boardingDeskPanel.IsPointerOverPanel(mousePosition)))
             return;
 
         if (buildController != null && buildController.IsBuilding)
@@ -112,6 +114,7 @@ public class DoorInfoPanelUIController : MonoBehaviour
         if (buildController == null) buildController = FindAnyObjectByType<BuildController>();
         if (roomInfoPanel == null) roomInfoPanel = FindAnyObjectByType<RoomInfoPanelUIController>();
         if (cargoTugPanel == null) cargoTugPanel = FindAnyObjectByType<CargoTugLotShopUIController>();
+        if (boardingDeskPanel == null) boardingDeskPanel = FindAnyObjectByType<BoardingDeskInfoPanelUIController>();
     }
 
     private void LoadAccessGroups()
@@ -369,6 +372,7 @@ public class DoorInfoPanelUIController : MonoBehaviour
 
         if (roomInfoPanel != null) roomInfoPanel.ClosePanel();
         if (cargoTugPanel != null) cargoTugPanel.ClosePanel();
+        if (boardingDeskPanel != null) boardingDeskPanel.ClosePanel();
 
         isOpen = true;
         DoorAccessController.SetDoorSettingsWindowOpen(true);
