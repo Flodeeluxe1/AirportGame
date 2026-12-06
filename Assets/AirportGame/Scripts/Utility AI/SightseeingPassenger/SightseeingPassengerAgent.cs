@@ -848,9 +848,10 @@ public class SightseeingPassengerAgent : MonoBehaviour
             return;
         }
 
-        if (!PassengerJourneyController.TryFindNearestStation(
+        if (!PassengerJourneyController.TryFindBestStation(
                 PassengerJourneyStationRole.BodySecurity,
                 transform.position,
+                movement,
                 out InteractionProvider provider,
                 out PlacedBuilding building))
         {
