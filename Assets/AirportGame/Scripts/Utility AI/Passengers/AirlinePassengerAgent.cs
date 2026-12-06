@@ -290,6 +290,12 @@ public class AirlinePassengerAgent : MonoBehaviour
         if (state == JourneyState.WalkingToBusStop ||
             state == JourneyState.WalkingToCarPickup)
         {
+            bool isDepartureShuttleRoute =
+                state == JourneyState.WalkingToBusStop &&
+                passengerJourney != null &&
+                passengerJourney.Direction ==
+                    PassengerJourneyController.JourneyDirection.Departure;
+
             movement.Stop();
             if (passengerJourney != null)
                 passengerJourney.CancelTransport();
@@ -299,7 +305,11 @@ public class AirlinePassengerAgent : MonoBehaviour
                 interactions.SetExternallyControlled(false);
             }
 
-            state = JourneyState.Uninitialized;
+            // An outbound airport shuttle passenger remains at the terminal
+            // and can retry the walk to the shuttle stop.
+            state = isDepartureShuttleRoute
+                ? JourneyState.AtTerminal
+                : JourneyState.Uninitialized;
             Debug.LogWarning(
                 $"AirlinePassengerAgent: Passenger route failed for {flightOperationId} while walking to transport.",
                 this);
@@ -884,6 +894,94 @@ public class AirlinePassengerAgent : MonoBehaviour
             assignedBaggageClaimZone.PassengerBaggageAvailable -=
                 HandleBaggageClaimPackagesAvailable;
         }
+    }
+
+    /// <summary>
+    /// Starts the terminal-to-aircraft shuttle walk for a departing passenger.
+    /// Unlike the public-road arrival bus, this does not change the passenger's
+    /// arrival transport journey stage.
+    /// </summary>
+    public bool WalkToAirportShuttleStop(
+        Vector3 stopPosition,
+        PlacedBuilding busStopFootprint = null)
+    {
+        CacheComponents();
+
+        if (movement == null ||
+            state != JourneyState.AtTerminal ||
+            passengerJourney == null ||
+            passengerJourney.Direction !=
+                PassengerJourneyController.JourneyDirection.Departure ||
+            passengerJourney.CurrentStage !=
+                PassengerJourneyController.JourneyStage.AtBoardingGate)
+        {
+            return false;
+        }
+
+        busStopPosition = stopPosition;
+        busStopGateFootprint = null;
+        waitingBusStopFootprint = busStopFootprint;
+
+        if (interactions != null)
+        {
+            interactions.SetJourneyInteractions(
+                true, stopPosition, null, busStopFootprint);
+        }
+
+        state = JourneyState.WalkingToBusStop;
+        if (!movement.MoveToAllowingOccupiedEndpointsQueued(
+                stopPosition, null, busStopFootprint))
+        {
+            state = JourneyState.AtTerminal;
+            if (interactions != null)
+            {
+                interactions.StopJourneyInteractions();
+                interactions.SetExternallyControlled(false);
+            }
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Leaves the airport shuttle at the aircraft stop point and returns
+    /// the passenger to the existing aircraft-boarding state machine.
+    /// </summary>
+    public bool DisembarkAtAircraftGate(
+        Vector3 disembarkPosition,
+        PlacedBuilding gateFootprint = null)
+    {
+        CacheComponents();
+
+        if (state != JourneyState.OnBus)
+            return false;
+
+        transform.SetParent(null, true);
+        RestoreAfterBus();
+        transform.position = disembarkPosition;
+
+        Collider passengerCollider = GetComponent<Collider>();
+        if (passengerCollider == null)
+            passengerCollider = GetComponentInChildren<Collider>();
+
+        if (passengerCollider != null)
+            transform.position += Vector3.up * passengerCollider.bounds.extents.y;
+
+        departureGatePosition = disembarkPosition;
+        departureGateFootprint = gateFootprint;
+        pendingTerminalFallback = false;
+
+        if (interactions != null)
+        {
+            interactions.StopJourneyInteractions();
+            interactions.SetExternallyControlled(false);
+        }
+
+        // AtBoardingGate is preserved. PassengerCoordinator can now pick
+        // this passenger up through its existing AtTerminal boarding flow.
+        state = JourneyState.AtTerminal;
+        return true;
     }
 
     public bool WalkToBusStop(
