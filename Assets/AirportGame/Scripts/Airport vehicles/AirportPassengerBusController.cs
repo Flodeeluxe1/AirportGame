@@ -493,15 +493,28 @@ public class AirportPassengerBusController : MonoBehaviour
                 continue;
             }
 
-            if (passenger.State != AirlinePassengerAgent.JourneyState.AtTerminal)
+            PassengerJourneyController journey =
+                passenger.GetComponent<PassengerJourneyController>();
+            bool approachingBoardingGate =
+                passenger.State == AirlinePassengerAgent.JourneyState.WalkingToTerminal &&
+                journey != null &&
+                journey.CurrentStage ==
+                    PassengerJourneyController.JourneyStage.TravellingToBoardingGate;
+            bool alreadyAtBoardingGate =
+                passenger.State == AirlinePassengerAgent.JourneyState.AtTerminal &&
+                journey != null &&
+                journey.CurrentStage ==
+                    PassengerJourneyController.JourneyStage.AtBoardingGate;
+
+            if (!approachingBoardingGate && !alreadyAtBoardingGate)
             {
                 routedPassengers.Remove(passenger);
                 nextPassengerRouteRetryTimes.Remove(passenger);
                 continue;
             }
 
-            // A failed pedestrian path returns the passenger to AtTerminal.
-            // Remove the previous routed marker and retry at a controlled interval.
+            // Intercept the gate-bound walk while it is still in progress.
+            // If the shuttle-stop route fails, retry it after a short delay.
             routedPassengers.Remove(passenger);
             if (nextPassengerRouteRetryTimes.TryGetValue(
                     passenger, out double retryAt) &&
