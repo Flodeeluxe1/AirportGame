@@ -73,6 +73,9 @@ public class DoorInfoPanelUIController : MonoBehaviour
 
     private void Update()
     {
+        if (BoardingDeskInfoPanelUIController.IsGateSelectionMode)
+            return;
+
         if (isOpen && selectedDoor == null)
             ClosePanel();
 
