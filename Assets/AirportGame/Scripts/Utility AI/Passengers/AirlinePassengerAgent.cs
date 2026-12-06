@@ -325,9 +325,7 @@ public class AirlinePassengerAgent : MonoBehaviour
 
             // An outbound airport shuttle passenger remains at the terminal
             // and can retry the walk to the shuttle stop.
-            state = isDepartureShuttleRoute
-                ? JourneyState.AtTerminal
-                : JourneyState.Uninitialized;
+            state = JourneyState.Uninitialized;
             Debug.LogWarning(
                 $"AirlinePassengerAgent: Passenger route failed for {flightOperationId} while walking to transport.",
                 this);
