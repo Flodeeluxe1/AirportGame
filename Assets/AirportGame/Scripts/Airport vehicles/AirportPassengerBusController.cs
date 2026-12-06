@@ -269,7 +269,10 @@ public class AirportPassengerBusController : MonoBehaviour
 
         if (!groundVehicleMovement.MoveTo(
                 terminalStopPoint.position,
-                terminalStopPoint))
+                terminalStopPoint,
+                terminalStopBuilding != null
+                    ? terminalStopBuilding.gameObject
+                    : null))
         {
             LogWarning(
                 "Could not start the route to the terminal passenger bus stop. " +
@@ -736,7 +739,10 @@ public class AirportPassengerBusController : MonoBehaviour
         if (terminalStopPoint == null ||
             !groundVehicleMovement.MoveTo(
                 terminalStopPoint.position,
-                terminalStopPoint))
+                terminalStopPoint,
+                terminalStopBuilding != null
+                    ? terminalStopBuilding.gameObject
+                    : null))
         {
             LogWarning(
                 "Could not start the next pickup trip to the terminal bus stop.",
