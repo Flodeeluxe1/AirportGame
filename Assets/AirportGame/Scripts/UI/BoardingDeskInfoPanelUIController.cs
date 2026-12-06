@@ -51,8 +51,8 @@ public class BoardingDeskInfoPanelUIController : MonoBehaviour
     private bool isSelectingGate;
     private readonly RaycastHit[] selectionHits = new RaycastHit[24];
     private readonly MaterialPropertyBlock highlightBlock = new MaterialPropertyBlock();
-    private readonly List<Renderer> highlightedRenderers = new List<Renderer>();
-    private readonly List<MaterialPropertyBlock> originalRendererBlocks =
+    private List<Renderer> highlightedRenderers = new List<Renderer>();
+    private List<MaterialPropertyBlock> originalRendererBlocks =
         new List<MaterialPropertyBlock>();
     private AircraftGate hoveredGate;
 
@@ -278,10 +278,25 @@ public class BoardingDeskInfoPanelUIController : MonoBehaviour
 
     private void RestoreHoveredGateHighlight()
     {
-        for (int i = 0; i < highlightedRenderers.Count; i++)
+        // Unity may recreate managed state during a domain reload. Rebuild the
+        // non-serialized highlight caches defensively before accessing them.
+        if (highlightedRenderers == null)
+            highlightedRenderers = new List<Renderer>();
+
+        if (originalRendererBlocks == null)
+            originalRendererBlocks = new List<MaterialPropertyBlock>();
+
+        int restoreCount = Mathf.Min(
+            highlightedRenderers.Count,
+            originalRendererBlocks.Count);
+
+        for (int i = 0; i < restoreCount; i++)
         {
-            if (highlightedRenderers[i] != null)
-                highlightedRenderers[i].SetPropertyBlock(originalRendererBlocks[i]);
+            Renderer renderer = highlightedRenderers[i];
+            MaterialPropertyBlock original = originalRendererBlocks[i];
+
+            if (renderer != null && original != null)
+                renderer.SetPropertyBlock(original);
         }
 
         highlightedRenderers.Clear();
