@@ -1467,7 +1467,12 @@ public class AircraftTurnaroundController : MonoBehaviour
         else if (taskType == TaskType.Boarding)
         {
             externalBoardingControlled = true;
-            BoardingReadyForDesk?.Invoke(this);
+
+            AircraftStats stats = GetComponent<AircraftStats>();
+            if (stats == null || stats.OutgoingPassengers <= 0)
+                CompleteExternalBoarding();
+            else
+                BoardingReadyForDesk?.Invoke(this);
         }
 
         Log(
