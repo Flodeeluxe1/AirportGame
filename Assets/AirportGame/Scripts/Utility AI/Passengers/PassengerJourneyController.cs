@@ -122,6 +122,8 @@ public sealed class PassengerJourneyController : MonoBehaviour
 
         float nearestDistanceSquared = float.PositiveInfinity;
         IReadOnlyList<PlacedBuilding> buildings = PlacedBuilding.ActiveBuildings;
+        IReadOnlyList<PassengerJourneyServicePoint> servicePoints =
+            PassengerJourneyServicePoint.ActiveServicePoints;
 
         for (int i = 0; i < buildings.Count; i++)
         {
@@ -136,9 +138,6 @@ public sealed class PassengerJourneyController : MonoBehaviour
             {
                 continue;
             }
-
-            IReadOnlyList<PassengerJourneyServicePoint> servicePoints =
-                PassengerJourneyServicePoint.ActiveServicePoints;
 
             for (int serviceIndex = 0; serviceIndex < servicePoints.Count; serviceIndex++)
             {
