@@ -132,6 +132,9 @@ public class BuildController : MonoBehaviour
 
     private void Update()
     {
+        if (BoardingDeskInfoPanelUIController.IsGateSelectionMode)
+            return;
+
         Keyboard keyboard = Keyboard.current;
         Mouse mouse = Mouse.current;
 
