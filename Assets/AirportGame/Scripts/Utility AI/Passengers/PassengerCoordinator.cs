@@ -189,6 +189,17 @@ public class PassengerCoordinator : MonoBehaviour
         new Queue<OutgoingPassengerBoardingJob>();
     private OutgoingPassengerBoardingJob activeOutgoingPassengerBoardingJob;
     private float outgoingPassengerBoardingIntervalRemaining;
+    private readonly Dictionary<string, PendingAirportShuttleBoarding>
+        pendingAirportShuttleBoardings =
+            new Dictionary<string, PendingAirportShuttleBoarding>();
+    private readonly List<string> pendingAirportShuttleOperationIds =
+        new List<string>();
+    private readonly Dictionary<string, OutgoingPassengerBoardingJob>
+        airportShuttleBoardingJobsByOperationId =
+            new Dictionary<string, OutgoingPassengerBoardingJob>();
+    private readonly Dictionary<string, AirportPassengerBusController>
+        airportShuttleBusesByOperationId =
+            new Dictionary<string, AirportPassengerBusController>();
 
     private sealed class OutgoingPassengerBoardingJob
     {
@@ -202,6 +213,14 @@ public class PassengerCoordinator : MonoBehaviour
         public readonly HashSet<AirlinePassengerAgent> AddedPassengers =
             new HashSet<AirlinePassengerAgent>();
         public int BoardedCount;
+    }
+
+    private sealed class PendingAirportShuttleBoarding
+    {
+        public AircraftTurnaroundController Turnaround;
+        public PlacedBuilding BoardingDesk;
+        public OutgoingPassengerBoardingJob BoardingJob;
+        public double NextRetrySimulationTime;
     }
 
     private sealed class IncomingPassengerSpawnJob
@@ -393,6 +412,7 @@ public class PassengerCoordinator : MonoBehaviour
             }
         }
 
+        ProcessPendingAirportShuttleBoardings();
         ProcessQueuedPassengerBoardingJobs();
         ProcessOutgoingPassengerBoarding(deltaGameSeconds);
     }
@@ -830,7 +850,178 @@ public class PassengerCoordinator : MonoBehaviour
             };
 
         CollectPassengersForBoarding(job);
+
+        PlacedBuilding deskBuilding =
+            boardingDesk.GetComponentInParent<PlacedBuilding>();
+        if (deskBuilding != null &&
+            identity.HasActualGate &&
+            deskBuilding.UsesPassengerBusForAircraftGate(
+                identity.ActualGateStableId))
+        {
+            pendingAirportShuttleBoardings[identity.OperationId] =
+                new PendingAirportShuttleBoarding
+                {
+                    Turnaround = turnaround,
+                    BoardingDesk = deskBuilding,
+                    BoardingJob = job,
+                    NextRetrySimulationTime = GameTimeManager.SimulationTime
+                };
+
+            TryStartPendingAirportShuttleBoarding(identity.OperationId);
+            return;
+        }
+
         outgoingPassengerBoardingJobs.Enqueue(job);
+    }
+
+    private void ProcessPendingAirportShuttleBoardings()
+    {
+        if (pendingAirportShuttleBoardings.Count == 0)
+            return;
+
+        double now = GameTimeManager.SimulationTime;
+        pendingAirportShuttleOperationIds.Clear();
+
+        foreach (KeyValuePair<string, PendingAirportShuttleBoarding> pair
+                 in pendingAirportShuttleBoardings)
+        {
+            if (pair.Value != null &&
+                now >= pair.Value.NextRetrySimulationTime)
+                pendingAirportShuttleOperationIds.Add(pair.Key);
+        }
+
+        for (int i = 0; i < pendingAirportShuttleOperationIds.Count; i++)
+            TryStartPendingAirportShuttleBoarding(
+                pendingAirportShuttleOperationIds[i]);
+    }
+
+    private void TryStartPendingAirportShuttleBoarding(string operationId)
+    {
+        if (string.IsNullOrWhiteSpace(operationId) ||
+            !pendingAirportShuttleBoardings.TryGetValue(
+                operationId, out PendingAirportShuttleBoarding pending) ||
+            pending == null ||
+            pending.Turnaround == null ||
+            pending.BoardingDesk == null)
+            return;
+
+        if (!terminalPassengersByOperationId.TryGetValue(
+                operationId, out List<AirlinePassengerAgent> passengers) ||
+            passengers.Count == 0)
+        {
+            pending.NextRetrySimulationTime =
+                GameTimeManager.SimulationTime + 5d;
+            return;
+        }
+
+        PlacedBuilding terminalStop = FindPassengerBusTerminalStop(
+            pending.BoardingDesk.transform.position);
+        if (terminalStop == null)
+        {
+            pending.NextRetrySimulationTime =
+                GameTimeManager.SimulationTime + 10d;
+            Debug.LogWarning(
+                $"PassengerCoordinator: Flight {operationId} is waiting for a placed Passenger Bus Stop building.",
+                pending.BoardingDesk);
+            return;
+        }
+
+        AircraftStats stats =
+            pending.Turnaround.GetComponent<AircraftStats>();
+        int expectedPassengerCount = stats != null
+            ? Mathf.Max(0, stats.OutgoingPassengers)
+            : pending.BoardingJob.RequestedPassengerCount;
+
+        if (!AirportPassengerBusController.TryDispatch(
+                pending.Turnaround,
+                pending.BoardingDesk,
+                terminalStop.transform,
+                terminalStop,
+                passengers,
+                expectedPassengerCount,
+                out AirportPassengerBusController bus))
+        {
+            pending.NextRetrySimulationTime =
+                GameTimeManager.SimulationTime + 5d;
+            return;
+        }
+
+        airportShuttleBoardingJobsByOperationId[operationId] =
+            pending.BoardingJob;
+        airportShuttleBusesByOperationId[operationId] = bus;
+        bus.PassengersDeliveredToAircraft -=
+            HandleAirportPassengerBusDelivered;
+        bus.PassengersDeliveredToAircraft +=
+            HandleAirportPassengerBusDelivered;
+
+        pendingAirportShuttleBoardings.Remove(operationId);
+
+        if (logToConsole)
+        {
+            Debug.Log(
+                $"PassengerCoordinator: Airport passenger shuttle dispatched for flight {operationId}; " +
+                $"terminal stop '{terminalStop.name}', passengers expected {expectedPassengerCount}.",
+                bus);
+        }
+    }
+
+    private PlacedBuilding FindPassengerBusTerminalStop(Vector3 referencePosition)
+    {
+        const string passengerBusStopBuildableId =
+            "airport.passenger..busstop";
+
+        IReadOnlyList<PlacedBuilding> buildings =
+            PlacedBuilding.ActiveBuildings;
+        PlacedBuilding nearestStop = null;
+        float nearestDistanceSquared = float.PositiveInfinity;
+
+        for (int i = 0; i < buildings.Count; i++)
+        {
+            PlacedBuilding building = buildings[i];
+            if (building == null ||
+                building.Definition == null ||
+                building.Definition.id != passengerBusStopBuildableId)
+                continue;
+
+            float distanceSquared =
+                (building.transform.position - referencePosition).sqrMagnitude;
+            if (distanceSquared >= nearestDistanceSquared)
+                continue;
+
+            nearestDistanceSquared = distanceSquared;
+            nearestStop = building;
+        }
+
+        return nearestStop;
+    }
+
+    private void HandleAirportPassengerBusDelivered(
+        AirportPassengerBusController bus)
+    {
+        if (bus == null ||
+            string.IsNullOrWhiteSpace(bus.AssignedOperationId))
+            return;
+
+        string operationId = bus.AssignedOperationId;
+        bus.PassengersDeliveredToAircraft -=
+            HandleAirportPassengerBusDelivered;
+        airportShuttleBusesByOperationId.Remove(operationId);
+
+        if (!airportShuttleBoardingJobsByOperationId.TryGetValue(
+                operationId, out OutgoingPassengerBoardingJob job) ||
+            job == null)
+            return;
+
+        airportShuttleBoardingJobsByOperationId.Remove(operationId);
+        CollectPassengersForBoarding(job);
+        outgoingPassengerBoardingJobs.Enqueue(job);
+
+        if (logToConsole)
+        {
+            Debug.Log(
+                $"PassengerCoordinator: Airport shuttle delivered passengers for flight {operationId}; aircraft boarding queue released.",
+                bus);
+        }
     }
 
     private void SpawnNextIncomingPassenger(IncomingPassengerSpawnJob job)
