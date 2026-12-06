@@ -604,9 +604,9 @@ public class AirportPassengerBusController : MonoBehaviour
                 onboardPassengers.Contains(passenger))
                 continue;
 
-            if (passenger.State != AirlinePassengerAgent.JourneyState.WaitingForBus ||
-                !passenger.CanBoardBus)
-                return true;
+            // Every remaining passenger must be onboard before the bus
+            // leaves, unless capacity was reached in UpdatePassengerLoading.
+            return true;
         }
 
         return false;
@@ -702,8 +702,19 @@ public class AirportPassengerBusController : MonoBehaviour
             return;
         }
 
-        if (passenger.DisembarkAtAircraftGate(
+        if (!pedestrianPathfinder.TryFindBusStopWaitingPosition(
                 aircraftStopPoint.position,
+                UnityEngine.Random.Range(-2.5f, 2.5f),
+                UnityEngine.Random.Range(1.1f, 2.2f),
+                8,
+                out Vector3 passengerDisembarkPosition))
+        {
+            disembarkingIntervalRemaining = 0.25f;
+            return;
+        }
+
+        if (passenger.DisembarkAtAircraftGate(
+                passengerDisembarkPosition,
                 aircraftGateFootprint))
         {
             onboardPassengers.RemoveAt(0);
