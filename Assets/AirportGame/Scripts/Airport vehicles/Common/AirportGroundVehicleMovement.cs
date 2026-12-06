@@ -113,12 +113,9 @@ public class AirportGroundVehicleMovement : MonoBehaviour
     private Transform destinationFacingTransform;
     private Transform lastRequestedFacingTransform;
 
-    private GameObject currentDestinationGate;
-    private GameObject currentSourceGate;
-    private GameObject lastRequestedDestinationGate;
-    private GameObject lastRequestedSourceGate;
-
-    private Transform homeSpawnPoint;
+    private GameObject currentDestinationFootprintOwner;
+    private GameObject currentSourceFootprintOwner;
+    private GameObject lastRequestedDestinationFootprintOwner;
 
     private bool hasLastRequestedDestination;
     private bool isCalculatingPath;
@@ -225,12 +222,13 @@ public class AirportGroundVehicleMovement : MonoBehaviour
     }
 
     /// <summary>
-    /// Identifies the vehicle's own parking lot or home area.
-    /// Cells belonging to this area are allowed for this vehicle only.
+    /// Legacy compatibility method. Home-area exemptions are no longer
+    /// special-cased; the source or destination footprint is resolved
+    /// directly from the grid cell occupied by the vehicle or target.
     /// </summary>
     public void SetHomeArea(Transform spawnPoint)
     {
-        homeSpawnPoint = spawnPoint;
+        // Kept so existing vehicle spawners remain source-compatible.
     }
 
     /// <summary>
@@ -252,8 +250,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         return MoveToInternal(
             worldDestination,
             facingTransform,
-            null,
-            currentDestinationGate);
+            null);
     }
 
     /// <summary>
@@ -267,8 +264,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         return MoveToInternal(
             worldDestination,
             null,
-            destinationGate,
-            currentDestinationGate);
+            destinationGate);
     }
 
     /// <summary>
@@ -283,24 +279,21 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         return MoveToInternal(
             worldDestination,
             facingTransform,
-            destinationGate,
-            currentDestinationGate);
+            destinationGate);
     }
 
     private bool MoveToInternal(
         Vector3 worldDestination,
         Transform facingTransform,
-        GameObject destinationGate,
-        GameObject sourceGate)
+        GameObject destinationFootprintOwner)
     {
         destinationFacingTransform = facingTransform;
 
-        currentDestinationGate = destinationGate;
-        currentSourceGate = null;
+        currentDestinationFootprintOwner = null;
+        currentSourceFootprintOwner = null;
 
         lastRequestedFacingTransform = facingTransform;
-        lastRequestedDestinationGate = destinationGate;
-        lastRequestedSourceGate = sourceGate;
+        lastRequestedDestinationFootprintOwner = destinationFootprintOwner;
         lastRequestedDestination = worldDestination;
         hasLastRequestedDestination = true;
 
@@ -330,10 +323,11 @@ public class AirportGroundVehicleMovement : MonoBehaviour
             return false;
         }
 
-        if (IsCellOwnedBy(startCell, sourceGate))
-        {
-            currentSourceGate = sourceGate;
-        }
+        currentSourceFootprintOwner = ResolveFootprintOwner(startCell);
+        currentDestinationFootprintOwner =
+            destinationFootprintOwner != null
+                ? destinationFootprintOwner
+                : ResolveFootprintOwner(targetCell);
 
         BeginPathSearch(startCell, targetCell);
         return !movementStatus.StartsWith("Failed:");
@@ -371,8 +365,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         bool routeStarted = MoveToInternal(
             lastRequestedDestination,
             lastRequestedFacingTransform,
-            lastRequestedDestinationGate,
-            lastRequestedSourceGate);
+            lastRequestedDestinationFootprintOwner);
 
         Log(
             $"{name}: Manual route recalculation " +
@@ -384,33 +377,28 @@ public class AirportGroundVehicleMovement : MonoBehaviour
     }
 
     // ---------------------------------------------------------------------
-    // Home area and destination obstacle ownership
+    // Source and destination footprint ownership
     // ---------------------------------------------------------------------
 
-    private bool IsHomeAreaCell(Vector2Int cell)
+    private GameObject ResolveFootprintOwner(Vector2Int cell)
     {
-        if (homeSpawnPoint == null || gridOccupancy == null)
-            return false;
-
-        if (gridOccupancy.IsOccupiedBy(
-                cell,
-                homeSpawnPoint.gameObject))
+        if (gridOccupancy.TryGetOccupant(cell, out GameObject occupant) &&
+            occupant != null)
         {
-            return true;
+            return occupant;
         }
 
-        Transform homeAreaParent = homeSpawnPoint.parent;
+        GameObject obstacleOwner = gridSurface.GetObstacleOwner(cell);
+        if (obstacleOwner != null)
+            return obstacleOwner;
 
-        return homeAreaParent != null &&
-               gridOccupancy.IsOccupiedBy(
-                   cell,
-                   homeAreaParent.gameObject);
+        return gridSurface.GetSurfaceOwner(cell);
     }
 
-    private bool IsCurrentDestinationGateCell(Vector2Int cell)
+    private bool IsSourceOrDestinationFootprintCell(Vector2Int cell)
     {
-        return IsCellOwnedBy(cell, currentDestinationGate) ||
-               IsCellOwnedBy(cell, currentSourceGate);
+        return IsCellOwnedBy(cell, currentSourceFootprintOwner) ||
+               IsCellOwnedBy(cell, currentDestinationFootprintOwner);
     }
 
     private bool IsCellOwnedBy(Vector2Int cell, GameObject owner)
@@ -421,6 +409,13 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         return gridOccupancy.IsOccupiedBy(cell, owner) ||
                gridSurface.IsObstacleOwnedBy(cell, owner) ||
                gridSurface.IsSurfaceOwner(cell, owner);
+    }
+
+    private bool IsPathEndpointOrFootprintCell(Vector2Int cell)
+    {
+        return cell == pathStart ||
+               cell == pathTarget ||
+               IsSourceOrDestinationFootprintCell(cell);
     }
 
     // ---------------------------------------------------------------------
@@ -445,41 +440,40 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         }
 
         bool targetObstacle = gridSurface.IsObstacle(target);
-        bool targetHomeCell = IsHomeAreaCell(target);
-        bool targetDestinationCell = IsCurrentDestinationGateCell(target);
+        bool targetIsPermittedFootprintCell =
+            IsSourceOrDestinationFootprintCell(target);
 
         if (logToConsole)
         {
             bool targetOccupied = gridOccupancy.IsOccupied(target);
             bool targetOccupiedByDestination =
-                currentDestinationGate != null &&
-                gridOccupancy.IsOccupiedBy(target, currentDestinationGate);
+                currentDestinationFootprintOwner != null &&
+                gridOccupancy.IsOccupiedBy(target, currentDestinationFootprintOwner);
             bool targetObstacleOwnedByDestination =
-                currentDestinationGate != null &&
-                gridSurface.IsObstacleOwnedBy(target, currentDestinationGate);
+                currentDestinationFootprintOwner != null &&
+                gridSurface.IsObstacleOwnedBy(target, currentDestinationFootprintOwner);
             bool targetSurfaceOwnedByDestination =
-                currentDestinationGate != null &&
-                gridSurface.IsSurfaceOwner(target, currentDestinationGate);
+                currentDestinationFootprintOwner != null &&
+                gridSurface.IsSurfaceOwner(target, currentDestinationFootprintOwner);
 
             Log(
                 $"{name}: PATHFINDING TARGET DIAGNOSTICS\n" +
                 $"Start: {start}, Target: {target}\n" +
-                $"Destination object: {(currentDestinationGate != null ? currentDestinationGate.name : "None")}\n" +
-                $"Destination object ID: {(currentDestinationGate != null ? currentDestinationGate.GetEntityId().ToString() : "None")}\n" +
+                $"Destination footprint owner: {(currentDestinationFootprintOwner != null ? currentDestinationFootprintOwner.name : "None")}\n" +
+                $"Destination footprint owner ID: {(currentDestinationFootprintOwner != null ? currentDestinationFootprintOwner.GetEntityId().ToString() : "None")}\n" +
                 $"Target surface: {gridSurface.GetSurface(target)}\n" +
                 $"Target occupied: {targetOccupied}\n" +
                 $"Target occupied by destination: {targetOccupiedByDestination}\n" +
                 $"Target obstacle: {targetObstacle}\n" +
                 $"Target obstacle owned by destination: {targetObstacleOwnedByDestination}\n" +
                 $"Target surface owned by destination: {targetSurfaceOwnedByDestination}\n" +
-                $"Target is home cell: {targetHomeCell}\n" +
-                $"Target is permitted destination cell: {targetDestinationCell}",
+                $"Target is permitted source/destination footprint cell: {targetIsPermittedFootprintCell}",
                 this);
         }
 
-        if (targetObstacle && !targetHomeCell && !targetDestinationCell)
+        if (targetObstacle && !targetIsPermittedFootprintCell)
         {
-            Fail("No route: target is an obstacle not owned by the permitted destination.");
+            Fail("No route: target is an obstacle outside the source and destination footprints.");
             return;
         }
 
@@ -554,9 +548,8 @@ public class AirportGroundVehicleMovement : MonoBehaviour
                 if (pathClosedSet.Contains(neighbor))
                     continue;
 
-                bool isHomeCell = IsHomeAreaCell(neighbor);
-                bool isDestinationGateCell =
-                    IsCurrentDestinationGateCell(neighbor);
+                bool isEndpointOrFootprintCell =
+                    IsPathEndpointOrFootprintCell(neighbor);
 
                 int deltaX = Mathf.Abs(neighbor.x - current.x);
                 int deltaY = Mathf.Abs(neighbor.y - current.y);
@@ -579,8 +572,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
 
                 if (neighbor != pathStart &&
                     neighbor != pathTarget &&
-                    !isHomeCell &&
-                    !isDestinationGateCell)
+                    !isEndpointOrFootprintCell)
                 {
                     if (gridSurface.GetSurface(neighbor) == BuildSurface.Foundation)
                     {
@@ -859,8 +851,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
                 if (!gridManager.IsInsideGrid(checkedCell))
                     continue;
 
-                if (IsHomeAreaCell(checkedCell) ||
-                    IsCurrentDestinationGateCell(checkedCell))
+                if (IsSourceOrDestinationFootprintCell(checkedCell))
                 {
                     continue;
                 }
@@ -974,8 +965,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         if (!gridManager.IsInsideGrid(cell) ||
             cell == start ||
             cell == target ||
-            IsHomeAreaCell(cell) ||
-            IsCurrentDestinationGateCell(cell))
+            IsSourceOrDestinationFootprintCell(cell))
         {
             return false;
         }
