@@ -28,6 +28,7 @@ public class AirportPassengerBusController : MonoBehaviour
 
     [Header("Passenger Capacity")]
     [SerializeField, Min(1)] private int passengerCapacity = 20;
+    [SerializeField, Min(60f)] private float passengerArrivalTimeoutSeconds = 1800f;
 
     [Header("Runtime Status")]
     [SerializeField] private string currentStatus = "Idle";
@@ -47,6 +48,11 @@ public class AirportPassengerBusController : MonoBehaviour
         new HashSet<AirlinePassengerAgent>();
     private readonly HashSet<AirlinePassengerAgent> routedPassengers =
         new HashSet<AirlinePassengerAgent>();
+    private readonly HashSet<AirlinePassengerAgent> assignedPassengerSet =
+        new HashSet<AirlinePassengerAgent>();
+    private IReadOnlyList<AirlinePassengerAgent> passengerSource;
+    private int expectedPassengerCount;
+    private double passengerArrivalDeadline = double.PositiveInfinity;
 
     private ShuttleState state;
     private AircraftTurnaroundController assignedAircraft;
@@ -152,6 +158,12 @@ public class AirportPassengerBusController : MonoBehaviour
 
         homeSpawnPoint = spawnPoint;
 
+        if (runtimeHomeAnchor != null)
+        {
+            Destroy(runtimeHomeAnchor);
+            runtimeHomeAnchor = null;
+        }
+
         if (groundVehicleMovement == null)
             ResolveComponents();
 
@@ -170,7 +182,8 @@ public class AirportPassengerBusController : MonoBehaviour
         PlacedBuilding boardingDesk,
         Transform terminalStop,
         PlacedBuilding terminalStopFootprint,
-        IReadOnlyList<AirlinePassengerAgent> passengers)
+        IReadOnlyList<AirlinePassengerAgent> passengers,
+        int expectedPassengers = 0)
     {
         if (IsBusy || aircraft == null || boardingDesk == null ||
             terminalStop == null || passengers == null ||
@@ -232,20 +245,14 @@ public class AirportPassengerBusController : MonoBehaviour
         aircraftGateFootprint = assignedGate.GetComponentInParent<PlacedBuilding>();
 
         assignedPassengers.Clear();
+        assignedPassengerSet.Clear();
         onboardPassengers.Clear();
         deliveredPassengers.Clear();
         routedPassengers.Clear();
-
-        for (int i = 0; i < passengers.Count; i++)
-        {
-            AirlinePassengerAgent passenger = passengers[i];
-            if (passenger == null ||
-                passenger.FlightOperationId != assignedOperationId ||
-                assignedPassengers.Contains(passenger))
-                continue;
-
-            assignedPassengers.Add(passenger);
-        }
+        passengerSource = passengers;
+        expectedPassengerCount = Mathf.Max(passengers.Count, expectedPassengers);
+        passengerArrivalDeadline = double.PositiveInfinity;
+        SyncPassengerSource();
 
         if (assignedPassengers.Count == 0)
         {
@@ -306,6 +313,21 @@ public class AirportPassengerBusController : MonoBehaviour
         IReadOnlyList<AirlinePassengerAgent> passengers,
         out AirportPassengerBusController dispatchedBus)
     {
+        return TryDispatch(
+            aircraft, boardingDesk, terminalStop, terminalStopFootprint,
+            passengers, passengers != null ? passengers.Count : 0,
+            out dispatchedBus);
+    }
+
+    public static bool TryDispatch(
+        AircraftTurnaroundController aircraft,
+        PlacedBuilding boardingDesk,
+        Transform terminalStop,
+        PlacedBuilding terminalStopFootprint,
+        IReadOnlyList<AirlinePassengerAgent> passengers,
+        int expectedPassengers,
+        out AirportPassengerBusController dispatchedBus)
+    {
         dispatchedBus = null;
 
         if (terminalStop == null || passengers == null ||
@@ -343,7 +365,8 @@ public class AirportPassengerBusController : MonoBehaviour
                 boardingDesk,
                 terminalStop,
                 terminalStopFootprint,
-                passengers))
+                passengers,
+                expectedPassengers))
             return false;
 
         dispatchedBus = selectedBus;
@@ -354,6 +377,28 @@ public class AirportPassengerBusController : MonoBehaviour
     {
         if (state == ShuttleState.Idle)
             return;
+
+        SyncPassengerSource();
+        if (double.IsPositiveInfinity(passengerArrivalDeadline) &&
+            assignedAircraft != null &&
+            assignedAircraft.AreGroundOperationsCompleted)
+        {
+            passengerArrivalDeadline =
+                GameTimeManager.SimulationTime +
+                Mathf.Max(60f, passengerArrivalTimeoutSeconds);
+        }
+
+        if (!double.IsPositiveInfinity(passengerArrivalDeadline) &&
+            GameTimeManager.SimulationTime >= passengerArrivalDeadline &&
+            assignedPassengers.Count < expectedPassengerCount)
+        {
+            LogWarning(
+                $"Passenger arrival wait expired for flight {assignedOperationId}; " +
+                $"continuing with {assignedPassengers.Count}/{expectedPassengerCount} available passenger(s).",
+                this);
+            expectedPassengerCount = assignedPassengers.Count;
+            passengerArrivalDeadline = double.PositiveInfinity;
+        }
 
         RoutePassengersWhoReachedTerminal();
 
@@ -392,6 +437,23 @@ public class AirportPassengerBusController : MonoBehaviour
         }
 
         RefreshRuntimeCounts();
+    }
+
+    private void SyncPassengerSource()
+    {
+        if (passengerSource == null)
+            return;
+
+        for (int i = 0; i < passengerSource.Count; i++)
+        {
+            AirlinePassengerAgent passenger = passengerSource[i];
+            if (passenger == null ||
+                passenger.FlightOperationId != assignedOperationId ||
+                !assignedPassengerSet.Add(passenger))
+                continue;
+
+            assignedPassengers.Add(passenger);
+        }
     }
 
     private void RoutePassengersWhoReachedTerminal()
@@ -493,7 +555,11 @@ public class AirportPassengerBusController : MonoBehaviour
             }
         }
 
+        bool allPassengersRegistered =
+            assignedPassengers.Count >= expectedPassengerCount;
+
         if (onboardPassengers.Count > 0 &&
+            allPassengersRegistered &&
             !HasPassengersStillApproachingStop())
         {
             BeginDriveToAircraft();
@@ -501,8 +567,10 @@ public class AirportPassengerBusController : MonoBehaviour
         }
 
         if (onboardPassengers.Count == 0 &&
+            allPassengersRegistered &&
             !HasAnyPassengerStillExpected())
         {
+            PassengersDeliveredToAircraft?.Invoke(this);
             BeginReturnHome();
         }
     }
@@ -517,7 +585,8 @@ public class AirportPassengerBusController : MonoBehaviour
                 onboardPassengers.Contains(passenger))
                 continue;
 
-            if (passenger.State != AirlinePassengerAgent.JourneyState.WaitingForBus)
+            if (passenger.State != AirlinePassengerAgent.JourneyState.WaitingForBus ||
+                !passenger.CanBoardBus)
                 return true;
         }
 
@@ -587,8 +656,9 @@ public class AirportPassengerBusController : MonoBehaviour
     {
         if (onboardPassengers.Count == 0)
         {
-            if (passengersDelivered >= assignedPassengers.Count ||
-                !HasAnyPassengerStillExpected())
+            if (passengersDelivered >= expectedPassengerCount ||
+                (assignedPassengers.Count >= expectedPassengerCount &&
+                 !HasAnyPassengerStillExpected()))
             {
                 PassengersDeliveredToAircraft?.Invoke(this);
                 BeginReturnHome();
@@ -698,9 +768,13 @@ public class AirportPassengerBusController : MonoBehaviour
     private void FinishAssignment()
     {
         assignedPassengers.Clear();
+        assignedPassengerSet.Clear();
         onboardPassengers.Clear();
         deliveredPassengers.Clear();
         routedPassengers.Clear();
+        passengerSource = null;
+        expectedPassengerCount = 0;
+        passengerArrivalDeadline = double.PositiveInfinity;
         assignedAircraft = null;
         assignedGate = null;
         terminalStopPoint = null;
