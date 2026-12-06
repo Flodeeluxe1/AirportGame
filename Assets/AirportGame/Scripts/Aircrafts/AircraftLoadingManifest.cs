@@ -51,6 +51,8 @@ public class AircraftLoadingManifest : MonoBehaviour
     [FormerlySerializedAs("reservedCommercialOutgoingBaggage")]
     private int reservedOutgoingCommercialCargo;
 
+    private bool outgoingPackagesWaived;
+
     private AircraftFlightIdentity flightIdentity;
     private AircraftStats aircraftStats;
 
@@ -157,6 +159,8 @@ public class AircraftLoadingManifest : MonoBehaviour
 
     public bool HasOutgoingLoadPackagesRemaining =>
         RemainingOutgoingLoadPackages > 0;
+
+    public bool HasOutgoingPackagesWaived => outgoingPackagesWaived;
 
     private void Awake()
     {
@@ -488,7 +492,8 @@ public class AircraftLoadingManifest : MonoBehaviour
         string packageId,
         string operationId)
     {
-        if (!IsInitialized && !InitializeManifest())
+        if (outgoingPackagesWaived ||
+            (!IsInitialized && !InitializeManifest()))
             return false;
 
         if (string.IsNullOrWhiteSpace(packageId) ||
@@ -525,6 +530,22 @@ public class AircraftLoadingManifest : MonoBehaviour
 
         remainingOutgoingPassengerBaggage =
             Mathf.Max(0, remainingOutgoingPassengerBaggage - 1);
+        return true;
+    }
+
+    /// <summary>
+    /// Waives outgoing packages that have not already been reserved by a tug.
+    /// In-flight reservations remain valid and must finish before loading closes.
+    /// </summary>
+    public bool WaiveUnreservedOutgoingPackages()
+    {
+        if (!IsInitialized && !InitializeManifest())
+            return false;
+
+        outgoingPackagesWaived = true;
+        remainingOutgoingCommercialCargo = reservedOutgoingCommercialCargo;
+        remainingOutgoingPassengerBaggage = ReservedOutgoingPassengerBaggage;
+        reservedOutgoingLoadPackages = reservedOutgoingPackageIds.Count;
         return true;
     }
 
