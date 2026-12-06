@@ -65,6 +65,7 @@ public class AirportPassengerBusController : MonoBehaviour
     public bool IsBusy => state != ShuttleState.Idle;
     public string CurrentStatus => currentStatus;
     public string AssignedOperationId => assignedOperationId;
+    public AircraftTurnaroundController AssignedAircraft => assignedAircraft;
     public int PassengerCapacity => Mathf.Max(1, passengerCapacity);
     public int PassengersOnboard => onboardPassengers.Count;
     public int PassengersDelivered => passengersDelivered;
@@ -288,6 +289,25 @@ public class AirportPassengerBusController : MonoBehaviour
         PlacedBuilding terminalStopFootprint,
         IReadOnlyList<AirlinePassengerAgent> passengers)
     {
+        return TryDispatch(
+            aircraft,
+            boardingDesk,
+            terminalStop,
+            terminalStopFootprint,
+            passengers,
+            out _);
+    }
+
+    public static bool TryDispatch(
+        AircraftTurnaroundController aircraft,
+        PlacedBuilding boardingDesk,
+        Transform terminalStop,
+        PlacedBuilding terminalStopFootprint,
+        IReadOnlyList<AirlinePassengerAgent> passengers,
+        out AirportPassengerBusController dispatchedBus)
+    {
+        dispatchedBus = null;
+
         if (terminalStop == null || passengers == null ||
             passengers.Count == 0)
             return false;
@@ -317,13 +337,17 @@ public class AirportPassengerBusController : MonoBehaviour
             }
         }
 
-        return selectedBus != null &&
-               selectedBus.Dispatch(
-                   aircraft,
-                   boardingDesk,
-                   terminalStop,
-                   terminalStopFootprint,
-                   passengers);
+        if (selectedBus == null ||
+            !selectedBus.Dispatch(
+                aircraft,
+                boardingDesk,
+                terminalStop,
+                terminalStopFootprint,
+                passengers))
+            return false;
+
+        dispatchedBus = selectedBus;
+        return true;
     }
 
     private void Update()
