@@ -266,6 +266,23 @@ public sealed class PassengerJourneyController : MonoBehaviour
         out PlacedBuilding building,
         out string selectedCompatibilityKey)
     {
+        return TryFindBestStation(
+            role, worldPosition, movement,
+            requiredCompatibilityKey, requireCompatibleBaggageDrop, null,
+            out provider, out building, out selectedCompatibilityKey);
+    }
+
+    public static bool TryFindBestStation(
+        PassengerJourneyStationRole role,
+        Vector3 worldPosition,
+        PedestrianMovementController movement,
+        string requiredCompatibilityKey,
+        bool requireCompatibleBaggageDrop,
+        string requiredAircraftGateStableId,
+        out InteractionProvider provider,
+        out PlacedBuilding building,
+        out string selectedCompatibilityKey)
+    {
         provider = null;
         building = null;
         selectedCompatibilityKey = null;
@@ -282,6 +299,12 @@ public sealed class PassengerJourneyController : MonoBehaviour
         {
             PlacedBuilding candidateBuilding = buildings[i];
             if (candidateBuilding == null)
+                continue;
+
+            if (role == PassengerJourneyStationRole.BoardingDesk &&
+                !string.IsNullOrWhiteSpace(requiredAircraftGateStableId) &&
+                !IsAssignedToAircraftGate(
+                    candidateBuilding, requiredAircraftGateStableId))
                 continue;
 
             bool hasRoleServicePoint = false;
