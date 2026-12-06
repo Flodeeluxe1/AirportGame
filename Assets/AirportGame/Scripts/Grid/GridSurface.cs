@@ -476,6 +476,15 @@ public class GridSurface : MonoBehaviour
                currentOwner == owner;
     }
 
+    public GameObject GetObstacleOwner(Vector2Int position)
+    {
+        return obstacleOwners.TryGetValue(
+            position,
+            out GameObject owner)
+            ? owner
+            : null;
+    }
+
     public void SetObstacleArea(
         Vector2Int origin,
         int width,
