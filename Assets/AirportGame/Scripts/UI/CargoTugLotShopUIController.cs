@@ -12,6 +12,7 @@ public class CargoTugLotShopUIController : MonoBehaviour
     [SerializeField] private Camera mainCamera;
     [SerializeField] private BuildController buildController;
     [SerializeField] private DoorInfoPanelUIController doorInfoPanel;
+    [SerializeField] private BoardingDeskInfoPanelUIController boardingDeskPanel;
 
     [Header("Double Click")]
     [SerializeField, Min(0.1f)]
@@ -105,7 +106,9 @@ public class CargoTugLotShopUIController : MonoBehaviour
 
         if (IsPointerOverPanel(mousePosition) ||
             (doorInfoPanel != null &&
-             doorInfoPanel.IsPointerOverPanel(mousePosition)))
+             doorInfoPanel.IsPointerOverPanel(mousePosition)) ||
+            (boardingDeskPanel != null &&
+             boardingDeskPanel.IsPointerOverPanel(mousePosition)))
             return;
 
         if (buildController != null && buildController.IsBuilding)
@@ -146,6 +149,8 @@ public class CargoTugLotShopUIController : MonoBehaviour
             buildController = FindAnyObjectByType<BuildController>();
         if (doorInfoPanel == null)
             doorInfoPanel = FindAnyObjectByType<DoorInfoPanelUIController>();
+        if (boardingDeskPanel == null)
+            boardingDeskPanel = FindAnyObjectByType<BoardingDeskInfoPanelUIController>();
 
         if (economyManager == null)
         {
@@ -330,6 +335,8 @@ public class CargoTugLotShopUIController : MonoBehaviour
 
         if (doorInfoPanel != null)
             doorInfoPanel.ClosePanel();
+        if (boardingDeskPanel != null)
+            boardingDeskPanel.ClosePanel();
 
         selectedLot = lot;
         isOpen = true;
