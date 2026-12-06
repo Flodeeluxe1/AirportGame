@@ -482,6 +482,7 @@ public class AircraftTurnaroundController : MonoBehaviour
 
     private void Update()
     {
+        ApplyScheduledDepartureCargoGraceTimeout();
         UpdateCargoDoorOperation();
 
         if (aircraftFuelTank == null)
@@ -577,6 +578,63 @@ public class AircraftTurnaroundController : MonoBehaviour
 
         if (setReadyToDepartAutomatically)
             readyToDepart = AllTasksCompleted();
+    }
+
+    /// <summary>
+    /// After the scheduled departure grace period, waive outgoing packages
+    /// that have not already been reserved by a cargo tug. Other turnaround
+    /// operations remain mandatory.
+    /// </summary>
+    private void ApplyScheduledDepartureCargoGraceTimeout()
+    {
+        if (!turnaroundStarted)
+            return;
+
+        if (loadingManifest == null)
+            loadingManifest = GetComponent<AircraftLoadingManifest>();
+
+        AircraftFlightIdentity identity = GetComponent<AircraftFlightIdentity>();
+        if (loadingManifest == null || identity == null ||
+            !identity.IsInitialized || identity.Definition == null)
+            return;
+
+        const double secondsPerDay = 86400.0;
+        double scheduledDepartureTime =
+            identity.ScheduledDayIndex * secondsPerDay +
+            (identity.PlannedStartMinute +
+             identity.Definition.TurnaroundMinutes) * 60.0;
+        double graceDeadline = scheduledDepartureTime + 30.0 * 60.0;
+
+        if (GameTimeManager.SimulationTime < graceDeadline)
+            return;
+
+        bool wasAlreadyWaived = loadingManifest.HasOutgoingPackagesWaived;
+        if (!loadingManifest.WaiveUnreservedOutgoingPackages())
+            return;
+
+        if (!wasAlreadyWaived)
+        {
+            LogWarning(
+                $"{name}: Scheduled departure grace period expired. " +
+                "Unreserved outgoing commercial cargo and passenger baggage " +
+                "have been waived; active tug reservations may still finish.",
+                this);
+        }
+
+        if (baggageLoading.Status !=
+            AircraftTurnaroundTaskStatus.InProgress)
+            return;
+
+        outgoingLoadPackageTransferControlled = true;
+        outgoingLoadPackageTransferTotal =
+            loadingManifest.ExpectedOutgoingLoadPackageCount;
+        outgoingLoadPackagesTransferred = Mathf.Clamp(
+            loadingManifest.TotalOutgoingLoadPackagesLoaded,
+            0,
+            outgoingLoadPackageTransferTotal);
+
+        if (!loadingManifest.HasOutgoingLoadPackagesRemaining)
+            CompleteOutgoingLoadPackageTransfer();
     }
 
     /// <summary>
