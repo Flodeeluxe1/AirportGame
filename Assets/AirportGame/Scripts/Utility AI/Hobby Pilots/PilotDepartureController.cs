@@ -221,9 +221,10 @@ public class PilotDepartureController : MonoBehaviour
         while (isDeparting && accessProfile != null &&
                !accessProfile.IsSecurityScreened)
         {
-            if (!PassengerJourneyController.TryFindNearestStation(
+            if (!PassengerJourneyController.TryFindBestStation(
                     PassengerJourneyStationRole.BodySecurity,
                     transform.position,
+                    movement,
                     out InteractionProvider provider,
                     out PlacedBuilding building))
             {
