@@ -57,5 +57,10 @@ public class PassengerBusDepotSmallSpawner : MonoBehaviour
 
         spawnedPassengerBus.transform.position +=
             Vector3.up * verticalCorrection;
+
+        AirportPassengerBusController busController =
+            spawnedPassengerBus.GetComponent<AirportPassengerBusController>();
+        if (busController != null)
+            busController.SetHomeSpawnPoint(transform);
     }
 }
