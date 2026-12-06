@@ -19,6 +19,60 @@ public class PlacedBuilding : MonoBehaviour
     public IReadOnlyList<string> AssignedAircraftGateIds =>
         assignedAircraftGateIds;
 
+    [SerializeField] private List<string> passengerBusAircraftGateIds =
+        new List<string>();
+
+    public bool UsesPassengerBusForAircraftGate(string gateStableId)
+    {
+        return !string.IsNullOrWhiteSpace(gateStableId) &&
+               passengerBusAircraftGateIds != null &&
+               passengerBusAircraftGateIds.Contains(gateStableId);
+    }
+
+    public bool SetPassengerBusTransportForAircraftGate(
+        string gateStableId,
+        bool enabled)
+    {
+        if (string.IsNullOrWhiteSpace(gateStableId))
+            return false;
+
+        if (passengerBusAircraftGateIds == null)
+            passengerBusAircraftGateIds = new List<string>();
+
+        bool isEnabled = passengerBusAircraftGateIds.Contains(gateStableId);
+        if (isEnabled == enabled)
+            return false;
+
+        if (enabled)
+            passengerBusAircraftGateIds.Add(gateStableId);
+        else
+            passengerBusAircraftGateIds.Remove(gateStableId);
+
+        return true;
+    }
+
+    public void RestorePassengerBusAircraftGates(
+        IReadOnlyList<string> gateStableIds)
+    {
+        if (passengerBusAircraftGateIds == null)
+            passengerBusAircraftGateIds = new List<string>();
+        else
+            passengerBusAircraftGateIds.Clear();
+
+        if (gateStableIds == null)
+            return;
+
+        for (int i = 0; i < gateStableIds.Count; i++)
+        {
+            string gateId = gateStableIds[i];
+            if (!string.IsNullOrWhiteSpace(gateId) &&
+                !passengerBusAircraftGateIds.Contains(gateId))
+            {
+                passengerBusAircraftGateIds.Add(gateId);
+            }
+        }
+    }
+
     public bool AddAssignedAircraftGate(string gateStableId)
     {
         if (string.IsNullOrWhiteSpace(gateStableId))
