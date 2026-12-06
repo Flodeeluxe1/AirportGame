@@ -49,6 +49,9 @@ public class FloorFinishPainter : MonoBehaviour
 
     private void Update()
     {
+        if (BoardingDeskInfoPanelUIController.IsGateSelectionMode)
+            return;
+
         if (!isActive)
             return;
 
