@@ -13,6 +13,61 @@ public class PlacedBuilding : MonoBehaviour
         activeBuildings;
 
     private bool isInitialized;
+    [SerializeField] private List<string> assignedAircraftGateIds =
+        new List<string>();
+
+    public IReadOnlyList<string> AssignedAircraftGateIds =>
+        assignedAircraftGateIds;
+
+    public bool AddAssignedAircraftGate(string gateStableId)
+    {
+        if (string.IsNullOrWhiteSpace(gateStableId))
+            return false;
+
+        if (assignedAircraftGateIds == null)
+            assignedAircraftGateIds = new List<string>();
+
+        if (assignedAircraftGateIds.Contains(gateStableId))
+            return false;
+
+        assignedAircraftGateIds.Add(gateStableId);
+        BuildingChanged?.Invoke(this);
+        return true;
+    }
+
+    public bool RemoveAssignedAircraftGate(string gateStableId)
+    {
+        if (string.IsNullOrWhiteSpace(gateStableId) ||
+            assignedAircraftGateIds == null ||
+            !assignedAircraftGateIds.Remove(gateStableId))
+        {
+            return false;
+        }
+
+        BuildingChanged?.Invoke(this);
+        return true;
+    }
+
+    public void RestoreAssignedAircraftGates(IReadOnlyList<string> gateStableIds)
+    {
+        if (assignedAircraftGateIds == null)
+            assignedAircraftGateIds = new List<string>();
+        else
+            assignedAircraftGateIds.Clear();
+
+        if (gateStableIds == null)
+            return;
+
+        for (int i = 0; i < gateStableIds.Count; i++)
+        {
+            string gateId = gateStableIds[i];
+            if (!string.IsNullOrWhiteSpace(gateId) &&
+                !assignedAircraftGateIds.Contains(gateId))
+            {
+                assignedAircraftGateIds.Add(gateId);
+            }
+        }
+    }
     [SerializeField] private string instanceId;
     private PlacedBuilding supportingSurface;
     private bool isSurfacePlaced;
