@@ -50,6 +50,9 @@ public class AirportPassengerBusController : MonoBehaviour
         new HashSet<AirlinePassengerAgent>();
     private readonly HashSet<AirlinePassengerAgent> assignedPassengerSet =
         new HashSet<AirlinePassengerAgent>();
+    private readonly Dictionary<AirlinePassengerAgent, double>
+        nextPassengerRouteRetryTimes =
+            new Dictionary<AirlinePassengerAgent, double>();
     private IReadOnlyList<AirlinePassengerAgent> passengerSource;
     private int expectedPassengerCount;
     private double passengerArrivalDeadline = double.PositiveInfinity;
@@ -246,6 +249,7 @@ public class AirportPassengerBusController : MonoBehaviour
 
         assignedPassengers.Clear();
         assignedPassengerSet.Clear();
+        nextPassengerRouteRetryTimes.Clear();
         onboardPassengers.Clear();
         deliveredPassengers.Clear();
         routedPassengers.Clear();
@@ -475,16 +479,23 @@ public class AirportPassengerBusController : MonoBehaviour
                 passenger.State == AirlinePassengerAgent.JourneyState.WaitingForBus)
             {
                 routedPassengers.Add(passenger);
+                nextPassengerRouteRetryTimes.Remove(passenger);
                 continue;
             }
 
             if (passenger.State != AirlinePassengerAgent.JourneyState.AtTerminal)
             {
                 routedPassengers.Remove(passenger);
+                nextPassengerRouteRetryTimes.Remove(passenger);
                 continue;
             }
 
-            if (routedPassengers.Contains(passenger))
+            // A failed pedestrian path returns the passenger to AtTerminal.
+            // Remove the previous routed marker and retry at a controlled interval.
+            routedPassengers.Remove(passenger);
+            if (nextPassengerRouteRetryTimes.TryGetValue(
+                    passenger, out double retryAt) &&
+                GameTimeManager.SimulationTime < retryAt)
                 continue;
 
             if (!pedestrianPathfinder.TryFindBusStopWaitingPosition(
@@ -494,6 +505,8 @@ public class AirportPassengerBusController : MonoBehaviour
                     8,
                     out Vector3 waitingPosition))
             {
+                nextPassengerRouteRetryTimes[passenger] =
+                    GameTimeManager.SimulationTime + 10d;
                 continue;
             }
 
@@ -502,6 +515,12 @@ public class AirportPassengerBusController : MonoBehaviour
                     terminalStopBuilding))
             {
                 routedPassengers.Add(passenger);
+                nextPassengerRouteRetryTimes.Remove(passenger);
+            }
+            else
+            {
+                nextPassengerRouteRetryTimes[passenger] =
+                    GameTimeManager.SimulationTime + 10d;
             }
         }
     }
@@ -769,6 +788,7 @@ public class AirportPassengerBusController : MonoBehaviour
     {
         assignedPassengers.Clear();
         assignedPassengerSet.Clear();
+        nextPassengerRouteRetryTimes.Clear();
         onboardPassengers.Clear();
         deliveredPassengers.Clear();
         routedPassengers.Clear();
