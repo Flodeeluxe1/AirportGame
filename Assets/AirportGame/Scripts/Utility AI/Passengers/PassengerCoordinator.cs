@@ -783,10 +783,11 @@ public class PassengerCoordinator : MonoBehaviour
         }
     }
 
-    private void HandlePassengersBoardingStarted(
+    private void HandleBoardingCallIssued(
+        PassengerJourneyServicePoint boardingDesk,
         AircraftTurnaroundController turnaround)
     {
-        if (turnaround == null)
+        if (boardingDesk == null || turnaround == null)
             return;
 
         AircraftFlightIdentity identity =
@@ -800,13 +801,16 @@ public class PassengerCoordinator : MonoBehaviour
             return;
         }
 
+        // Multiple desks may be assigned to the same gate and all receive
+        // the aircraft readiness message. Only the first call starts boarding.
+        if (!boardingReadyOperationIds.Add(identity.OperationId))
+            return;
+
         if (stats.OutgoingPassengers <= 0)
         {
             turnaround.CompleteExternalBoarding();
             return;
         }
-
-        boardingReadyOperationIds.Add(identity.OperationId);
         if (terminalPassengersByOperationId.TryGetValue(
             identity.OperationId, out List<AirlinePassengerAgent> waitingPassengers))
         {
@@ -1721,7 +1725,7 @@ public class PassengerCoordinator : MonoBehaviour
             busSpawner.BusDispatched -= HandleBusDispatched;
         busSpawnerSubscribed = false;
         AircraftTurnaroundController.PassengersDeboardingStarted -= HandlePassengersDeboardingStarted;
-        AircraftTurnaroundController.PassengersBoardingStarted -= HandlePassengersBoardingStarted;
+        PassengerJourneyServicePoint.BoardingCallIssued -= HandleBoardingCallIssued;
         if (subscribedToScheduleReload && scheduledAircraftSpawner != null)
             scheduledAircraftSpawner.PassengerScheduleReloaded -= HandlePassengerScheduleReloaded;
         subscribedToScheduleReload = false;
@@ -1789,7 +1793,7 @@ public class PassengerCoordinator : MonoBehaviour
         if (instance == this)
         {
             AircraftTurnaroundController.PassengersDeboardingStarted += HandlePassengersDeboardingStarted;
-            AircraftTurnaroundController.PassengersBoardingStarted += HandlePassengersBoardingStarted;
+            PassengerJourneyServicePoint.BoardingCallIssued += HandleBoardingCallIssued;
             if (logToConsole)
                 Debug.Log("PassengerCoordinator: Subscribed to aircraft passenger deboarding and boarding events.", this);
             SubscribeToBusSpawner();
