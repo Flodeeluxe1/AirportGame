@@ -31,7 +31,6 @@ public class PlacedBuilding : MonoBehaviour
             return false;
 
         assignedAircraftGateIds.Add(gateStableId);
-        BuildingChanged?.Invoke(this);
         return true;
     }
 
@@ -44,7 +43,6 @@ public class PlacedBuilding : MonoBehaviour
             return false;
         }
 
-        BuildingChanged?.Invoke(this);
         return true;
     }
 
