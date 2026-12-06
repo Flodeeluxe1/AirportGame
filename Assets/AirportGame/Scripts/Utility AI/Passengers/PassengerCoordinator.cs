@@ -899,11 +899,35 @@ public class PassengerCoordinator : MonoBehaviour
     {
         if (string.IsNullOrWhiteSpace(operationId) ||
             !pendingAirportShuttleBoardings.TryGetValue(
-                operationId, out PendingAirportShuttleBoarding pending) ||
-            pending == null ||
-            pending.Turnaround == null ||
-            pending.BoardingDesk == null)
+                operationId, out PendingAirportShuttleBoarding pending))
             return;
+
+        if (pending == null || pending.Turnaround == null)
+        {
+            pendingAirportShuttleBoardings.Remove(operationId);
+            return;
+        }
+
+        if (pending.BoardingDesk == null)
+        {
+            pendingAirportShuttleBoardings.Remove(operationId);
+            if (pending.BoardingJob != null)
+                outgoingPassengerBoardingJobs.Enqueue(pending.BoardingJob);
+            return;
+        }
+
+        AircraftFlightIdentity identity =
+            pending.Turnaround.GetComponent<AircraftFlightIdentity>();
+        if (identity == null || !identity.IsInitialized ||
+            !identity.HasActualGate ||
+            !pending.BoardingDesk.UsesPassengerBusForAircraftGate(
+                identity.ActualGateStableId))
+        {
+            pendingAirportShuttleBoardings.Remove(operationId);
+            if (pending.BoardingJob != null)
+                outgoingPassengerBoardingJobs.Enqueue(pending.BoardingJob);
+            return;
+        }
 
         if (!terminalPassengersByOperationId.TryGetValue(
                 operationId, out List<AirlinePassengerAgent> passengers) ||
