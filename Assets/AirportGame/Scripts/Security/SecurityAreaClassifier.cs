@@ -454,8 +454,8 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
                 }
             }
 
-            if (building.Definition.passengerJourneyStationRole ==
-                PassengerJourneyStationRole.BodySecurity)
+            if (PassengerJourneyServicePoint.HasRole(
+                    building, PassengerJourneyStationRole.BodySecurity))
             {
                 Transform scannerTransform = building.transform;
                 scannerSnapshots.Add(new ScannerTransformSnapshot
@@ -487,8 +487,8 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
         {
             PlacedBuilding building = buildings[i];
             if (building == null || building.Definition == null ||
-                building.Definition.passengerJourneyStationRole !=
-                    PassengerJourneyStationRole.BodySecurity)
+                !PassengerJourneyServicePoint.HasRole(
+                    building, PassengerJourneyStationRole.BodySecurity))
             {
                 continue;
             }
