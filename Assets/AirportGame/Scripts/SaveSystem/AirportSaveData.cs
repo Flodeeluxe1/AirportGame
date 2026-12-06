@@ -6,7 +6,7 @@ using UnityEngine;
 [Serializable]
 public class AirportSaveData
 {
-    public const int CurrentSchemaVersion = 11;
+    public const int CurrentSchemaVersion = 12;
 
     public int schemaVersion = CurrentSchemaVersion;
     public string saveName = "";
@@ -76,6 +76,8 @@ public class AirportSaveData
 
             if (building.assignedAircraftGateIds == null)
                 building.assignedAircraftGateIds = new List<string>();
+            if (building.passengerBusAircraftGateIds == null)
+                building.passengerBusAircraftGateIds = new List<string>();
         }
 
         if (roadCells == null)
@@ -170,6 +172,9 @@ public class PlacedBuildingSaveData
 
     // Boarding-desk to aircraft-gate many-to-many assignment IDs.
     public List<string> assignedAircraftGateIds = new List<string>();
+
+    // Assigned gate IDs configured to use passenger bus transport.
+    public List<string> passengerBusAircraftGateIds = new List<string>();
 
     // Fuel station stock. The flag keeps older save files compatible.
     public bool hasSavedFuelStock;
