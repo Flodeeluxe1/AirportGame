@@ -544,6 +544,24 @@ public class BoardingDeskInfoPanelUIController : MonoBehaviour
                 name.style.whiteSpace = WhiteSpace.Normal;
                 row.Add(name);
 
+                PlacedBuilding deskForToggle = selectedDesk;
+                string gateIdForToggle = gateId;
+                Toggle busTransportToggle = new Toggle("Bus");
+                busTransportToggle.value =
+                    deskForToggle.UsesPassengerBusForAircraftGate(gateIdForToggle);
+                busTransportToggle.tooltip =
+                    "Transport passengers between the terminal and this aircraft gate by bus.";
+                busTransportToggle.style.marginLeft = 8;
+                busTransportToggle.RegisterValueChangedCallback(evt =>
+                {
+                    if (deskForToggle != null)
+                    {
+                        deskForToggle.SetPassengerBusTransportForAircraftGate(
+                            gateIdForToggle, evt.newValue);
+                    }
+                });
+                row.Add(busTransportToggle);
+
                 string idToRemove = gateId;
                 Button remove = new Button(() =>
                 {
