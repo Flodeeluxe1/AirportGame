@@ -173,21 +173,31 @@ public class BoardingDeskInfoPanelUIController : MonoBehaviour
 
         Ray ray = mainCamera.ScreenPointToRay(screenPosition);
         int hitCount = Physics.RaycastNonAlloc(ray, selectionHits, 1000f);
-        System.Array.Sort(selectionHits, 0, hitCount,
-            Comparer<RaycastHit>.Create((a, b) => a.distance.CompareTo(b.distance)));
+        int nearestBuildingHit = -1;
+        float nearestDistance = float.MaxValue;
 
         for (int i = 0; i < hitCount; i++)
         {
-            PlacedBuilding building =
-                selectionHits[i].collider.GetComponentInParent<PlacedBuilding>();
-            if (building == null)
+            if (selectionHits[i].collider.GetComponentInParent<PlacedBuilding>() == null ||
+                selectionHits[i].distance >= nearestDistance)
+            {
                 continue;
+            }
 
-            AircraftGate gate = building.GetComponent<AircraftGate>();
-            return gate != null && gate.TryGetGridOrigin(out _) ? gate : null;
+            nearestBuildingHit = i;
+            nearestDistance = selectionHits[i].distance;
         }
 
-        return null;
+        if (nearestBuildingHit < 0)
+            return null;
+
+        PlacedBuilding placedBuilding =
+            selectionHits[nearestBuildingHit].collider.GetComponentInParent<PlacedBuilding>();
+        AircraftGate gate = placedBuilding != null
+            ? placedBuilding.GetComponent<AircraftGate>()
+            : null;
+
+        return gate != null && gate.TryGetGridOrigin(out _) ? gate : null;
     }
 
     private void BeginGateSelection()
