@@ -97,6 +97,9 @@ public class PlacedBuilding : MonoBehaviour
             return false;
         }
 
+        // A transport preference belongs to its gate assignment and must
+        // not survive removal if that gate is assigned again later.
+        passengerBusAircraftGateIds?.Remove(gateStableId);
         return true;
     }
 
