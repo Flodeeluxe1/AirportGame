@@ -10,6 +10,7 @@ GameObject:
   m_Component:
   - component: {fileID: 9183500816226830668}
   - component: {fileID: 2484937177696010538}
+  - component: {fileID: 7349201846310275841}
   m_Layer: 0
   m_Name: PassengerBusDepotSmallMain
   m_TagString: Untagged
@@ -116,3 +117,16 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 2774220344278030320, guid: 23e4a69bfb4a6b948a166945b5a7b57e, type: 3}
   m_PrefabInstance: {fileID: 4076678294143386206}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &7349201846310275841
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5402707005071712944}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7f4e3b2a1c9d4e6f8a0b5c7d2e1f3a90, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  passengerBusPrefab: {fileID: 2107146387867204689, guid: d41921ee3819c574195f7502882fe614, type: 3}
