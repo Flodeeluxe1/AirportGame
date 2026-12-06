@@ -37,6 +37,7 @@ Transform:
   - {fileID: 7696620923251112406}
   - {fileID: 5074638994419773474}
   - {fileID: 4167335220836148512}
+  - {fileID: 1258646153988795421}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!33 &6940973322169968600
@@ -129,6 +130,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 811694f68537d5d4eafed5111908c07a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::AircraftGate
+  logToConsole: 0
   gateSize: 0
   displayNamePrefix: Gate
 --- !u!114 &-490255962762759507
@@ -143,6 +145,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ee5109220e9b1f34d820e0aeb80d734d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GateReadyForTaxiTestSpawner
+  logToConsole: 0
   aircraftPrefab: {fileID: 2387620211239937619, guid: c1be6962e7b8a7b4492d64878a85de86, type: 3}
   spawnPoint: {fileID: 5243673426922172246}
   spawnOnPlay: 0
@@ -238,6 +241,37 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0.398, y: 0.1, z: 0.165}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 5243673426922172246}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &7708132612201301171
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1258646153988795421}
+  m_Layer: 0
+  m_Name: PassengerBusStopPoint
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1258646153988795421
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7708132612201301171}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -0.445, y: 0, z: 0.232}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
