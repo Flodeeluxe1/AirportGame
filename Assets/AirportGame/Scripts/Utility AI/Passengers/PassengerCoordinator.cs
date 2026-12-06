@@ -1999,6 +1999,7 @@ public class PassengerCoordinator : MonoBehaviour
                 break;
             }
 
+            agent.SetDepartureGateStableId(gateStableId);
             agent.SetCheckedBaggage(
                 GetNextCheckedBaggageAssignment(operationId));
 
@@ -2543,20 +2544,74 @@ public class PassengerCoordinator : MonoBehaviour
     public void UpdateScheduledFlightGate(AircraftFlightIdentity flightIdentity)
     {
         if (flightIdentity == null || !flightIdentity.IsInitialized ||
-            !flightIdentity.HasActualGate || gateRegistry == null ||
-            !terminalPassengersByOperationId.TryGetValue(
-                flightIdentity.OperationId, out List<AirlinePassengerAgent> passengers))
+            !flightIdentity.HasActualGate || gateRegistry == null)
+        {
             return;
+        }
 
         if (!gateRegistry.TryGetGate(
-            flightIdentity.ActualGateStableId, out AircraftGate actualGate) || actualGate == null)
-            return;
-
-        for (int i = 0; i < passengers.Count; i++)
+            flightIdentity.ActualGateStableId, out AircraftGate actualGate) ||
+            actualGate == null)
         {
-            AirlinePassengerAgent passenger = passengers[i];
-            if (passenger != null)
+            return;
+        }
+
+        string operationId = flightIdentity.OperationId;
+        string actualGateStableId = actualGate.StableId;
+        PlacedBuilding actualGateFootprint =
+            actualGate.GetComponent<PlacedBuilding>();
+        if (actualGateFootprint == null)
+            actualGateFootprint = actualGate.GetComponentInParent<PlacedBuilding>();
+
+        // Update passengers that are still waiting for a bus.
+        if (pendingOutgoingBusGateIds.ContainsKey(operationId))
+            pendingOutgoingBusGateIds[operationId] = actualGateStableId;
+
+        // Update passengers already loaded onto buses. The manifest's gate
+        // identity is also used when the bus releases them at the terminal.
+        foreach (KeyValuePair<BusController, List<BusPassengerRecord>> pair
+                 in busManifests)
+        {
+            List<BusPassengerRecord> manifest = pair.Value;
+            for (int i = 0; i < manifest.Count; i++)
+            {
+                BusPassengerRecord record = manifest[i];
+                if (record == null || record.Agent == null ||
+                    record.Agent.FlightOperationId != operationId)
+                {
+                    continue;
+                }
+
+                record.GateStableId = actualGateStableId;
+                record.Agent.SetDepartureGateStableId(actualGateStableId);
+            }
+        }
+
+        // Car groups may still be en route and have not spawned their
+        // passengers yet, so update their destination as well.
+        foreach (KeyValuePair<TrafficTestVehicle, OutgoingCarDropoffGroup> pair
+                 in outgoingCarGroupsByVehicle)
+        {
+            OutgoingCarDropoffGroup group = pair.Value;
+            if (group == null || group.OperationId != operationId)
+                continue;
+
+            group.Gate = actualGate;
+            group.GateFootprint = actualGateFootprint;
+        }
+
+        if (terminalPassengersByOperationId.TryGetValue(
+            operationId, out List<AirlinePassengerAgent> passengers))
+        {
+            for (int i = 0; i < passengers.Count; i++)
+            {
+                AirlinePassengerAgent passenger = passengers[i];
+                if (passenger == null)
+                    continue;
+
+                passenger.SetDepartureGateStableId(actualGateStableId);
                 passenger.RedirectToTerminal(actualGate.transform.position);
+            }
         }
 
         // Keep the terminal passenger list until the aircraft's boarding task
@@ -3073,6 +3128,7 @@ public class PassengerCoordinator : MonoBehaviour
                 continue;
             }
 
+            passenger.SetDepartureGateStableId(group.Gate.StableId);
             passenger.SetCheckedBaggage(
                 GetNextCheckedBaggageAssignment(group.OperationId));
 
