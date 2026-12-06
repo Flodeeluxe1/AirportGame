@@ -50,7 +50,7 @@ public class BoardingDeskInfoPanelUIController : MonoBehaviour
     private bool isOpen;
     private bool isSelectingGate;
     private readonly RaycastHit[] selectionHits = new RaycastHit[24];
-    private readonly MaterialPropertyBlock highlightBlock = new MaterialPropertyBlock();
+    private MaterialPropertyBlock highlightBlock = new MaterialPropertyBlock();
     private List<Renderer> highlightedRenderers = new List<Renderer>();
     private List<MaterialPropertyBlock> originalRendererBlocks =
         new List<MaterialPropertyBlock>();
@@ -250,6 +250,12 @@ public class BoardingDeskInfoPanelUIController : MonoBehaviour
             return;
 
         RestoreHoveredGateHighlight();
+
+        // Unity can recreate managed fields during script/domain reloads.
+        // Ensure the reusable destination block exists before passing it to
+        // Renderer.GetPropertyBlock.
+        if (highlightBlock == null)
+            highlightBlock = new MaterialPropertyBlock();
         hoveredGate = gate;
 
         if (hoveredGate == null)
