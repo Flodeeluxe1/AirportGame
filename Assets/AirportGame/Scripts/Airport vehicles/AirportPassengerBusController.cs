@@ -740,10 +740,8 @@ public class AirportPassengerBusController : MonoBehaviour
     {
         assignedPassengers.Clear();
         assignedPassengerSet.Clear();
-        nextPassengerRouteRetryTimes.Clear();
         onboardPassengers.Clear();
         deliveredPassengers.Clear();
-        routedPassengers.Clear();
         passengerSource = null;
         expectedPassengerCount = 0;
         passengerArrivalDeadline = double.PositiveInfinity;
