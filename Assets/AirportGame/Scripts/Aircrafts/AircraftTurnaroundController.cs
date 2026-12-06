@@ -15,7 +15,7 @@ public class AircraftTurnaroundController : MonoBehaviour
 {
     public static event Action<AircraftTurnaroundController> PassengersDeboardingStarted;
     public static event Action<AircraftTurnaroundController> PassengersDeboarded;
-    public static event Action<AircraftTurnaroundController> PassengersBoardingStarted;
+    public static event Action<AircraftTurnaroundController> BoardingReadyForDesk;
 
     private const float DeboardingStartDelaySeconds = 120f;
 
@@ -1467,7 +1467,7 @@ public class AircraftTurnaroundController : MonoBehaviour
         else if (taskType == TaskType.Boarding)
         {
             externalBoardingControlled = true;
-            PassengersBoardingStarted?.Invoke(this);
+            BoardingReadyForDesk?.Invoke(this);
         }
 
         Log(
