@@ -1,0 +1,736 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+[DisallowMultipleComponent]
+[RequireComponent(typeof(AirportGroundVehicleMovement))]
+[RequireComponent(typeof(AirportVehicleTrafficFollowing))]
+public class AirportPassengerBusController : MonoBehaviour
+{
+    private enum ShuttleState
+    {
+        Idle,
+        DrivingToTerminalStop,
+        LoadingPassengers,
+        DrivingToAircraftGate,
+        UnloadingPassengers,
+        ReturningHome
+    }
+
+    [Header("Debug")]
+    [SerializeField] private bool logToConsole;
+
+    [Header("Movement")]
+    [SerializeField] private AirportGroundVehicleMovement groundVehicleMovement;
+    [SerializeField] private AirportVehicleTrafficFollowing trafficFollowing;
+    [SerializeField] private PedestrianPathfinder pedestrianPathfinder;
+    [SerializeField, Min(0.1f)] private float passengerBoardingIntervalSeconds = 1f;
+    [SerializeField, Min(0.1f)] private float passengerDisembarkingIntervalSeconds = 1f;
+
+    [Header("Passenger Capacity")]
+    [SerializeField, Min(1)] private int passengerCapacity = 20;
+
+    [Header("Runtime Status")]
+    [SerializeField] private string currentStatus = "Idle";
+    [SerializeField] private string assignedOperationId;
+    [SerializeField] private int passengersWaitingOrApproaching;
+    [SerializeField] private int passengersOnboard;
+    [SerializeField] private int passengersDelivered;
+
+    private static readonly List<AirportPassengerBusController> activeBuses =
+        new List<AirportPassengerBusController>();
+
+    private readonly List<AirlinePassengerAgent> assignedPassengers =
+        new List<AirlinePassengerAgent>();
+    private readonly List<AirlinePassengerAgent> onboardPassengers =
+        new List<AirlinePassengerAgent>();
+    private readonly HashSet<AirlinePassengerAgent> deliveredPassengers =
+        new HashSet<AirlinePassengerAgent>();
+    private readonly HashSet<AirlinePassengerAgent> routedPassengers =
+        new HashSet<AirlinePassengerAgent>();
+
+    private ShuttleState state;
+    private AircraftTurnaroundController assignedAircraft;
+    private AircraftGate assignedGate;
+    private Transform terminalStopPoint;
+    private PlacedBuilding terminalStopBuilding;
+    private Transform aircraftStopPoint;
+    private PlacedBuilding aircraftGateFootprint;
+    private Transform homeSpawnPoint;
+    private GameObject runtimeHomeAnchor;
+    private float boardingIntervalRemaining;
+    private float disembarkingIntervalRemaining;
+
+    public event Action<AirportPassengerBusController> PassengersDeliveredToAircraft;
+
+    public bool IsBusy => state != ShuttleState.Idle;
+    public string CurrentStatus => currentStatus;
+    public string AssignedOperationId => assignedOperationId;
+    public int PassengerCapacity => Mathf.Max(1, passengerCapacity);
+    public int PassengersOnboard => onboardPassengers.Count;
+    public int PassengersDelivered => passengersDelivered;
+    public static IReadOnlyList<AirportPassengerBusController> ActiveBuses => activeBuses;
+
+    private void Awake()
+    {
+        ResolveComponents();
+
+        if (groundVehicleMovement == null)
+        {
+            LogError("AirportGroundVehicleMovement is missing.", this);
+            enabled = false;
+            return;
+        }
+
+        if (runtimeHomeAnchor == null)
+        {
+            runtimeHomeAnchor = new GameObject(name + "_PassengerBusHome");
+            runtimeHomeAnchor.hideFlags = HideFlags.HideAndDontSave;
+            runtimeHomeAnchor.transform.SetPositionAndRotation(
+                transform.position,
+                transform.rotation);
+            homeSpawnPoint = runtimeHomeAnchor.transform;
+            groundVehicleMovement.SetHomeArea(homeSpawnPoint);
+        }
+
+        passengerCapacity = Mathf.Max(1, passengerCapacity);
+        passengerBoardingIntervalSeconds =
+            Mathf.Max(0.1f, passengerBoardingIntervalSeconds);
+        passengerDisembarkingIntervalSeconds =
+            Mathf.Max(0.1f, passengerDisembarkingIntervalSeconds);
+    }
+
+    private void OnEnable()
+    {
+        if (!activeBuses.Contains(this))
+            activeBuses.Add(this);
+    }
+
+    private void OnDisable()
+    {
+        activeBuses.Remove(this);
+    }
+
+    private void OnDestroy()
+    {
+        activeBuses.Remove(this);
+
+        if (runtimeHomeAnchor != null)
+            Destroy(runtimeHomeAnchor);
+    }
+
+    private void ResolveComponents()
+    {
+        if (groundVehicleMovement == null)
+            groundVehicleMovement = GetComponent<AirportGroundVehicleMovement>();
+
+        if (trafficFollowing == null)
+            trafficFollowing = GetComponent<AirportVehicleTrafficFollowing>();
+
+        if (pedestrianPathfinder == null)
+            pedestrianPathfinder = FindAnyObjectByType<PedestrianPathfinder>();
+    }
+
+    /// <summary>
+    /// Supplies the live depot transform. Called by the depot spawner after
+    /// instantiating the bus so the home position follows a moved depot.
+    /// </summary>
+    public void SetHomeSpawnPoint(Transform spawnPoint)
+    {
+        if (spawnPoint == null)
+            return;
+
+        homeSpawnPoint = spawnPoint;
+
+        if (groundVehicleMovement == null)
+            ResolveComponents();
+
+        if (groundVehicleMovement != null)
+            groundVehicleMovement.SetHomeArea(spawnPoint);
+    }
+
+    /// <summary>
+    /// Dispatches this bus for one aircraft operation. Passengers are routed
+    /// to the terminal stop as they reach the end of their existing departure
+    /// journey. The coordinator starts aircraft boarding after the bus has
+    /// delivered the complete passenger group to the gate.
+    /// </summary>
+    public bool Dispatch(
+        AircraftTurnaroundController aircraft,
+        PlacedBuilding boardingDesk,
+        Transform terminalStop,
+        PlacedBuilding terminalStopFootprint,
+        IReadOnlyList<AirlinePassengerAgent> passengers)
+    {
+        if (IsBusy || aircraft == null || boardingDesk == null ||
+            terminalStop == null || passengers == null ||
+            passengers.Count == 0)
+        {
+            return false;
+        }
+
+        ResolveComponents();
+
+        if (groundVehicleMovement == null || pedestrianPathfinder == null)
+        {
+            LogWarning(
+                "Cannot dispatch: airport movement or pedestrian pathfinding is unavailable.",
+                this);
+            return false;
+        }
+
+        AircraftFlightIdentity identity =
+            aircraft.GetComponent<AircraftFlightIdentity>();
+
+        if (identity == null || !identity.IsInitialized ||
+            !identity.HasActualGate ||
+            !boardingDesk.UsesPassengerBusForAircraftGate(
+                identity.ActualGateStableId))
+        {
+            return false;
+        }
+
+        AircraftGateRegistry registry =
+            FindAnyObjectByType<AircraftGateRegistry>();
+
+        if (registry == null ||
+            !registry.TryGetGate(identity.ActualGateStableId, out assignedGate) ||
+            assignedGate == null)
+        {
+            LogWarning(
+                "Cannot dispatch: the aircraft's actual gate could not be resolved.",
+                aircraft);
+            return false;
+        }
+
+        aircraftStopPoint = FindChildPoint(
+            assignedGate.transform,
+            "PassengerBusStopPoint");
+
+        if (aircraftStopPoint == null)
+        {
+            LogWarning(
+                $"Gate '{assignedGate.name}' has no PassengerBusStopPoint child.",
+                assignedGate);
+            return false;
+        }
+
+        assignedAircraft = aircraft;
+        assignedOperationId = identity.OperationId;
+        terminalStopPoint = terminalStop;
+        terminalStopBuilding = terminalStopFootprint;
+        aircraftGateFootprint = assignedGate.GetComponentInParent<PlacedBuilding>();
+
+        assignedPassengers.Clear();
+        onboardPassengers.Clear();
+        deliveredPassengers.Clear();
+        routedPassengers.Clear();
+
+        for (int i = 0; i < passengers.Count; i++)
+        {
+            AirlinePassengerAgent passenger = passengers[i];
+            if (passenger == null ||
+                passenger.FlightOperationId != assignedOperationId ||
+                assignedPassengers.Contains(passenger))
+                continue;
+
+            assignedPassengers.Add(passenger);
+        }
+
+        if (assignedPassengers.Count == 0)
+        {
+            ClearAssignment();
+            return false;
+        }
+
+        if (!groundVehicleMovement.MoveTo(
+                terminalStopPoint.position,
+                terminalStopPoint))
+        {
+            LogWarning(
+                "Could not start the route to the terminal passenger bus stop. " +
+                groundVehicleMovement.MovementStatus,
+                this);
+            ClearAssignment();
+            return false;
+        }
+
+        state = ShuttleState.DrivingToTerminalStop;
+        currentStatus = "Driving to terminal bus stop";
+        boardingIntervalRemaining = 0f;
+        disembarkingIntervalRemaining = 0f;
+
+        Log(
+            $"Dispatched for flight {assignedOperationId}; " +
+            $"{assignedPassengers.Count} passenger(s), capacity {PassengerCapacity}.",
+            this);
+
+        return true;
+    }
+
+    /// <summary>
+    /// Selects the nearest idle airport passenger bus and dispatches it.
+    /// Returns false when no suitable bus is available.
+    /// </summary>
+    public static bool TryDispatch(
+        AircraftTurnaroundController aircraft,
+        PlacedBuilding boardingDesk,
+        Transform terminalStop,
+        PlacedBuilding terminalStopFootprint,
+        IReadOnlyList<AirlinePassengerAgent> passengers)
+    {
+        AirportPassengerBusController selectedBus = null;
+        float bestDistance = float.MaxValue;
+
+        for (int i = activeBuses.Count - 1; i >= 0; i--)
+        {
+            AirportPassengerBusController bus = activeBuses[i];
+            if (bus == null || !bus.isActiveAndEnabled)
+            {
+                activeBuses.RemoveAt(i);
+                continue;
+            }
+
+            if (bus.IsBusy)
+                continue;
+
+            float distance =
+                (bus.transform.position - terminalStop.position).sqrMagnitude;
+
+            if (distance < bestDistance)
+            {
+                bestDistance = distance;
+                selectedBus = bus;
+            }
+        }
+
+        return selectedBus != null &&
+               selectedBus.Dispatch(
+                   aircraft,
+                   boardingDesk,
+                   terminalStop,
+                   terminalStopFootprint,
+                   passengers);
+    }
+
+    private void Update()
+    {
+        if (state == ShuttleState.Idle)
+            return;
+
+        RoutePassengersWhoReachedTerminal();
+
+        switch (state)
+        {
+            case ShuttleState.DrivingToTerminalStop:
+                if (HandleMovementResult())
+                {
+                    state = ShuttleState.LoadingPassengers;
+                    currentStatus = "Waiting for passengers at terminal stop";
+                    boardingIntervalRemaining = 0f;
+                }
+                break;
+
+            case ShuttleState.LoadingPassengers:
+                UpdatePassengerLoading();
+                break;
+
+            case ShuttleState.DrivingToAircraftGate:
+                if (HandleMovementResult())
+                {
+                    state = ShuttleState.UnloadingPassengers;
+                    currentStatus = "Unloading passengers at aircraft";
+                    disembarkingIntervalRemaining = 0f;
+                }
+                break;
+
+            case ShuttleState.UnloadingPassengers:
+                UpdatePassengerUnloading();
+                break;
+
+            case ShuttleState.ReturningHome:
+                if (HandleMovementResult())
+                    CompleteReturnHome();
+                break;
+        }
+
+        RefreshRuntimeCounts();
+    }
+
+    private void RoutePassengersWhoReachedTerminal()
+    {
+        if (state == ShuttleState.ReturningHome ||
+            state == ShuttleState.Idle ||
+            terminalStopPoint == null)
+            return;
+
+        for (int i = 0; i < assignedPassengers.Count; i++)
+        {
+            AirlinePassengerAgent passenger = assignedPassengers[i];
+            if (!IsEligibleDeparturePassenger(passenger) ||
+                deliveredPassengers.Contains(passenger) ||
+                onboardPassengers.Contains(passenger))
+                continue;
+
+            if (passenger.State == AirlinePassengerAgent.JourneyState.WalkingToBusStop ||
+                passenger.State == AirlinePassengerAgent.JourneyState.WaitingForBus)
+            {
+                routedPassengers.Add(passenger);
+                continue;
+            }
+
+            if (passenger.State != AirlinePassengerAgent.JourneyState.AtTerminal)
+            {
+                routedPassengers.Remove(passenger);
+                continue;
+            }
+
+            if (routedPassengers.Contains(passenger))
+                continue;
+
+            if (!pedestrianPathfinder.TryFindBusStopWaitingPosition(
+                    terminalStopPoint.position,
+                    UnityEngine.Random.Range(-2.5f, 2.5f),
+                    UnityEngine.Random.Range(1.1f, 2.2f),
+                    8,
+                    out Vector3 waitingPosition))
+            {
+                continue;
+            }
+
+            if (passenger.WalkToAirportShuttleStop(
+                    waitingPosition,
+                    terminalStopBuilding))
+            {
+                routedPassengers.Add(passenger);
+            }
+        }
+    }
+
+    private void UpdatePassengerLoading()
+    {
+        if (onboardPassengers.Count >= PassengerCapacity)
+        {
+            BeginDriveToAircraft();
+            return;
+        }
+
+        boardingIntervalRemaining -= GameTimeManager.SimulationDeltaTime;
+        if (boardingIntervalRemaining > 0f)
+            return;
+
+        AirlinePassengerAgent passengerToBoard = null;
+
+        for (int i = 0; i < assignedPassengers.Count; i++)
+        {
+            AirlinePassengerAgent passenger = assignedPassengers[i];
+            if (passenger != null &&
+                !deliveredPassengers.Contains(passenger) &&
+                !onboardPassengers.Contains(passenger) &&
+                passenger.CanBoardBus)
+            {
+                passengerToBoard = passenger;
+                break;
+            }
+        }
+
+        if (passengerToBoard != null)
+        {
+            passengerToBoard.PauseWaitingForBusNeedsForBoarding();
+            passengerToBoard.BeginBoarding();
+
+            if (passengerToBoard.BoardBus(transform))
+            {
+                onboardPassengers.Add(passengerToBoard);
+                boardingIntervalRemaining = passengerBoardingIntervalSeconds;
+            }
+            else
+            {
+                boardingIntervalRemaining = 0.25f;
+            }
+
+            if (onboardPassengers.Count >= PassengerCapacity)
+            {
+                BeginDriveToAircraft();
+                return;
+            }
+        }
+
+        if (onboardPassengers.Count > 0 &&
+            !HasPassengersStillApproachingStop())
+        {
+            BeginDriveToAircraft();
+            return;
+        }
+
+        if (onboardPassengers.Count == 0 &&
+            !HasAnyPassengerStillExpected())
+        {
+            BeginReturnHome();
+        }
+    }
+
+    private bool HasPassengersStillApproachingStop()
+    {
+        for (int i = 0; i < assignedPassengers.Count; i++)
+        {
+            AirlinePassengerAgent passenger = assignedPassengers[i];
+            if (!IsEligibleDeparturePassenger(passenger) ||
+                deliveredPassengers.Contains(passenger) ||
+                onboardPassengers.Contains(passenger))
+                continue;
+
+            if (passenger.State != AirlinePassengerAgent.JourneyState.WaitingForBus)
+                return true;
+        }
+
+        return false;
+    }
+
+    private bool HasAnyPassengerStillExpected()
+    {
+        for (int i = 0; i < assignedPassengers.Count; i++)
+        {
+            AirlinePassengerAgent passenger = assignedPassengers[i];
+            if (IsEligibleDeparturePassenger(passenger) &&
+                !deliveredPassengers.Contains(passenger) &&
+                !onboardPassengers.Contains(passenger))
+                return true;
+        }
+
+        return false;
+    }
+
+    private bool IsEligibleDeparturePassenger(AirlinePassengerAgent passenger)
+    {
+        if (passenger == null ||
+            passenger.FlightOperationId != assignedOperationId ||
+            passenger.State == AirlinePassengerAgent.JourneyState.OnAircraft ||
+            passenger.State == AirlinePassengerAgent.JourneyState.Completed ||
+            passenger.State == AirlinePassengerAgent.JourneyState.Abandoned)
+            return false;
+
+        PassengerJourneyController journey =
+            passenger.GetComponent<PassengerJourneyController>();
+
+        return journey != null &&
+               journey.Direction == PassengerJourneyController.JourneyDirection.Departure;
+    }
+
+    private void BeginDriveToAircraft()
+    {
+        if (onboardPassengers.Count == 0)
+            return;
+
+        if (assignedGate == null || aircraftStopPoint == null)
+        {
+            LogWarning("Cannot reach the aircraft: the assigned gate stop point is missing.", this);
+            BeginReturnHome();
+            return;
+        }
+
+        if (!groundVehicleMovement.MoveTo(
+                aircraftStopPoint.position,
+                aircraftStopPoint,
+                assignedGate.gameObject))
+        {
+            LogWarning(
+                "Could not start the route to the aircraft gate. " +
+                groundVehicleMovement.MovementStatus,
+                this);
+            BeginReturnHome();
+            return;
+        }
+
+        state = ShuttleState.DrivingToAircraftGate;
+        currentStatus = "Driving to aircraft gate";
+    }
+
+    private void UpdatePassengerUnloading()
+    {
+        if (onboardPassengers.Count == 0)
+        {
+            if (passengersDelivered >= assignedPassengers.Count ||
+                !HasAnyPassengerStillExpected())
+            {
+                PassengersDeliveredToAircraft?.Invoke(this);
+                BeginReturnHome();
+            }
+            else
+            {
+                BeginNextPickupTrip();
+            }
+
+            return;
+        }
+
+        disembarkingIntervalRemaining -= GameTimeManager.SimulationDeltaTime;
+        if (disembarkingIntervalRemaining > 0f)
+            return;
+
+        AirlinePassengerAgent passenger = onboardPassengers[0];
+        if (passenger == null)
+        {
+            onboardPassengers.RemoveAt(0);
+            disembarkingIntervalRemaining = 0f;
+            return;
+        }
+
+        if (passenger.DisembarkAtAircraftGate(
+                aircraftStopPoint.position,
+                aircraftGateFootprint))
+        {
+            onboardPassengers.RemoveAt(0);
+            deliveredPassengers.Add(passenger);
+            passengersDelivered++;
+            disembarkingIntervalRemaining = passengerDisembarkingIntervalSeconds;
+        }
+        else
+        {
+            disembarkingIntervalRemaining = 0.25f;
+        }
+    }
+
+    private void BeginNextPickupTrip()
+    {
+        if (terminalStopPoint == null ||
+            !groundVehicleMovement.MoveTo(
+                terminalStopPoint.position,
+                terminalStopPoint))
+        {
+            LogWarning(
+                "Could not start the next pickup trip to the terminal bus stop.",
+                this);
+            BeginReturnHome();
+            return;
+        }
+
+        state = ShuttleState.DrivingToTerminalStop;
+        currentStatus = "Returning to terminal for next passenger group";
+    }
+
+    private bool HandleMovementResult()
+    {
+        if (groundVehicleMovement == null || groundVehicleMovement.IsMoving)
+            return false;
+
+        if (groundVehicleMovement.MovementStatus == "Arrived")
+            return true;
+
+        if (groundVehicleMovement.MovementStatus.StartsWith("Failed:"))
+        {
+            LogWarning(
+                "Passenger bus movement failed: " +
+                groundVehicleMovement.MovementStatus,
+                this);
+            BeginReturnHome();
+        }
+
+        return false;
+    }
+
+    private void BeginReturnHome()
+    {
+        if (homeSpawnPoint == null)
+        {
+            LogWarning("Cannot return to depot: home spawn point is missing.", this);
+            FinishAssignment();
+            return;
+        }
+
+        if (groundVehicleMovement == null ||
+            !groundVehicleMovement.MoveTo(
+                homeSpawnPoint.position,
+                homeSpawnPoint))
+        {
+            LogWarning("Could not start the return route to the passenger bus depot.", this);
+            FinishAssignment();
+            return;
+        }
+
+        state = ShuttleState.ReturningHome;
+        currentStatus = "Returning to passenger bus depot";
+    }
+
+    private void CompleteReturnHome()
+    {
+        currentStatus = "Idle at passenger bus depot";
+        FinishAssignment();
+    }
+
+    private void FinishAssignment()
+    {
+        assignedPassengers.Clear();
+        onboardPassengers.Clear();
+        deliveredPassengers.Clear();
+        routedPassengers.Clear();
+        assignedAircraft = null;
+        assignedGate = null;
+        terminalStopPoint = null;
+        terminalStopBuilding = null;
+        aircraftStopPoint = null;
+        aircraftGateFootprint = null;
+        assignedOperationId = null;
+        state = ShuttleState.Idle;
+    }
+
+    private void ClearAssignment()
+    {
+        if (groundVehicleMovement != null)
+            groundVehicleMovement.StopMovement();
+
+        FinishAssignment();
+        currentStatus = "Idle";
+    }
+
+    private static Transform FindChildPoint(Transform root, string pointName)
+    {
+        if (root == null)
+            return null;
+
+        if (root.name == pointName)
+            return root;
+
+        for (int i = 0; i < root.childCount; i++)
+        {
+            Transform found = FindChildPoint(root.GetChild(i), pointName);
+            if (found != null)
+                return found;
+        }
+
+        return null;
+    }
+
+    private void RefreshRuntimeCounts()
+    {
+        int waitingOrApproaching = 0;
+        for (int i = 0; i < assignedPassengers.Count; i++)
+        {
+            AirlinePassengerAgent passenger = assignedPassengers[i];
+            if (passenger != null &&
+                !deliveredPassengers.Contains(passenger) &&
+                !onboardPassengers.Contains(passenger))
+                waitingOrApproaching++;
+        }
+
+        passengersWaitingOrApproaching = waitingOrApproaching;
+        passengersOnboard = onboardPassengers.Count;
+        passengersDelivered = deliveredPassengers.Count;
+    }
+
+    private void Log(object message, UnityEngine.Object context = null)
+    {
+        if (logToConsole)
+            Debug.Log(message, context != null ? context : this);
+    }
+
+    private void LogWarning(object message, UnityEngine.Object context = null)
+    {
+        Debug.LogWarning(message, context != null ? context : this);
+    }
+
+    private void LogError(object message, UnityEngine.Object context = null)
+    {
+        Debug.LogError(message, context != null ? context : this);
+    }
+}
