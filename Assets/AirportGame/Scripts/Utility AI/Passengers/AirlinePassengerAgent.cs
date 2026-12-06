@@ -490,9 +490,9 @@ public class AirlinePassengerAgent : MonoBehaviour
             passengerJourney.CurrentStage == PassengerJourneyController.JourneyStage.CheckIn &&
             passengerJourney.HasLuggage;
 
-        InteractionProvider provider;
-        PlacedBuilding stationBuilding;
-        string selectedCompatibilityKey;
+        InteractionProvider provider = null;
+        PlacedBuilding stationBuilding = null;
+        string selectedCompatibilityKey = null;
         bool foundStation;
 
         if (requiredRole == PassengerJourneyStationRole.BoardingDesk)
