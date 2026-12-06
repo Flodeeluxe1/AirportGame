@@ -254,32 +254,32 @@ public class AirportGroundVehicleMovement : MonoBehaviour
     }
 
     /// <summary>
-    /// Movement to a specific gate. Only this gate's footprint is
-    /// permitted as an obstacle along this route.
+    /// Movement to a destination building. Its complete registered
+    /// grid footprint is permitted along this route.
     /// </summary>
     public bool MoveTo(
         Vector3 worldDestination,
-        GameObject destinationGate)
+        GameObject destinationFootprintOwner)
     {
         return MoveToInternal(
             worldDestination,
             null,
-            destinationGate);
+            destinationFootprintOwner);
     }
 
     /// <summary>
     /// Movement with both a final facing direction and a permitted
-    /// destination gate.
+    /// destination building footprint.
     /// </summary>
     public bool MoveTo(
         Vector3 worldDestination,
         Transform facingTransform,
-        GameObject destinationGate)
+        GameObject destinationFootprintOwner)
     {
         return MoveToInternal(
             worldDestination,
             facingTransform,
-            destinationGate);
+            destinationFootprintOwner);
     }
 
     private bool MoveToInternal(
