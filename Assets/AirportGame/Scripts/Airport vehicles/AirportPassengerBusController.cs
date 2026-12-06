@@ -171,7 +171,10 @@ public class AirportPassengerBusController : MonoBehaviour
             ResolveComponents();
 
         if (groundVehicleMovement != null)
+        {
             groundVehicleMovement.SetHomeArea(spawnPoint);
+            groundVehicleMovement.RefreshMovementHeight();
+        }
     }
 
     /// <summary>
