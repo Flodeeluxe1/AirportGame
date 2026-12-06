@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
@@ -18,6 +19,7 @@ public class BoardingDeskInfoPanelUIController : MonoBehaviour
     [SerializeField] private DoorInfoPanelUIController doorInfoPanel;
     [SerializeField] private RoomInfoPanelUIController roomInfoPanel;
     [SerializeField] private CargoTugLotShopUIController cargoTugPanel;
+    [SerializeField] private AircraftGateRegistry gateRegistry;
 
     [Header("Double Click")]
     [SerializeField, Min(0.1f)] private float doubleClickSeconds = 0.35f;
@@ -37,13 +39,29 @@ public class BoardingDeskInfoPanelUIController : MonoBehaviour
     private VisualElement root;
     private VisualElement panel;
     private Label deskNameLabel;
-    private Label assignedGatesLabel;
+    private VisualElement assignedGatesContainer;
     private Button assignGateButton;
+    private Label selectionStatusLabel;
+    private Button cancelSelectionButton;
 
     private PlacedBuilding selectedDesk;
     private PlacedBuilding previousClickedDesk;
     private float previousClickTime = -10f;
     private bool isOpen;
+    private bool isSelectingGate;
+    private readonly RaycastHit[] selectionHits = new RaycastHit[24];
+    private readonly MaterialPropertyBlock highlightBlock = new MaterialPropertyBlock();
+    private readonly List<Renderer> highlightedRenderers = new List<Renderer>();
+    private readonly List<MaterialPropertyBlock> originalRendererBlocks =
+        new List<MaterialPropertyBlock>();
+    private AircraftGate hoveredGate;
+
+    public static bool IsGateSelectionMode { get; private set; }
+
+    private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+    private static readonly int ColorId = Shader.PropertyToID("_Color");
+    private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
+    private static readonly Color GateHoverColor = new Color(0.15f, 0.9f, 1f, 1f);
 
     private const string BoardingDeskDefinitionId = "airport.boarding.desk";
 
@@ -65,6 +83,12 @@ public class BoardingDeskInfoPanelUIController : MonoBehaviour
     {
         if (isOpen && selectedDesk == null)
             ClosePanel();
+
+        if (isSelectingGate)
+        {
+            UpdateGateSelection();
+            return;
+        }
 
         if (Mouse.current == null || !Mouse.current.leftButton.wasPressedThisFrame)
             return;
@@ -97,6 +121,149 @@ public class BoardingDeskInfoPanelUIController : MonoBehaviour
             OpenForBoardingDesk(clickedDesk);
     }
 
+    private void UpdateGateSelection()
+    {
+        if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
+        {
+            CancelGateSelection();
+            return;
+        }
+
+        if (Mouse.current == null)
+            return;
+
+        Vector2 mousePosition = Mouse.current.position.ReadValue();
+        AircraftGate gateUnderMouse = GetAircraftGateAtMouse(mousePosition);
+        UpdateHoveredGate(gateUnderMouse);
+
+        if (!Mouse.current.leftButton.wasPressedThisFrame ||
+            IsPointerOverPanel(mousePosition) ||
+            (doorInfoPanel != null && doorInfoPanel.IsPointerOverPanel(mousePosition)) ||
+            (roomInfoPanel != null && roomInfoPanel.IsPointerOverPanel(mousePosition)) ||
+            (cargoTugPanel != null && cargoTugPanel.IsPointerOverPanel(mousePosition)))
+            return;
+
+        if (gateUnderMouse == null)
+        {
+            if (logToConsole)
+                Debug.LogWarning("Gate selection: click a placed aircraft gate.", this);
+            return;
+        }
+
+        if (selectedDesk == null)
+        {
+            CancelGateSelection();
+            return;
+        }
+
+        bool added = selectedDesk.AddAssignedAircraftGate(gateUnderMouse.StableId);
+        if (logToConsole)
+            Debug.Log(added
+                ? $"Assigned {gateUnderMouse.DisplayName} to {selectedDesk.name}."
+                : $"{gateUnderMouse.DisplayName} is already assigned to this boarding desk.", this);
+
+        CancelGateSelection();
+        RefreshPanel();
+    }
+
+    private AircraftGate GetAircraftGateAtMouse(Vector2 screenPosition)
+    {
+        if (mainCamera == null)
+            return null;
+
+        Ray ray = mainCamera.ScreenPointToRay(screenPosition);
+        int hitCount = Physics.RaycastNonAlloc(ray, selectionHits, 1000f);
+        System.Array.Sort(selectionHits, 0, hitCount,
+            Comparer<RaycastHit>.Create((a, b) => a.distance.CompareTo(b.distance)));
+
+        for (int i = 0; i < hitCount; i++)
+        {
+            PlacedBuilding building =
+                selectionHits[i].collider.GetComponentInParent<PlacedBuilding>();
+            if (building == null)
+                continue;
+
+            AircraftGate gate = building.GetComponent<AircraftGate>();
+            return gate != null && gate.TryGetGridOrigin(out _) ? gate : null;
+        }
+
+        return null;
+    }
+
+    private void BeginGateSelection()
+    {
+        if (!isOpen || selectedDesk == null)
+            return;
+
+        isSelectingGate = true;
+        IsGateSelectionMode = true;
+        previousClickedDesk = null;
+        previousClickTime = -10f;
+        selectionStatusLabel.text = "Click an aircraft gate in the airport.";
+        selectionStatusLabel.style.display = DisplayStyle.Flex;
+        cancelSelectionButton.style.display = DisplayStyle.Flex;
+        assignGateButton.SetEnabled(false);
+    }
+
+    private void CancelGateSelection()
+    {
+        isSelectingGate = false;
+        IsGateSelectionMode = false;
+        UpdateHoveredGate(null);
+
+        if (selectionStatusLabel != null)
+            selectionStatusLabel.style.display = DisplayStyle.None;
+        if (cancelSelectionButton != null)
+            cancelSelectionButton.style.display = DisplayStyle.None;
+        if (assignGateButton != null)
+            assignGateButton.SetEnabled(isOpen && selectedDesk != null);
+    }
+
+    private void UpdateHoveredGate(AircraftGate gate)
+    {
+        if (hoveredGate == gate)
+            return;
+
+        RestoreHoveredGateHighlight();
+        hoveredGate = gate;
+
+        if (hoveredGate == null)
+            return;
+
+        Renderer[] renderers = hoveredGate.GetComponentsInChildren<Renderer>();
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            Renderer renderer = renderers[i];
+            if (renderer == null)
+                continue;
+
+            MaterialPropertyBlock original = new MaterialPropertyBlock();
+            renderer.GetPropertyBlock(original);
+            originalRendererBlocks.Add(original);
+            highlightedRenderers.Add(renderer);
+
+            renderer.GetPropertyBlock(highlightBlock);
+            highlightBlock.SetColor(BaseColorId, GateHoverColor);
+            highlightBlock.SetColor(ColorId, GateHoverColor);
+            highlightBlock.SetColor(EmissionColorId, GateHoverColor * 0.35f);
+            renderer.SetPropertyBlock(highlightBlock);
+            highlightBlock.Clear();
+        }
+    }
+
+    private void RestoreHoveredGateHighlight()
+    {
+        for (int i = 0; i < highlightedRenderers.Count; i++)
+        {
+            if (highlightedRenderers[i] != null)
+                highlightedRenderers[i].SetPropertyBlock(originalRendererBlocks[i]);
+        }
+
+        highlightedRenderers.Clear();
+        originalRendererBlocks.Clear();
+        hoveredGate = null;
+    }
+
     private void ResolveReferences()
     {
         if (uiDocument == null) uiDocument = GetComponent<UIDocument>();
@@ -105,6 +272,7 @@ public class BoardingDeskInfoPanelUIController : MonoBehaviour
         if (doorInfoPanel == null) doorInfoPanel = FindAnyObjectByType<DoorInfoPanelUIController>();
         if (roomInfoPanel == null) roomInfoPanel = FindAnyObjectByType<RoomInfoPanelUIController>();
         if (cargoTugPanel == null) cargoTugPanel = FindAnyObjectByType<CargoTugLotShopUIController>();
+        if (gateRegistry == null) gateRegistry = FindAnyObjectByType<AircraftGateRegistry>();
     }
 
     private PlacedBuilding GetBoardingDeskAtMouse(Vector2 screenPosition)
@@ -205,25 +373,31 @@ public class BoardingDeskInfoPanelUIController : MonoBehaviour
         assignmentCard.style.minWidth = 0;
         scroll.Add(assignmentCard);
 
-        assignedGatesLabel = CreateLabel("No aircraft gates assigned yet.", 13, false);
-        assignedGatesLabel.style.color = secondaryTextColor;
-        assignedGatesLabel.style.whiteSpace = WhiteSpace.Normal;
-        assignmentCard.Add(assignedGatesLabel);
+        assignedGatesContainer = new VisualElement();
+        assignedGatesContainer.style.minWidth = 0;
+        assignmentCard.Add(assignedGatesContainer);
 
         assignGateButton = new Button { text = "Assign aircraft gate" };
         assignGateButton.style.width = Length.Percent(100);
         assignGateButton.style.height = 36;
         assignGateButton.style.color = primaryTextColor;
         assignGateButton.style.backgroundColor = assignButtonColor;
-        assignGateButton.SetEnabled(false);
+        assignGateButton.clicked += BeginGateSelection;
         scroll.Add(assignGateButton);
 
-        Label nextStepNote = CreateLabel(
-            "Gate selection will be enabled here in the next step.", 12, false);
-        nextStepNote.style.color = secondaryTextColor;
-        nextStepNote.style.whiteSpace = WhiteSpace.Normal;
-        nextStepNote.style.marginTop = 8;
-        scroll.Add(nextStepNote);
+        selectionStatusLabel = CreateLabel("Click an aircraft gate in the airport.", 12, false);
+        selectionStatusLabel.style.color = new Color(0.45f, 0.82f, 1f, 1f);
+        selectionStatusLabel.style.whiteSpace = WhiteSpace.Normal;
+        selectionStatusLabel.style.marginTop = 8;
+        selectionStatusLabel.style.display = DisplayStyle.None;
+        scroll.Add(selectionStatusLabel);
+
+        cancelSelectionButton = new Button(CancelGateSelection) { text = "Cancel" };
+        cancelSelectionButton.style.width = Length.Percent(100);
+        cancelSelectionButton.style.height = 32;
+        cancelSelectionButton.style.marginTop = 6;
+        cancelSelectionButton.style.display = DisplayStyle.None;
+        scroll.Add(cancelSelectionButton);
 
         root.Add(panel);
     }
@@ -250,6 +424,7 @@ public class BoardingDeskInfoPanelUIController : MonoBehaviour
             return;
 
         ResolveReferences();
+        CancelGateSelection();
         selectedDesk = desk;
 
         if (doorInfoPanel != null) doorInfoPanel.ClosePanel();
@@ -265,6 +440,7 @@ public class BoardingDeskInfoPanelUIController : MonoBehaviour
 
     public void ClosePanel()
     {
+        CancelGateSelection();
         isOpen = false;
         selectedDesk = null;
         if (panel != null)
@@ -285,12 +461,63 @@ public class BoardingDeskInfoPanelUIController : MonoBehaviour
             ? selectedDesk.Definition.displayName
             : selectedDesk.gameObject.name;
 
-        assignedGatesLabel.text = "No aircraft gates assigned yet.";
+        assignedGatesContainer.Clear();
+        IReadOnlyList<string> assignedGateIds = selectedDesk.AssignedAircraftGateIds;
+        if (assignedGateIds == null || assignedGateIds.Count == 0)
+        {
+            Label empty = CreateLabel("No aircraft gates assigned yet.", 13, false);
+            empty.style.color = secondaryTextColor;
+            assignedGatesContainer.Add(empty);
+        }
+        else
+        {
+            for (int i = 0; i < assignedGateIds.Count; i++)
+            {
+                string gateId = assignedGateIds[i];
+                string gateName = gateId;
+                if (gateRegistry != null &&
+                    gateRegistry.TryGetGate(gateId, out AircraftGate assignedGate) &&
+                    assignedGate != null)
+                {
+                    gateName = assignedGate.DisplayName;
+                }
+                else
+                {
+                    gateName = "Unavailable gate (" + gateId + ")";
+                }
+
+                VisualElement row = new VisualElement();
+                row.style.flexDirection = FlexDirection.Row;
+                row.style.alignItems = Align.Center;
+                row.style.justifyContent = Justify.SpaceBetween;
+                row.style.marginBottom = 6;
+
+                Label name = CreateLabel(gateName, 13, false);
+                name.style.flexGrow = 1;
+                name.style.whiteSpace = WhiteSpace.Normal;
+                row.Add(name);
+
+                string idToRemove = gateId;
+                Button remove = new Button(() =>
+                {
+                    selectedDesk.RemoveAssignedAircraftGate(idToRemove);
+                    RefreshPanel();
+                }) { text = "Remove" };
+                remove.style.height = 28;
+                remove.style.color = primaryTextColor;
+                remove.style.backgroundColor = closeButtonColor;
+                row.Add(remove);
+                assignedGatesContainer.Add(row);
+            }
+        }
+
+        assignGateButton.SetEnabled(!isSelectingGate);
     }
 
     private void OnDisable()
     {
         ClosePanel();
+        RestoreHoveredGateHighlight();
     }
 
     private void LogError(object message, UnityEngine.Object context = null)
