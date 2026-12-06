@@ -213,6 +213,13 @@ public class BoardingDeskInfoPanelUIController : MonoBehaviour
         if (!isOpen || selectedDesk == null)
             return;
 
+        if (buildController != null && buildController.IsBuilding)
+        {
+            selectionStatusLabel.text = "Exit building mode before selecting an aircraft gate.";
+            selectionStatusLabel.style.display = DisplayStyle.Flex;
+            return;
+        }
+
         isSelectingGate = true;
         IsGateSelectionMode = true;
         previousClickedDesk = null;
