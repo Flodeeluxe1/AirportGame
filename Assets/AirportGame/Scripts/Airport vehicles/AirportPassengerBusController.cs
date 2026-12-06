@@ -46,13 +46,8 @@ public class AirportPassengerBusController : MonoBehaviour
         new List<AirlinePassengerAgent>();
     private readonly HashSet<AirlinePassengerAgent> deliveredPassengers =
         new HashSet<AirlinePassengerAgent>();
-    private readonly HashSet<AirlinePassengerAgent> routedPassengers =
-        new HashSet<AirlinePassengerAgent>();
     private readonly HashSet<AirlinePassengerAgent> assignedPassengerSet =
         new HashSet<AirlinePassengerAgent>();
-    private readonly Dictionary<AirlinePassengerAgent, double>
-        nextPassengerRouteRetryTimes =
-            new Dictionary<AirlinePassengerAgent, double>();
     private IReadOnlyList<AirlinePassengerAgent> passengerSource;
     private int expectedPassengerCount;
     private double passengerArrivalDeadline = double.PositiveInfinity;
@@ -78,6 +73,8 @@ public class AirportPassengerBusController : MonoBehaviour
     public string CurrentStatus => currentStatus;
     public string AssignedOperationId => assignedOperationId;
     public AircraftTurnaroundController AssignedAircraft => assignedAircraft;
+    public Transform TerminalStopPoint => terminalStopPoint;
+    public PlacedBuilding TerminalStopBuilding => terminalStopBuilding;
     public int PassengerCapacity => Mathf.Max(1, passengerCapacity);
     public int PassengersOnboard => onboardPassengers.Count;
     public int PassengersDelivered => passengersDelivered;
@@ -255,10 +252,8 @@ public class AirportPassengerBusController : MonoBehaviour
 
         assignedPassengers.Clear();
         assignedPassengerSet.Clear();
-        nextPassengerRouteRetryTimes.Clear();
         onboardPassengers.Clear();
         deliveredPassengers.Clear();
-        routedPassengers.Clear();
         passengerSource = passengers;
         expectedPassengerCount = Mathf.Max(passengers.Count, expectedPassengers);
         passengerArrivalDeadline = double.PositiveInfinity;
@@ -413,8 +408,6 @@ public class AirportPassengerBusController : MonoBehaviour
             passengerArrivalDeadline = double.PositiveInfinity;
         }
 
-        RoutePassengersWhoReachedTerminal();
-
         switch (state)
         {
             case ShuttleState.DrivingToTerminalStop:
@@ -467,86 +460,6 @@ public class AirportPassengerBusController : MonoBehaviour
                 continue;
 
             assignedPassengers.Add(passenger);
-        }
-    }
-
-    private void RoutePassengersWhoReachedTerminal()
-    {
-        // Only release passengers towards the stop while the bus is
-        // physically waiting there. During later trips, remaining passengers
-        // stay at their gate until the bus returns and is ready again.
-        if (state != ShuttleState.LoadingPassengers ||
-            terminalStopPoint == null)
-            return;
-
-        for (int i = 0; i < assignedPassengers.Count; i++)
-        {
-            AirlinePassengerAgent passenger = assignedPassengers[i];
-            if (!IsEligibleDeparturePassenger(passenger) ||
-                deliveredPassengers.Contains(passenger) ||
-                onboardPassengers.Contains(passenger))
-                continue;
-
-            if (passenger.State == AirlinePassengerAgent.JourneyState.WalkingToBusStop ||
-                passenger.State == AirlinePassengerAgent.JourneyState.WaitingForBus)
-            {
-                routedPassengers.Add(passenger);
-                nextPassengerRouteRetryTimes.Remove(passenger);
-                continue;
-            }
-
-            PassengerJourneyController journey =
-                passenger.GetComponent<PassengerJourneyController>();
-            bool approachingBoardingGate =
-                passenger.State == AirlinePassengerAgent.JourneyState.WalkingToTerminal &&
-                journey != null &&
-                journey.CurrentStage ==
-                    PassengerJourneyController.JourneyStage.TravellingToBoardingGate;
-            bool alreadyAtBoardingGate =
-                passenger.State == AirlinePassengerAgent.JourneyState.AtTerminal &&
-                journey != null &&
-                journey.CurrentStage ==
-                    PassengerJourneyController.JourneyStage.AtBoardingGate;
-
-            if (!approachingBoardingGate && !alreadyAtBoardingGate)
-            {
-                routedPassengers.Remove(passenger);
-                nextPassengerRouteRetryTimes.Remove(passenger);
-                continue;
-            }
-
-            // Intercept the gate-bound walk while it is still in progress.
-            // If the shuttle-stop route fails, retry it after a short delay.
-            routedPassengers.Remove(passenger);
-            if (nextPassengerRouteRetryTimes.TryGetValue(
-                    passenger, out double retryAt) &&
-                GameTimeManager.SimulationTime < retryAt)
-                continue;
-
-            if (!pedestrianPathfinder.TryFindBusStopWaitingPosition(
-                    terminalStopPoint.position,
-                    UnityEngine.Random.Range(-2.5f, 2.5f),
-                    UnityEngine.Random.Range(1.1f, 2.2f),
-                    8,
-                    out Vector3 waitingPosition))
-            {
-                nextPassengerRouteRetryTimes[passenger] =
-                    GameTimeManager.SimulationTime + 10d;
-                continue;
-            }
-
-            if (passenger.WalkToAirportShuttleStop(
-                    waitingPosition,
-                    terminalStopBuilding))
-            {
-                routedPassengers.Add(passenger);
-                nextPassengerRouteRetryTimes.Remove(passenger);
-            }
-            else
-            {
-                nextPassengerRouteRetryTimes[passenger] =
-                    GameTimeManager.SimulationTime + 10d;
-            }
         }
     }
 
