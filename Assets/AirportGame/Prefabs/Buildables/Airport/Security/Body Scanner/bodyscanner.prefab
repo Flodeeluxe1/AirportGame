@@ -217,6 +217,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 3335962461630677237, guid: 25a73468af9274a428448187a74bc2ca, type: 3}
       insertIndex: -1
       addedObject: {fileID: 7654321}
+    - targetCorrespondingSourceObject: {fileID: 3335962461630677237, guid: 25a73468af9274a428448187a74bc2ca, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 7654322}
   m_SourcePrefab: {fileID: 100100000, guid: 25a73468af9274a428448187a74bc2ca, type: 3}
 --- !u!4 &1595362997725142979 stripped
 Transform:
@@ -275,3 +278,17 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::SecurityBoundaryVisualizer
   showBoundaryGizmo: 1
   lineHeight: 0.05
+--- !u!114 &7654322
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2118959692243125625}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d1a7f4c29b6e4a8f93c5d0e7b1a2f684, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::PassengerJourneyServicePoint
+  role: 3
+  compatibilityKey:
