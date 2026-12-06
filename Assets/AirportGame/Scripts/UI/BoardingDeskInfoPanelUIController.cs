@@ -404,6 +404,14 @@ public class BoardingDeskInfoPanelUIController : MonoBehaviour
         deskNameLabel.style.marginBottom = 18;
         scroll.Add(deskNameLabel);
 
+        assignGateButton = new Button { text = "Assign aircraft gate" };
+        assignGateButton.style.width = Length.Percent(100);
+        assignGateButton.style.height = 36;
+        assignGateButton.style.color = primaryTextColor;
+        assignGateButton.style.backgroundColor = assignButtonColor;
+        assignGateButton.clicked += BeginGateSelection;
+        scroll.Add(assignGateButton);
+
         AddSectionTitle(scroll, "Assigned aircraft gates");
 
         VisualElement assignmentCard = new VisualElement();
@@ -411,7 +419,7 @@ public class BoardingDeskInfoPanelUIController : MonoBehaviour
         assignmentCard.style.paddingRight = 12;
         assignmentCard.style.paddingTop = 12;
         assignmentCard.style.paddingBottom = 12;
-        assignmentCard.style.marginBottom = 12;
+        assignmentCard.style.marginTop = 8;
         assignmentCard.style.backgroundColor = controlBackgroundColor;
         assignmentCard.style.borderTopLeftRadius = 5;
         assignmentCard.style.borderTopRightRadius = 5;
@@ -423,14 +431,6 @@ public class BoardingDeskInfoPanelUIController : MonoBehaviour
         assignedGatesContainer = new VisualElement();
         assignedGatesContainer.style.minWidth = 0;
         assignmentCard.Add(assignedGatesContainer);
-
-        assignGateButton = new Button { text = "Assign aircraft gate" };
-        assignGateButton.style.width = Length.Percent(100);
-        assignGateButton.style.height = 36;
-        assignGateButton.style.color = primaryTextColor;
-        assignGateButton.style.backgroundColor = assignButtonColor;
-        assignGateButton.clicked += BeginGateSelection;
-        scroll.Add(assignGateButton);
 
         selectionStatusLabel = CreateLabel("Click an aircraft gate in the airport.", 12, false);
         selectionStatusLabel.style.color = new Color(0.45f, 0.82f, 1f, 1f);
@@ -533,25 +533,31 @@ public class BoardingDeskInfoPanelUIController : MonoBehaviour
                     gateName = "Unavailable gate (" + gateId + ")";
                 }
 
-                VisualElement row = new VisualElement();
-                row.style.flexDirection = FlexDirection.Row;
-                row.style.alignItems = Align.Center;
-                row.style.justifyContent = Justify.SpaceBetween;
-                row.style.marginBottom = 6;
+                VisualElement gateEntry = new VisualElement();
+                gateEntry.style.minWidth = 0;
+                gateEntry.style.marginBottom = 10;
 
                 Label name = CreateLabel(gateName, 13, false);
-                name.style.flexGrow = 1;
                 name.style.whiteSpace = WhiteSpace.Normal;
-                row.Add(name);
+                name.style.marginBottom = 4;
+                gateEntry.Add(name);
+
+                VisualElement controlsRow = new VisualElement();
+                controlsRow.style.flexDirection = FlexDirection.Row;
+                controlsRow.style.alignItems = Align.Center;
+                controlsRow.style.justifyContent = Justify.SpaceBetween;
+                controlsRow.style.minWidth = 0;
+                gateEntry.Add(controlsRow);
 
                 PlacedBuilding deskForToggle = selectedDesk;
                 string gateIdForToggle = gateId;
-                Toggle busTransportToggle = new Toggle("Bus");
+                Toggle busTransportToggle = new Toggle("Use passenger bus");
                 busTransportToggle.value =
                     deskForToggle.UsesPassengerBusForAircraftGate(gateIdForToggle);
                 busTransportToggle.tooltip =
                     "Transport passengers between the terminal and this aircraft gate by bus.";
-                busTransportToggle.style.marginLeft = 8;
+                busTransportToggle.style.flexGrow = 1;
+                busTransportToggle.style.minWidth = 0;
                 busTransportToggle.RegisterValueChangedCallback(evt =>
                 {
                     if (deskForToggle != null)
@@ -560,7 +566,7 @@ public class BoardingDeskInfoPanelUIController : MonoBehaviour
                             gateIdForToggle, evt.newValue);
                     }
                 });
-                row.Add(busTransportToggle);
+                controlsRow.Add(busTransportToggle);
 
                 string idToRemove = gateId;
                 Button remove = new Button(() =>
@@ -568,11 +574,14 @@ public class BoardingDeskInfoPanelUIController : MonoBehaviour
                     selectedDesk.RemoveAssignedAircraftGate(idToRemove);
                     RefreshPanel();
                 }) { text = "Remove" };
+                remove.style.width = 64;
+                remove.style.minWidth = 64;
                 remove.style.height = 28;
+                remove.style.marginLeft = 8;
                 remove.style.color = primaryTextColor;
                 remove.style.backgroundColor = closeButtonColor;
-                row.Add(remove);
-                assignedGatesContainer.Add(row);
+                controlsRow.Add(remove);
+                assignedGatesContainer.Add(gateEntry);
             }
         }
 
