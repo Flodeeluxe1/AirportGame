@@ -432,6 +432,13 @@ public static class AirportSaveFileStore
                 data.schemaVersion = 10;
             }
 
+            if (data.schemaVersion == 10 && CurrentSchemaVersion >= 11)
+            {
+                // Version 11 adds optional boarding-desk to aircraft-gate
+                // assignments. Existing boarding desks start unassigned.
+                data.schemaVersion = 11;
+            }
+
             if (data.schemaVersion != CurrentSchemaVersion)
             {
                 error =
