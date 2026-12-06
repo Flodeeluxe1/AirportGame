@@ -24,6 +24,27 @@ public sealed class PassengerJourneyServicePoint : MonoBehaviour
 
     private InteractionProvider provider;
 
+    public static bool HasRole(
+        PlacedBuilding building,
+        PassengerJourneyStationRole requiredRole)
+    {
+        if (building == null || requiredRole == PassengerJourneyStationRole.None)
+            return false;
+
+        for (int i = 0; i < activeServicePoints.Count; i++)
+        {
+            PassengerJourneyServicePoint servicePoint = activeServicePoints[i];
+            if (servicePoint != null &&
+                servicePoint.role == requiredRole &&
+                servicePoint.GetComponentInParent<PlacedBuilding>() == building)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public PassengerJourneyStationRole Role => role;
     public string CompatibilityKey => compatibilityKey;
     public InteractionProvider Provider
