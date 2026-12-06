@@ -46,6 +46,7 @@ public class AirlinePassengerAgent : MonoBehaviour
     private AirportVisitorExperience visitorExperience;
     private PassengerJourneyController passengerJourney;
     private Vector3 departureGatePosition;
+    private string departureGateStableId;
     private bool pendingTerminalFallback;
     private Vector3 pendingTerminalFallbackTarget;
     private PlacedBuilding pendingTerminalFallbackBuilding;
@@ -71,6 +72,13 @@ public class AirlinePassengerAgent : MonoBehaviour
 
     public string FlightOperationId => flightOperationId;
     public BaggageZone AssignedBaggageClaimZone => assignedBaggageClaimZone;
+
+    public void SetDepartureGateStableId(string gateStableId)
+    {
+        departureGateStableId = string.IsNullOrWhiteSpace(gateStableId)
+            ? null
+            : gateStableId;
+    }
     public JourneyState State => state;
     public bool HasCompletedCheckIn =>
         passengerJourney != null &&
@@ -485,24 +493,52 @@ public class AirlinePassengerAgent : MonoBehaviour
         InteractionProvider provider;
         PlacedBuilding stationBuilding;
         string selectedCompatibilityKey;
-        bool foundStation = requiredRole == PassengerJourneyStationRole.BodySecurity
-            ? PassengerJourneyController.TryFindBestStation(
-                requiredRole,
-                transform.position,
-                movement,
-                requiredCompatibilityKey,
-                requireCompatibleBaggageDrop,
-                out provider,
-                out stationBuilding,
-                out selectedCompatibilityKey)
-            : PassengerJourneyController.TryFindNearestStation(
-                requiredRole,
-                transform.position,
-                requiredCompatibilityKey,
-                requireCompatibleBaggageDrop,
-                out provider,
-                out stationBuilding,
-                out selectedCompatibilityKey);
+        bool foundStation;
+
+        if (requiredRole == PassengerJourneyStationRole.BoardingDesk)
+        {
+            // Fail closed: a passenger without a resolved aircraft gate must
+            // never be sent to an arbitrary boarding desk.
+            foundStation =
+                !string.IsNullOrWhiteSpace(departureGateStableId) &&
+                PassengerJourneyController.TryFindNearestStation(
+                    requiredRole,
+                    transform.position,
+                    requiredCompatibilityKey,
+                    requireCompatibleBaggageDrop,
+                    departureGateStableId,
+                    out provider,
+                    out stationBuilding,
+                    out selectedCompatibilityKey);
+
+            if (string.IsNullOrWhiteSpace(departureGateStableId))
+            {
+                provider = null;
+                stationBuilding = null;
+                selectedCompatibilityKey = null;
+            }
+        }
+        else
+        {
+            foundStation = requiredRole == PassengerJourneyStationRole.BodySecurity
+                ? PassengerJourneyController.TryFindBestStation(
+                    requiredRole,
+                    transform.position,
+                    movement,
+                    requiredCompatibilityKey,
+                    requireCompatibleBaggageDrop,
+                    out provider,
+                    out stationBuilding,
+                    out selectedCompatibilityKey)
+                : PassengerJourneyController.TryFindNearestStation(
+                    requiredRole,
+                    transform.position,
+                    requiredCompatibilityKey,
+                    requireCompatibleBaggageDrop,
+                    out provider,
+                    out stationBuilding,
+                    out selectedCompatibilityKey);
+        }
 
         if (!foundStation)
         {
