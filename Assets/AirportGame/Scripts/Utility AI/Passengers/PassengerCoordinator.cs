@@ -1917,6 +1917,15 @@ public class PassengerCoordinator : MonoBehaviour
         busSpawnerSubscribed = false;
         AircraftTurnaroundController.PassengersDeboardingStarted -= HandlePassengersDeboardingStarted;
         PassengerJourneyServicePoint.BoardingCallIssued -= HandleBoardingCallIssued;
+
+        foreach (KeyValuePair<string, AirportPassengerBusController> pair
+                 in airportShuttleBusesByOperationId)
+        {
+            if (pair.Value != null)
+                pair.Value.PassengersDeliveredToAircraft -=
+                    HandleAirportPassengerBusDelivered;
+        }
+
         if (subscribedToScheduleReload && scheduledAircraftSpawner != null)
             scheduledAircraftSpawner.PassengerScheduleReloaded -= HandlePassengerScheduleReloaded;
         subscribedToScheduleReload = false;
@@ -1985,6 +1994,19 @@ public class PassengerCoordinator : MonoBehaviour
         {
             AircraftTurnaroundController.PassengersDeboardingStarted += HandlePassengersDeboardingStarted;
             PassengerJourneyServicePoint.BoardingCallIssued += HandleBoardingCallIssued;
+
+            foreach (KeyValuePair<string, AirportPassengerBusController> pair
+                     in airportShuttleBusesByOperationId)
+            {
+                if (pair.Value == null)
+                    continue;
+
+                pair.Value.PassengersDeliveredToAircraft -=
+                    HandleAirportPassengerBusDelivered;
+                pair.Value.PassengersDeliveredToAircraft +=
+                    HandleAirportPassengerBusDelivered;
+            }
+
             if (logToConsole)
                 Debug.Log("PassengerCoordinator: Subscribed to aircraft passenger deboarding and boarding events.", this);
             SubscribeToBusSpawner();
