@@ -683,6 +683,9 @@ public class AirlinePassengerAgent : MonoBehaviour
             return false;
 
         flightOperationId = operationId;
+        airportShuttleRouteEnabled = false;
+        airportShuttleStopFootprint = null;
+        airportShuttleStopPosition = Vector3.zero;
         identity.Initialize(transportMode);
         if (passengerJourney == null)
             passengerJourney = gameObject.AddComponent<PassengerJourneyController>();
@@ -1013,7 +1016,8 @@ public class AirlinePassengerAgent : MonoBehaviour
         airportShuttleRouteEnabled = false;
         airportShuttleStopFootprint = null;
 
-        if (passengerJourney != null &&
+        if (gateFootprint != null &&
+            passengerJourney != null &&
             passengerJourney.CurrentStage ==
                 PassengerJourneyController.JourneyStage.TravellingToBoardingGate)
         {
