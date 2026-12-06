@@ -221,6 +221,7 @@ public class PassengerCoordinator : MonoBehaviour
         public PlacedBuilding BoardingDesk;
         public OutgoingPassengerBoardingJob BoardingJob;
         public double NextRetrySimulationTime;
+        public bool LoggedDispatchUnavailable;
     }
 
     private sealed class IncomingPassengerSpawnJob
@@ -831,14 +832,6 @@ public class PassengerCoordinator : MonoBehaviour
             turnaround.CompleteExternalBoarding();
             return;
         }
-        if (terminalPassengersByOperationId.TryGetValue(
-            identity.OperationId, out List<AirlinePassengerAgent> waitingPassengers))
-        {
-            for (int i = 0; i < waitingPassengers.Count; i++)
-                if (waitingPassengers[i] != null)
-                    waitingPassengers[i].NotifyBoardingStarted();
-        }
-
         OutgoingPassengerBoardingJob job =
             new OutgoingPassengerBoardingJob
             {
@@ -869,6 +862,16 @@ public class PassengerCoordinator : MonoBehaviour
 
             TryStartPendingAirportShuttleBoarding(identity.OperationId);
             return;
+        }
+
+        // Walking passengers only start their normal boarding route when the
+        // assigned gate is not configured for airport shuttle transport.
+        if (terminalPassengersByOperationId.TryGetValue(
+            identity.OperationId, out List<AirlinePassengerAgent> waitingPassengers))
+        {
+            for (int i = 0; i < waitingPassengers.Count; i++)
+                if (waitingPassengers[i] != null)
+                    waitingPassengers[i].NotifyBoardingStarted();
         }
 
         outgoingPassengerBoardingJobs.Enqueue(job);
@@ -965,6 +968,17 @@ public class PassengerCoordinator : MonoBehaviour
                 expectedPassengerCount,
                 out AirportPassengerBusController bus))
         {
+            if (!pending.LoggedDispatchUnavailable)
+            {
+                int activeBusCount = AirportPassengerBusController.ActiveBuses.Count;
+                Debug.LogWarning(
+                    activeBusCount == 0
+                        ? $"PassengerCoordinator: Shuttle boarding for flight {operationId} is waiting because no active AirportPassengerBusController is registered. Check that the bus depot spawned the airport passenger bus."
+                        : $"PassengerCoordinator: Shuttle boarding for flight {operationId} could not dispatch a bus. Active airport buses: {activeBusCount}; they may be busy or unable to start the route.",
+                    pending.BoardingDesk);
+                pending.LoggedDispatchUnavailable = true;
+            }
+
             pending.NextRetrySimulationTime =
                 GameTimeManager.SimulationTime + 5d;
             return;
