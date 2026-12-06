@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -10,6 +11,7 @@ using UnityEngine;
 [RequireComponent(typeof(InteractionProvider))]
 public sealed class PassengerJourneyServicePoint : MonoBehaviour
 {
+    public static event Action<PassengerJourneyServicePoint, AircraftTurnaroundController> BoardingCallIssued;
     private static readonly List<PassengerJourneyServicePoint> activeServicePoints =
         new List<PassengerJourneyServicePoint>(32);
 
@@ -46,11 +48,56 @@ public sealed class PassengerJourneyServicePoint : MonoBehaviour
     {
         if (!activeServicePoints.Contains(this))
             activeServicePoints.Add(this);
+
+        AircraftTurnaroundController.BoardingReadyForDesk +=
+            HandleAircraftReadyForBoarding;
     }
 
     private void OnDisable()
     {
         activeServicePoints.Remove(this);
+        AircraftTurnaroundController.BoardingReadyForDesk -=
+            HandleAircraftReadyForBoarding;
+    }
+
+    private void HandleAircraftReadyForBoarding(
+        AircraftTurnaroundController turnaround)
+    {
+        if (role != PassengerJourneyStationRole.BoardingDesk ||
+            turnaround == null)
+        {
+            return;
+        }
+
+        AircraftFlightIdentity identity =
+            turnaround.GetComponent<AircraftFlightIdentity>();
+        if (identity == null || !identity.IsInitialized ||
+            string.IsNullOrWhiteSpace(identity.ActualGateStableId))
+        {
+            return;
+        }
+
+        PlacedBuilding building = GetComponentInParent<PlacedBuilding>();
+        if (building == null || building.AssignedAircraftGateIds == null)
+            return;
+
+        IReadOnlyList<string> assignedGateIds =
+            building.AssignedAircraftGateIds;
+        for (int i = 0; i < assignedGateIds.Count; i++)
+        {
+            if (!string.Equals(
+                    assignedGateIds[i],
+                    identity.ActualGateStableId,
+                    StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            // Every desk assigned to this aircraft's actual gate receives
+            // the readiness message and independently issues its boarding call.
+            BoardingCallIssued?.Invoke(this, turnaround);
+            return;
+        }
     }
 
     private void OnValidate()
