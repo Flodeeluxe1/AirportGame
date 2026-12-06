@@ -851,6 +851,20 @@ public class PassengerCoordinator : MonoBehaviour
             deskBuilding.UsesPassengerBusForAircraftGate(
                 identity.ActualGateStableId))
         {
+            // The shuttle replaces only the final walk to the aircraft.
+            // Passengers must still start their normal departure journey so
+            // they can complete the boarding-desk/security stages and reach
+            // the gate, where the airport bus collects them.
+            if (terminalPassengersByOperationId.TryGetValue(
+                identity.OperationId, out List<AirlinePassengerAgent> shuttlePassengers))
+            {
+                for (int i = 0; i < shuttlePassengers.Count; i++)
+                {
+                    if (shuttlePassengers[i] != null)
+                        shuttlePassengers[i].NotifyBoardingStarted();
+                }
+            }
+
             pendingAirportShuttleBoardings[identity.OperationId] =
                 new PendingAirportShuttleBoarding
                 {
