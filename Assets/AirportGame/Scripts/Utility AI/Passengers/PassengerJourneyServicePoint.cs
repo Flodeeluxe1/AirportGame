@@ -2,6 +2,19 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
+public enum PassengerJourneyStationRole
+{
+    None = 0,
+    AirlineCheckIn = 1,
+    BaggageDrop = 2,
+    BodySecurity = 3,
+    LuggageSecurity = 4,
+    BoardingGate = 5,
+    // Value 6 was the old BaggageClaim buildable role. Baggage claim is
+    // handled directly by BaggageZone, not as an interaction service point.
+    BoardingDesk = 7
+}
+
 /// <summary>
 /// Exposes one independently discoverable passenger-journey service from a
 /// building. Place this on the same GameObject as that service's
