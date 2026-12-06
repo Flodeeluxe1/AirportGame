@@ -439,6 +439,14 @@ public static class AirportSaveFileStore
                 data.schemaVersion = 11;
             }
 
+            if (data.schemaVersion == 11 && CurrentSchemaVersion >= 12)
+            {
+                // Version 12 adds optional passenger-bus transport per
+                // boarding-desk gate assignment. Existing assignments keep
+                // walking as their default transport mode.
+                data.schemaVersion = 12;
+            }
+
             if (data.schemaVersion != CurrentSchemaVersion)
             {
                 error =
