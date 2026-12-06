@@ -20,10 +20,10 @@ public class SecurityBoundaryVisualizer : MonoBehaviour
             return;
 
         PlacedBuilding placedBuilding = GetComponent<PlacedBuilding>();
-        if (placedBuilding == null ||
-            placedBuilding.Definition == null ||
-            placedBuilding.Definition.passengerJourneyStationRole !=
-                PassengerJourneyStationRole.BodySecurity)
+        PassengerJourneyServicePoint servicePoint =
+            GetComponent<PassengerJourneyServicePoint>();
+        if (placedBuilding == null || servicePoint == null ||
+            servicePoint.Role != PassengerJourneyStationRole.BodySecurity)
         {
             return;
         }
