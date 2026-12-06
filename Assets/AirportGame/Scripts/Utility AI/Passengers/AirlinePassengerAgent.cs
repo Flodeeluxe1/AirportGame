@@ -493,52 +493,26 @@ public class AirlinePassengerAgent : MonoBehaviour
         InteractionProvider provider = null;
         PlacedBuilding stationBuilding = null;
         string selectedCompatibilityKey = null;
-        bool foundStation;
 
-        if (requiredRole == PassengerJourneyStationRole.BoardingDesk)
-        {
-            // Fail closed: a passenger without a resolved aircraft gate must
-            // never be sent to an arbitrary boarding desk.
-            foundStation =
-                !string.IsNullOrWhiteSpace(departureGateStableId) &&
-                PassengerJourneyController.TryFindNearestStation(
-                    requiredRole,
-                    transform.position,
-                    requiredCompatibilityKey,
-                    requireCompatibleBaggageDrop,
-                    departureGateStableId,
-                    out provider,
-                    out stationBuilding,
-                    out selectedCompatibilityKey);
-
-            if (string.IsNullOrWhiteSpace(departureGateStableId))
-            {
-                provider = null;
-                stationBuilding = null;
-                selectedCompatibilityKey = null;
-            }
-        }
-        else
-        {
-            foundStation = requiredRole == PassengerJourneyStationRole.BodySecurity
-                ? PassengerJourneyController.TryFindBestStation(
-                    requiredRole,
-                    transform.position,
-                    movement,
-                    requiredCompatibilityKey,
-                    requireCompatibleBaggageDrop,
-                    out provider,
-                    out stationBuilding,
-                    out selectedCompatibilityKey)
-                : PassengerJourneyController.TryFindNearestStation(
-                    requiredRole,
-                    transform.position,
-                    requiredCompatibilityKey,
-                    requireCompatibleBaggageDrop,
-                    out provider,
-                    out stationBuilding,
-                    out selectedCompatibilityKey);
-        }
+        // Every mandatory journey station uses the same walking/queue/service
+        // score. Boarding desks additionally remain restricted to this flight's
+        // assigned aircraft gate; a missing gate must fail closed.
+        bool hasRequiredGate =
+            requiredRole != PassengerJourneyStationRole.BoardingDesk ||
+            !string.IsNullOrWhiteSpace(departureGateStableId);
+        bool foundStation = hasRequiredGate &&
+            PassengerJourneyController.TryFindBestStation(
+                requiredRole,
+                transform.position,
+                movement,
+                requiredCompatibilityKey,
+                requireCompatibleBaggageDrop,
+                requiredRole == PassengerJourneyStationRole.BoardingDesk
+                    ? departureGateStableId
+                    : null,
+                out provider,
+                out stationBuilding,
+                out selectedCompatibilityKey);
 
         if (!foundStation)
         {
