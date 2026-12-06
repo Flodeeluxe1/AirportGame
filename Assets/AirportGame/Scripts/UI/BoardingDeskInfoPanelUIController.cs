@@ -50,7 +50,7 @@ public class BoardingDeskInfoPanelUIController : MonoBehaviour
     private bool isOpen;
     private bool isSelectingGate;
     private readonly RaycastHit[] selectionHits = new RaycastHit[24];
-    private MaterialPropertyBlock highlightBlock = new MaterialPropertyBlock();
+    private MaterialPropertyBlock highlightBlock;
     private List<Renderer> highlightedRenderers = new List<Renderer>();
     private List<MaterialPropertyBlock> originalRendererBlocks =
         new List<MaterialPropertyBlock>();
@@ -67,6 +67,7 @@ public class BoardingDeskInfoPanelUIController : MonoBehaviour
 
     private void Awake()
     {
+        highlightBlock = new MaterialPropertyBlock();
         ResolveReferences();
         if (uiDocument == null)
         {
