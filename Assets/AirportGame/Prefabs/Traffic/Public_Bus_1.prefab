@@ -223,7 +223,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3f7b9a2d6c1e4a8f9b5d0c2e7a6f1b43, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BusController
-  logToConsole: 0
+  logToConsole: 1
   movementSpeed: 3
   rotationSpeed: 10
   heightOffset: 0.2
