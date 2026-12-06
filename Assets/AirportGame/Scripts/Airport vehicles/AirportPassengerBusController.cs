@@ -69,9 +69,12 @@ public class AirportPassengerBusController : MonoBehaviour
     private float boardingIntervalRemaining;
     private float disembarkingIntervalRemaining;
 
+    public event Action<AirportPassengerBusController> ReadyAtTerminalStop;
     public event Action<AirportPassengerBusController> PassengersDeliveredToAircraft;
 
     public bool IsBusy => state != ShuttleState.Idle;
+    public bool IsReadyAtTerminalStop =>
+        state == ShuttleState.LoadingPassengers;
     public string CurrentStatus => currentStatus;
     public string AssignedOperationId => assignedOperationId;
     public AircraftTurnaroundController AssignedAircraft => assignedAircraft;
@@ -420,6 +423,7 @@ public class AirportPassengerBusController : MonoBehaviour
                     state = ShuttleState.LoadingPassengers;
                     currentStatus = "Waiting for passengers at terminal stop";
                     boardingIntervalRemaining = 0f;
+                    ReadyAtTerminalStop?.Invoke(this);
                 }
                 break;
 
