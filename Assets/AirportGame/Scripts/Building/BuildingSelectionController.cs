@@ -171,6 +171,15 @@ public class BuildingSelectionController : MonoBehaviour
 
     private void Update()
     {
+        if (BoardingDeskInfoPanelUIController.IsGateSelectionMode)
+        {
+            isDragging = false;
+            hasValidDragStart = false;
+            mouseDownOnCellBuilding = false;
+            HideSelectionVisuals();
+            return;
+        }
+
         // Floor and wall painting use the same mouse drag as building selection.
         // Suppress selection input and remove any existing wall tint while painting.
         bool finishPaintingActive =
