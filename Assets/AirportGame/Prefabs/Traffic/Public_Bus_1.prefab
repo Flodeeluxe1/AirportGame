@@ -224,7 +224,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BusController
   logToConsole: 0
-  movementSpeed: 5
+  movementSpeed: 3
   rotationSpeed: 10
   heightOffset: 0.2
   waypointTolerance: 0.08

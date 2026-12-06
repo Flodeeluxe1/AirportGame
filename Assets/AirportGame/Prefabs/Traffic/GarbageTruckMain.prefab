@@ -96,7 +96,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GarbageCollectorController
   logToConsole: 0
-  movementSpeed: 4.5
+  movementSpeed: 3
   rotationSpeed: 10
   heightOffset: 0.2
   waypointTolerance: 0.08

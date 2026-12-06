@@ -142,7 +142,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::FuelTruckController
   logToConsole: 0
-  movementSpeed: 5
+  movementSpeed: 2
   rotationSpeed: 10
   heightOffset: 0.2
   waypointTolerance: 0.08
@@ -166,5 +166,5 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::TrafficFollowing
   desiredFollowingDistance: 4.5
   routeMatchTolerance: 1.25
-  acceleration: 2
+  acceleration: 1
   braking: 2

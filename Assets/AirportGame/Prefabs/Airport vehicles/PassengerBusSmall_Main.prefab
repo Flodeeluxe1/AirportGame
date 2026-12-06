@@ -10,6 +10,9 @@ GameObject:
   m_Component:
   - component: {fileID: 2180952701358982144}
   - component: {fileID: 5840623541471383214}
+  - component: {fileID: -26920612720950130}
+  - component: {fileID: -233170319013764373}
+  - component: {fileID: 201061912986216966}
   m_Layer: 0
   m_Name: PassengerBusSmall_Main
   m_TagString: Untagged
@@ -54,6 +57,89 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 1.55, y: 1.96, z: 4.97}
   m_Center: {x: 0, y: 1.42, z: 0}
+--- !u!114 &-26920612720950130
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2107146387867204689}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fc69eae5cf9a4ae4688f7ea0e4f5b528, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::AirportGroundVehicleMovement
+  logToConsole: 0
+  gridManager: {fileID: 0}
+  gridOccupancy: {fileID: 0}
+  gridSurface: {fileID: 0}
+  roadNetwork: {fileID: 0}
+  taxiwayNetwork: {fileID: 0}
+  grassMovementCost: 10
+  foundationMovementCost: 1
+  tarmacMovementCost: 1
+  taxiwayMovementCost: 5
+  runwayMovementCost: 5
+  pedestrianTarmacMovementCost: 1
+  roadMovementCost: 5
+  foundationClearance: 1
+  runwayClearance: 1
+  maxPathNodesPerFrame: 50
+  lastPathSearchFrames: 0
+  lastPathSearchExpandedCells: 0
+  lastPathSearchDequeuedNodes: 0
+  movementSpeed: 3
+  rotationSpeed: 5
+  waypointArrivalDistance: 0.08
+  groundHeightOffset: 0.05
+  turningRadiusInCells: 2
+  turnCurveResolution: 10
+  parkingTurnDistanceInCells: 2
+  parkingCurveResolution: 16
+  parkFacingWorldNegativeZ: 1
+  isMoving: 0
+  movementStatus: Idle
+  routeCellCount: 0
+  currentWaypointIndex: 0
+--- !u!114 &-233170319013764373
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2107146387867204689}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6b8f1d3a9c2e4f7b8a5d0c1e3f6b9a24, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::AirportPassengerBusController
+  logToConsole: 0
+  groundVehicleMovement: {fileID: 0}
+  pedestrianPathfinder: {fileID: 0}
+  passengerBoardingIntervalSeconds: 1
+  passengerDisembarkingIntervalSeconds: 1
+  passengerCapacity: 20
+  currentStatus: Idle
+  assignedOperationId: 
+  passengersWaitingOrApproaching: 0
+  passengersOnboard: 0
+  passengersDelivered: 0
+--- !u!114 &201061912986216966
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2107146387867204689}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a9c31d7e5b824f06a1d9e3c7b2f84560, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::AirportVehicleTrafficFollowing
+  desiredFollowingDistance: 2.5
+  routeMatchTolerance: 2.5
+  acceleration: 1
+  braking: 2
 --- !u!1001 &8187073647569516578
 PrefabInstance:
   m_ObjectHideFlags: 0
