@@ -95,6 +95,9 @@ public class CargoTugLotShopUIController : MonoBehaviour
 
     private void Update()
     {
+        if (BoardingDeskInfoPanelUIController.IsGateSelectionMode)
+            return;
+
         if (Mouse.current == null ||
             !Mouse.current.leftButton.wasPressedThisFrame)
         {
