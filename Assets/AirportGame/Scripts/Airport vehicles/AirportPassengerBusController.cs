@@ -825,6 +825,43 @@ public class AirportPassengerBusController : MonoBehaviour
         state = ShuttleState.Idle;
     }
 
+    /// <summary>
+    /// Cancels a shuttle run when its flight has passed the departure grace
+    /// period. Passengers are returned to the terminal before the bus goes home.
+    /// </summary>
+    public void AbortForMissedFlight()
+    {
+        if (state == ShuttleState.Idle)
+            return;
+
+        if (groundVehicleMovement != null)
+            groundVehicleMovement.StopMovement();
+
+        Vector3 returnPosition = terminalStopPoint != null
+            ? terminalStopPoint.position
+            : transform.position;
+
+        for (int i = 0; i < onboardPassengers.Count; i++)
+        {
+            AirlinePassengerAgent passenger = onboardPassengers[i];
+            if (passenger == null)
+                continue;
+
+            Vector3 offset = new Vector3(
+                (i % 3 - 1) * 1.5f,
+                0f,
+                (i / 3) * 1.5f);
+            passenger.DisembarkAtAircraftGate(
+                returnPosition + offset,
+                null);
+        }
+
+        onboardPassengers.Clear();
+        deliveredPassengers.Clear();
+        passengersDelivered = 0;
+        BeginReturnHome();
+    }
+
     private void ClearAssignment()
     {
         if (groundVehicleMovement != null)
