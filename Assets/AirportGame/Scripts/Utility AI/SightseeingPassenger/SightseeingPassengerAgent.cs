@@ -901,12 +901,11 @@ public class SightseeingPassengerAgent : MonoBehaviour
         InteractionProvider provider,
         InteractionDefinition definition)
     {
-        PlacedBuilding building = provider != null
-            ? provider.GetComponentInParent<PlacedBuilding>()
+        PassengerJourneyServicePoint servicePoint = provider != null
+            ? provider.GetComponent<PassengerJourneyServicePoint>()
             : null;
-        if (building == null || building.Definition == null ||
-            building.Definition.passengerJourneyStationRole !=
-                PassengerJourneyStationRole.BodySecurity)
+        if (servicePoint == null ||
+            servicePoint.Role != PassengerJourneyStationRole.BodySecurity)
             return;
 
         securityScreeningActive = false;
@@ -931,10 +930,10 @@ public class SightseeingPassengerAgent : MonoBehaviour
         if (provider == null)
             return;
 
-        PlacedBuilding building = provider.GetComponentInParent<PlacedBuilding>();
-        if (building == null || building.Definition == null ||
-            building.Definition.passengerJourneyStationRole !=
-                PassengerJourneyStationRole.BodySecurity)
+        PassengerJourneyServicePoint servicePoint =
+            provider.GetComponent<PassengerJourneyServicePoint>();
+        if (servicePoint == null ||
+            servicePoint.Role != PassengerJourneyStationRole.BodySecurity)
             return;
 
         securityScreeningActive = false;
