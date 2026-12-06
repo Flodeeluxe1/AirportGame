@@ -35,5 +35,4 @@ MonoBehaviour:
   category: 3
   icon: {fileID: 0}
   roomFurnitureRole: 0
-  passengerJourneyStationRole: 1
   publicTransportModes: 0
