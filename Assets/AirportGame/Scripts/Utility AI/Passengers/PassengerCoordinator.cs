@@ -414,8 +414,30 @@ public class PassengerCoordinator : MonoBehaviour
         }
 
         ProcessPendingAirportShuttleBoardings();
+        ProcessAirportShuttleBoardingTimeouts();
         ProcessQueuedPassengerBoardingJobs();
         ProcessOutgoingPassengerBoarding(deltaGameSeconds);
+    }
+
+    private static double GetScheduledDepartureGraceDeadline(
+        AircraftTurnaroundController turnaround)
+    {
+        if (turnaround == null)
+            return double.PositiveInfinity;
+
+        AircraftFlightIdentity identity =
+            turnaround.GetComponent<AircraftFlightIdentity>();
+        if (identity == null || !identity.IsInitialized ||
+            identity.Definition == null)
+            return double.PositiveInfinity;
+
+        const double secondsPerDay = 86400.0;
+        double scheduledDepartureTime =
+            identity.ScheduledDayIndex * secondsPerDay +
+            (identity.PlannedStartMinute +
+             identity.Definition.TurnaroundMinutes) * 60.0;
+
+        return scheduledDepartureTime + MissedFlightGracePeriodSeconds;
     }
 
     private void ProcessQueuedPassengerBoardingJobs()
@@ -429,14 +451,6 @@ public class PassengerCoordinator : MonoBehaviour
         {
             OutgoingPassengerBoardingJob job =
                 outgoingPassengerBoardingJobs.Dequeue();
-
-            if (double.IsPositiveInfinity(job.BoardingDeadlineSimulationTime) &&
-                job.Turnaround != null &&
-                job.Turnaround.AreGroundOperationsCompleted)
-            {
-                job.BoardingDeadlineSimulationTime =
-                    now + MissedFlightGracePeriodSeconds;
-            }
 
             if (!double.IsPositiveInfinity(job.BoardingDeadlineSimulationTime) &&
                 now >= job.BoardingDeadlineSimulationTime)
@@ -465,16 +479,6 @@ public class PassengerCoordinator : MonoBehaviour
             activeOutgoingPassengerBoardingJob;
 
         CollectPassengersForBoarding(job);
-
-        // Start the 30-minute grace period only after every non-boarding
-        // turnaround operation has completed.
-        if (double.IsPositiveInfinity(job.BoardingDeadlineSimulationTime) &&
-            job.Turnaround != null &&
-            job.Turnaround.AreGroundOperationsCompleted)
-        {
-            job.BoardingDeadlineSimulationTime =
-                GameTimeManager.SimulationTime + MissedFlightGracePeriodSeconds;
-        }
 
         if (!double.IsPositiveInfinity(job.BoardingDeadlineSimulationTime) &&
             GameTimeManager.SimulationTime >=
@@ -839,7 +843,8 @@ public class PassengerCoordinator : MonoBehaviour
                 AircraftTransform = turnaround.transform,
                 OperationId = identity.OperationId,
                 RequestedPassengerCount = stats.OutgoingPassengers,
-                BoardingDeadlineSimulationTime = double.PositiveInfinity
+                BoardingDeadlineSimulationTime =
+                    GetScheduledDepartureGraceDeadline(turnaround)
             };
 
         CollectPassengersForBoarding(job);
@@ -912,6 +917,48 @@ public class PassengerCoordinator : MonoBehaviour
                 pendingAirportShuttleOperationIds[i]);
     }
 
+    private void ProcessAirportShuttleBoardingTimeouts()
+    {
+        if (airportShuttleBoardingJobsByOperationId.Count == 0)
+            return;
+
+        double now = GameTimeManager.SimulationTime;
+        pendingAirportShuttleOperationIds.Clear();
+
+        foreach (KeyValuePair<string, OutgoingPassengerBoardingJob> pair
+                 in airportShuttleBoardingJobsByOperationId)
+        {
+            OutgoingPassengerBoardingJob job = pair.Value;
+            if (job != null &&
+                !double.IsPositiveInfinity(job.BoardingDeadlineSimulationTime) &&
+                now >= job.BoardingDeadlineSimulationTime)
+                pendingAirportShuttleOperationIds.Add(pair.Key);
+        }
+
+        for (int i = 0; i < pendingAirportShuttleOperationIds.Count; i++)
+        {
+            string operationId = pendingAirportShuttleOperationIds[i];
+            if (!airportShuttleBoardingJobsByOperationId.TryGetValue(
+                    operationId, out OutgoingPassengerBoardingJob job))
+                continue;
+
+            airportShuttleBoardingJobsByOperationId.Remove(operationId);
+            if (airportShuttleBusesByOperationId.TryGetValue(
+                    operationId, out AirportPassengerBusController bus))
+            {
+                airportShuttleBusesByOperationId.Remove(operationId);
+                if (bus != null)
+                {
+                    bus.PassengersDeliveredToAircraft -=
+                        HandleAirportPassengerBusDelivered;
+                    bus.AbortForMissedFlight();
+                }
+            }
+
+            HandleMissedFlightBoardingTimeout(job, false);
+        }
+    }
+
     private void TryStartPendingAirportShuttleBoarding(string operationId)
     {
         if (string.IsNullOrWhiteSpace(operationId) ||
@@ -922,6 +969,18 @@ public class PassengerCoordinator : MonoBehaviour
         if (pending == null || pending.Turnaround == null)
         {
             pendingAirportShuttleBoardings.Remove(operationId);
+            return;
+        }
+
+        if (pending.BoardingJob != null &&
+            !double.IsPositiveInfinity(
+                pending.BoardingJob.BoardingDeadlineSimulationTime) &&
+            GameTimeManager.SimulationTime >=
+                pending.BoardingJob.BoardingDeadlineSimulationTime)
+        {
+            pendingAirportShuttleBoardings.Remove(operationId);
+            HandleMissedFlightBoardingTimeout(
+                pending.BoardingJob, false);
             return;
         }
 
@@ -1065,6 +1124,14 @@ public class PassengerCoordinator : MonoBehaviour
             return;
 
         airportShuttleBoardingJobsByOperationId.Remove(operationId);
+        if (!double.IsPositiveInfinity(job.BoardingDeadlineSimulationTime) &&
+            GameTimeManager.SimulationTime >=
+                job.BoardingDeadlineSimulationTime)
+        {
+            HandleMissedFlightBoardingTimeout(job, false);
+            return;
+        }
+
         CollectPassengersForBoarding(job);
         outgoingPassengerBoardingJobs.Enqueue(job);
 
