@@ -472,8 +472,10 @@ public class AirportPassengerBusController : MonoBehaviour
 
     private void RoutePassengersWhoReachedTerminal()
     {
-        if (state == ShuttleState.ReturningHome ||
-            state == ShuttleState.Idle ||
+        // Only release passengers towards the stop while the bus is
+        // physically waiting there. During later trips, remaining passengers
+        // stay at their gate until the bus returns and is ready again.
+        if (state != ShuttleState.LoadingPassengers ||
             terminalStopPoint == null)
             return;
 
