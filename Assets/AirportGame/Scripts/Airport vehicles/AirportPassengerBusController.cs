@@ -22,7 +22,6 @@ public class AirportPassengerBusController : MonoBehaviour
 
     [Header("Movement")]
     [SerializeField] private AirportGroundVehicleMovement groundVehicleMovement;
-    [SerializeField] private AirportVehicleTrafficFollowing trafficFollowing;
     [SerializeField] private PedestrianPathfinder pedestrianPathfinder;
     [SerializeField, Min(0.1f)] private float passengerBoardingIntervalSeconds = 1f;
     [SerializeField, Min(0.1f)] private float passengerDisembarkingIntervalSeconds = 1f;
@@ -115,6 +114,19 @@ public class AirportPassengerBusController : MonoBehaviour
     {
         activeBuses.Remove(this);
 
+        // A destroyed bus must not destroy passengers that are temporarily
+        // parented to it while travelling.
+        for (int i = onboardPassengers.Count - 1; i >= 0; i--)
+        {
+            AirlinePassengerAgent passenger = onboardPassengers[i];
+            if (passenger != null)
+            {
+                passenger.DisembarkAtAircraftGate(
+                    transform.position,
+                    aircraftGateFootprint);
+            }
+        }
+
         if (runtimeHomeAnchor != null)
             Destroy(runtimeHomeAnchor);
     }
@@ -123,9 +135,6 @@ public class AirportPassengerBusController : MonoBehaviour
     {
         if (groundVehicleMovement == null)
             groundVehicleMovement = GetComponent<AirportGroundVehicleMovement>();
-
-        if (trafficFollowing == null)
-            trafficFollowing = GetComponent<AirportVehicleTrafficFollowing>();
 
         if (pedestrianPathfinder == null)
             pedestrianPathfinder = FindAnyObjectByType<PedestrianPathfinder>();
@@ -279,6 +288,10 @@ public class AirportPassengerBusController : MonoBehaviour
         PlacedBuilding terminalStopFootprint,
         IReadOnlyList<AirlinePassengerAgent> passengers)
     {
+        if (terminalStop == null || passengers == null ||
+            passengers.Count == 0)
+            return false;
+
         AirportPassengerBusController selectedBus = null;
         float bestDistance = float.MaxValue;
 
