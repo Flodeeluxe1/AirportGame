@@ -151,6 +151,10 @@ public class PassengerCoordinator : MonoBehaviour
         new Dictionary<string, List<AirlinePassengerAgent>>();
     private readonly HashSet<string> boardingReadyOperationIds =
         new HashSet<string>();
+    private readonly HashSet<string> airportShuttleOperationsByOperationId =
+        new HashSet<string>();
+    private readonly HashSet<string> airportShuttleReadyOperationIds =
+        new HashSet<string>();
     private readonly Dictionary<BusController, List<BusPassengerRecord>> busManifests =
         new Dictionary<BusController, List<BusPassengerRecord>>();
     private readonly Queue<AirlinePassengerAgent> waitingReturnPassengers =
@@ -856,19 +860,9 @@ public class PassengerCoordinator : MonoBehaviour
             deskBuilding.UsesPassengerBusForAircraftGate(
                 identity.ActualGateStableId))
         {
-            // The shuttle replaces only the final walk to the aircraft.
-            // Passengers must still start their normal departure journey so
-            // they can complete the boarding-desk/security stages and reach
-            // the gate, where the airport bus collects them.
-            if (terminalPassengersByOperationId.TryGetValue(
-                identity.OperationId, out List<AirlinePassengerAgent> shuttlePassengers))
-            {
-                for (int i = 0; i < shuttlePassengers.Count; i++)
-                {
-                    if (shuttlePassengers[i] != null)
-                        shuttlePassengers[i].NotifyBoardingStarted();
-                }
-            }
+            // Keep passengers at their boarding desks until the dispatched
+            // airport shuttle has reached its terminal stop and is ready.
+            airportShuttleOperationsByOperationId.Add(identity.OperationId);
 
             pendingAirportShuttleBoardings[identity.OperationId] =
                 new PendingAirportShuttleBoarding
@@ -943,12 +937,16 @@ public class PassengerCoordinator : MonoBehaviour
                 continue;
 
             airportShuttleBoardingJobsByOperationId.Remove(operationId);
+            airportShuttleOperationsByOperationId.Remove(operationId);
+            airportShuttleReadyOperationIds.Remove(operationId);
             if (airportShuttleBusesByOperationId.TryGetValue(
                     operationId, out AirportPassengerBusController bus))
             {
                 airportShuttleBusesByOperationId.Remove(operationId);
                 if (bus != null)
                 {
+                    bus.ReadyAtTerminalStop -=
+                        HandleAirportPassengerBusReadyAtTerminalStop;
                     bus.PassengersDeliveredToAircraft -=
                         HandleAirportPassengerBusDelivered;
                     bus.AbortForMissedFlight();
@@ -1060,10 +1058,15 @@ public class PassengerCoordinator : MonoBehaviour
         airportShuttleBoardingJobsByOperationId[operationId] =
             pending.BoardingJob;
         airportShuttleBusesByOperationId[operationId] = bus;
+        bus.ReadyAtTerminalStop -= HandleAirportPassengerBusReadyAtTerminalStop;
+        bus.ReadyAtTerminalStop += HandleAirportPassengerBusReadyAtTerminalStop;
         bus.PassengersDeliveredToAircraft -=
             HandleAirportPassengerBusDelivered;
         bus.PassengersDeliveredToAircraft +=
             HandleAirportPassengerBusDelivered;
+
+        if (bus.IsReadyAtTerminalStop)
+            HandleAirportPassengerBusReadyAtTerminalStop(bus);
 
         pendingAirportShuttleBoardings.Remove(operationId);
 
@@ -1106,6 +1109,43 @@ public class PassengerCoordinator : MonoBehaviour
         return nearestStop;
     }
 
+    private bool ShouldNotifyPassengerBoardingStarted(string operationId)
+    {
+        return boardingReadyOperationIds.Contains(operationId) &&
+            (!airportShuttleOperationsByOperationId.Contains(operationId) ||
+             airportShuttleReadyOperationIds.Contains(operationId));
+    }
+
+    private void HandleAirportPassengerBusReadyAtTerminalStop(
+        AirportPassengerBusController bus)
+    {
+        if (bus == null || !bus.IsReadyAtTerminalStop ||
+            string.IsNullOrWhiteSpace(bus.AssignedOperationId))
+            return;
+
+        string operationId = bus.AssignedOperationId;
+        if (!airportShuttleOperationsByOperationId.Contains(operationId) ||
+            !airportShuttleReadyOperationIds.Add(operationId))
+            return;
+
+        if (!terminalPassengersByOperationId.TryGetValue(
+                operationId, out List<AirlinePassengerAgent> passengers))
+            return;
+
+        for (int i = 0; i < passengers.Count; i++)
+        {
+            if (passengers[i] != null)
+                passengers[i].NotifyBoardingStarted();
+        }
+
+        if (logToConsole)
+        {
+            Debug.Log(
+                $"PassengerCoordinator: Shuttle for flight {operationId} is at the terminal stop; passenger boarding is now released.",
+                bus);
+        }
+    }
+
     private void HandleAirportPassengerBusDelivered(
         AirportPassengerBusController bus)
     {
@@ -1114,6 +1154,7 @@ public class PassengerCoordinator : MonoBehaviour
             return;
 
         string operationId = bus.AssignedOperationId;
+        bus.ReadyAtTerminalStop -= HandleAirportPassengerBusReadyAtTerminalStop;
         bus.PassengersDeliveredToAircraft -=
             HandleAirportPassengerBusDelivered;
         airportShuttleBusesByOperationId.Remove(operationId);
@@ -1124,6 +1165,8 @@ public class PassengerCoordinator : MonoBehaviour
             return;
 
         airportShuttleBoardingJobsByOperationId.Remove(operationId);
+        airportShuttleOperationsByOperationId.Remove(operationId);
+        airportShuttleReadyOperationIds.Remove(operationId);
         if (!double.IsPositiveInfinity(job.BoardingDeadlineSimulationTime) &&
             GameTimeManager.SimulationTime >=
                 job.BoardingDeadlineSimulationTime)
@@ -2041,6 +2084,8 @@ public class PassengerCoordinator : MonoBehaviour
                  in airportShuttleBusesByOperationId)
         {
             if (pair.Value != null)
+                pair.Value.ReadyAtTerminalStop -=
+                    HandleAirportPassengerBusReadyAtTerminalStop;
                 pair.Value.PassengersDeliveredToAircraft -=
                     HandleAirportPassengerBusDelivered;
         }
@@ -2120,10 +2165,16 @@ public class PassengerCoordinator : MonoBehaviour
                 if (pair.Value == null)
                     continue;
 
+                pair.Value.ReadyAtTerminalStop -=
+                    HandleAirportPassengerBusReadyAtTerminalStop;
+                pair.Value.ReadyAtTerminalStop +=
+                    HandleAirportPassengerBusReadyAtTerminalStop;
                 pair.Value.PassengersDeliveredToAircraft -=
                     HandleAirportPassengerBusDelivered;
                 pair.Value.PassengersDeliveredToAircraft +=
                     HandleAirportPassengerBusDelivered;
+                if (pair.Value.IsReadyAtTerminalStop)
+                    HandleAirportPassengerBusReadyAtTerminalStop(pair.Value);
             }
 
             if (logToConsole)
@@ -2474,7 +2525,7 @@ public class PassengerCoordinator : MonoBehaviour
             terminalPassengersByOperationId.Add(operationId, flightPassengers);
         }
         flightPassengers.Add(passenger);
-        if (boardingReadyOperationIds.Contains(operationId))
+        if (ShouldNotifyPassengerBoardingStarted(operationId))
             passenger.NotifyBoardingStarted();
     }
 
@@ -3492,7 +3543,7 @@ public class PassengerCoordinator : MonoBehaviour
                 terminalPassengersByOperationId.Add(group.OperationId, passengers);
             }
             passengers.Add(passenger);
-            if (boardingReadyOperationIds.Contains(group.OperationId))
+            if (ShouldNotifyPassengerBoardingStarted(group.OperationId))
                 passenger.NotifyBoardingStarted();
             carPassengersTransported++;
         }
