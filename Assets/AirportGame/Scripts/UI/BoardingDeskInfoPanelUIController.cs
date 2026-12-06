@@ -133,7 +133,15 @@ public class BoardingDeskInfoPanelUIController : MonoBehaviour
             return;
 
         Vector2 mousePosition = Mouse.current.position.ReadValue();
-        AircraftGate gateUnderMouse = GetAircraftGateAtMouse(mousePosition);
+        bool pointerOverAnyPanel =
+            IsPointerOverPanel(mousePosition) ||
+            (doorInfoPanel != null && doorInfoPanel.IsPointerOverPanel(mousePosition)) ||
+            (roomInfoPanel != null && roomInfoPanel.IsPointerOverPanel(mousePosition)) ||
+            (cargoTugPanel != null && cargoTugPanel.IsPointerOverPanel(mousePosition));
+
+        AircraftGate gateUnderMouse = pointerOverAnyPanel
+            ? null
+            : GetAircraftGateAtMouse(mousePosition);
         UpdateHoveredGate(gateUnderMouse);
 
         if (!Mouse.current.leftButton.wasPressedThisFrame ||
