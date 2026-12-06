@@ -64,6 +64,9 @@ public class WallFinishPainter : MonoBehaviour
 
     private void Update()
     {
+        if (BoardingDeskInfoPanelUIController.IsGateSelectionMode)
+            return;
+
         Keyboard keyboard = Keyboard.current;
 
         if (!isActive)
