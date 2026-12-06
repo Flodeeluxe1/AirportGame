@@ -1107,10 +1107,13 @@ public class InteractionController : MonoBehaviour
                 ? completedProvider.GetComponentInParent<PlacedBuilding>()
                 : null;
 
-        if (completedBuilding != null &&
-            completedBuilding.Definition != null &&
-            completedBuilding.Definition.passengerJourneyStationRole ==
-                PassengerJourneyStationRole.BodySecurity)
+        PassengerJourneyServicePoint completedServicePoint =
+            completedProvider != null
+                ? completedProvider.GetComponent<PassengerJourneyServicePoint>()
+                : null;
+
+        if (completedBuilding != null && completedServicePoint != null &&
+            completedServicePoint.Role == PassengerJourneyStationRole.BodySecurity)
         {
             if (accessProfile == null)
                 accessProfile = GetComponent<PedestrianAccessProfile>();
