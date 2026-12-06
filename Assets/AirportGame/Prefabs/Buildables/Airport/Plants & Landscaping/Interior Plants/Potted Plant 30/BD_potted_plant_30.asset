@@ -22,6 +22,7 @@ MonoBehaviour:
   depth: 1
   edgeLength: 1
   requiresExistingWall: 0
+  isSingleEdgePlacement: 0
   isWallMounted: 0
   canBePlacedOnSurface: 0
   canSupportSurfaceObjects: 0
@@ -34,3 +35,4 @@ MonoBehaviour:
   category: 3
   icon: {fileID: 2800000, guid: 2201c49542e04fc41b1b7a676e868141, type: 3}
   roomFurnitureRole: 0
+  publicTransportModes: 0

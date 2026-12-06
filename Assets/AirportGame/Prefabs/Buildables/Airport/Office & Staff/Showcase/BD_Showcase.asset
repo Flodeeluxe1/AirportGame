@@ -22,6 +22,7 @@ MonoBehaviour:
   depth: 1
   edgeLength: 1
   requiresExistingWall: 0
+  isSingleEdgePlacement: 0
   isWallMounted: 0
   canBePlacedOnSurface: 0
   canSupportSurfaceObjects: 0
@@ -32,5 +33,6 @@ MonoBehaviour:
   environmentRadius: 0
   menuCategory: Office & Staff
   category: 3
-  icon: {fileID: 0}
+  icon: {fileID: 2800000, guid: bc3bc98004414784780a655fb72ae730, type: 3}
   roomFurnitureRole: 0
+  publicTransportModes: 0

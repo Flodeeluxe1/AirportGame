@@ -16,19 +16,23 @@ MonoBehaviour:
   displayName: Fuel Tank Small
   prefab: {fileID: 9157142478616489591, guid: 4c73c243656c0ee48ba9a8226219d9c2, type: 3}
   placementType: 0
-  requiredSurface: 0
   allowedSurfaces: 1
+  requiredSurface: 0
   width: 6
   depth: 6
   edgeLength: 1
   requiresExistingWall: 0
+  isSingleEdgePlacement: 0
   isWallMounted: 0
   canBePlacedOnSurface: 0
   canSupportSurfaceObjects: 0
   canRotate: 1
   buildCost: 5000
   blocksPathfinding: 1
+  environmentValue: 0
+  environmentRadius: 0
   menuCategory: Airport Operations
   category: 3
   icon: {fileID: 2800000, guid: d7a31f81ac084c140a2c3ae3407cb38d, type: 3}
   roomFurnitureRole: 0
+  publicTransportModes: 0

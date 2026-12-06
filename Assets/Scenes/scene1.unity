@@ -1555,7 +1555,7 @@ MonoBehaviour:
   baseOccupancy: 0.3
   minimumRandomVariation: 0.85
   maximumRandomVariation: 1.15
-  logToConsole: 1
+  logToConsole: 0
   trainTransportWeight: 1
   busTransportWeight: 1
   undergroundTransportWeight: 1
@@ -3417,6 +3417,7 @@ MonoBehaviour:
   buildController: {fileID: 0}
   infoPanel: {fileID: 0}
   doorInfoPanel: {fileID: 1478484338}
+  boardingDeskPanel: {fileID: 0}
   minimumFoundationCells: 20
   pilotsLoungeEnvironmentMode: 1
   pilotsLoungeEnvironmentBonus: 25
@@ -3863,6 +3864,7 @@ MonoBehaviour:
   mainCamera: {fileID: 0}
   buildController: {fileID: 0}
   doorInfoPanel: {fileID: 0}
+  boardingDeskPanel: {fileID: 0}
   doubleClickSeconds: 0.35
   panelWidth: 320
   panelPadding: 18
@@ -4007,6 +4009,7 @@ MonoBehaviour:
   buildController: {fileID: 0}
   roomInfoPanel: {fileID: 1478484328}
   cargoTugPanel: {fileID: 1478484330}
+  boardingDeskPanel: {fileID: 0}
   doubleClickSeconds: 0.35
   panelWidth: 320
   panelPadding: 18
@@ -4015,34 +4018,6 @@ MonoBehaviour:
   secondaryTextColor: {r: 0.72, g: 0.76, b: 0.82, a: 1}
   controlBackgroundColor: {r: 0.16, g: 0.18, b: 0.22, a: 1}
   closeButtonColor: {r: 0.25, g: 0.28, b: 0.33, a: 1}
---- !u!114 &1987234501
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1478484321}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e17a6c4d9b2f4381a5d7c0e6f3b82940, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::BoardingDeskInfoPanelUIController
-  logToConsole: 0
-  uiDocument: {fileID: 762824360}
-  mainCamera: {fileID: 0}
-  buildController: {fileID: 0}
-  doorInfoPanel: {fileID: 1478484338}
-  roomInfoPanel: {fileID: 1478484328}
-  cargoTugPanel: {fileID: 1478484330}
-  doubleClickSeconds: 0.35
-  panelWidth: 320
-  panelPadding: 18
-  panelBackgroundColor: {r: 0.1, g: 0.12, b: 0.15, a: 0.98}
-  primaryTextColor: {r: 0.95, g: 0.96, b: 0.98, a: 1}
-  secondaryTextColor: {r: 0.72, g: 0.76, b: 0.82, a: 1}
-  controlBackgroundColor: {r: 0.16, g: 0.18, b: 0.22, a: 1}
-  closeButtonColor: {r: 0.25, g: 0.28, b: 0.33, a: 1}
-  assignButtonColor: {r: 0.18, g: 0.48, b: 0.28, a: 1}
 --- !u!1 &1482440049
 GameObject:
   m_ObjectHideFlags: 0
@@ -5452,6 +5427,35 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1987234501
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1478484321}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e17a6c4d9b2f4381a5d7c0e6f3b82940, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BoardingDeskInfoPanelUIController
+  logToConsole: 0
+  uiDocument: {fileID: 762824360}
+  mainCamera: {fileID: 0}
+  buildController: {fileID: 0}
+  doorInfoPanel: {fileID: 1478484338}
+  roomInfoPanel: {fileID: 1478484328}
+  cargoTugPanel: {fileID: 1478484330}
+  gateRegistry: {fileID: 0}
+  doubleClickSeconds: 0.35
+  panelWidth: 320
+  panelPadding: 18
+  panelBackgroundColor: {r: 0.1, g: 0.12, b: 0.15, a: 0.98}
+  primaryTextColor: {r: 0.95, g: 0.96, b: 0.98, a: 1}
+  secondaryTextColor: {r: 0.72, g: 0.76, b: 0.82, a: 1}
+  controlBackgroundColor: {r: 0.16, g: 0.18, b: 0.22, a: 1}
+  closeButtonColor: {r: 0.25, g: 0.28, b: 0.33, a: 1}
+  assignButtonColor: {r: 0.18, g: 0.48, b: 0.28, a: 1}
 --- !u!1 &1987654300
 GameObject:
   m_ObjectHideFlags: 0

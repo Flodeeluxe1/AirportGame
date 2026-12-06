@@ -33,6 +33,6 @@ MonoBehaviour:
   environmentRadius: 0
   menuCategory: Passenger Services
   category: 3
-  icon: {fileID: 0}
+  icon: {fileID: 2800000, guid: 721b724ce0346bd4ea9890a4eb58d457, type: 3}
   roomFurnitureRole: 0
   publicTransportModes: 0

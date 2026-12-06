@@ -22,6 +22,7 @@ MonoBehaviour:
   depth: 2
   edgeLength: 2
   requiresExistingWall: 1
+  isSingleEdgePlacement: 0
   isWallMounted: 0
   canBePlacedOnSurface: 0
   canSupportSurfaceObjects: 0
@@ -32,5 +33,6 @@ MonoBehaviour:
   environmentRadius: 0
   menuCategory: Door
   category: 2
-  icon: {fileID: 0}
+  icon: {fileID: 2800000, guid: c4224ebf46792bb4eac043401925523a, type: 3}
   roomFurnitureRole: 0
+  publicTransportModes: 0

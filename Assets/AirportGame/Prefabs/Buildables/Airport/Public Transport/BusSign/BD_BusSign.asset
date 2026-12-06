@@ -22,6 +22,7 @@ MonoBehaviour:
   depth: 1
   edgeLength: 1
   requiresExistingWall: 0
+  isSingleEdgePlacement: 0
   isWallMounted: 0
   canBePlacedOnSurface: 0
   canSupportSurfaceObjects: 0
@@ -32,6 +33,6 @@ MonoBehaviour:
   environmentRadius: 0
   menuCategory: Public Transport
   category: 3
-  icon: {fileID: 0}
+  icon: {fileID: 2800000, guid: 77cf093ccd91a6a47a9d0e2aa465aac3, type: 3}
   roomFurnitureRole: 0
   publicTransportModes: 1

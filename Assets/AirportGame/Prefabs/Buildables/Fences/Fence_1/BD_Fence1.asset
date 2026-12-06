@@ -33,6 +33,6 @@ MonoBehaviour:
   environmentRadius: 0
   menuCategory: Fence
   category: 10
-  icon: {fileID: 0}
+  icon: {fileID: 2800000, guid: 17b9af6cf2e6d894ca4954acc0668254, type: 3}
   roomFurnitureRole: 0
   publicTransportModes: 0

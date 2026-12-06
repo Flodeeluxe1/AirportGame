@@ -16,19 +16,23 @@ MonoBehaviour:
   displayName: Parking 1
   prefab: {fileID: 5159596434265943397, guid: 679c8e59c708bf841afe38b14aa50588, type: 3}
   placementType: 0
-  requiredSurface: 0
   allowedSurfaces: 1
+  requiredSurface: 0
   width: 2
   depth: 4
   edgeLength: 1
   requiresExistingWall: 0
+  isSingleEdgePlacement: 0
   isWallMounted: 0
   canBePlacedOnSurface: 0
   canSupportSurfaceObjects: 0
   canRotate: 1
   buildCost: 1000
   blocksPathfinding: 1
+  environmentValue: 0
+  environmentRadius: 0
   menuCategory: Airport Operations
   category: 3
   icon: {fileID: 2800000, guid: 0624f955ffbdf0443b91b32a413a85aa, type: 3}
   roomFurnitureRole: 0
+  publicTransportModes: 0
