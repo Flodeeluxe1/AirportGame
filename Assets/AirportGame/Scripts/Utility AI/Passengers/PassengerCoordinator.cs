@@ -977,6 +977,8 @@ public class PassengerCoordinator : MonoBehaviour
                 pending.BoardingJob.BoardingDeadlineSimulationTime)
         {
             pendingAirportShuttleBoardings.Remove(operationId);
+            airportShuttleOperationsByOperationId.Remove(operationId);
+            airportShuttleReadyOperationIds.Remove(operationId);
             HandleMissedFlightBoardingTimeout(
                 pending.BoardingJob, false);
             return;
@@ -985,8 +987,7 @@ public class PassengerCoordinator : MonoBehaviour
         if (pending.BoardingDesk == null)
         {
             pendingAirportShuttleBoardings.Remove(operationId);
-            if (pending.BoardingJob != null)
-                outgoingPassengerBoardingJobs.Enqueue(pending.BoardingJob);
+            ReleaseShuttleBoardingToWalking(operationId, pending.BoardingJob);
             return;
         }
 
@@ -1077,6 +1078,27 @@ public class PassengerCoordinator : MonoBehaviour
                 $"terminal stop '{terminalStop.name}', passengers expected {expectedPassengerCount}.",
                 bus);
         }
+    }
+
+    private void ReleaseShuttleBoardingToWalking(
+        string operationId,
+        OutgoingPassengerBoardingJob job)
+    {
+        airportShuttleOperationsByOperationId.Remove(operationId);
+        airportShuttleReadyOperationIds.Remove(operationId);
+
+        if (terminalPassengersByOperationId.TryGetValue(
+                operationId, out List<AirlinePassengerAgent> passengers))
+        {
+            for (int i = 0; i < passengers.Count; i++)
+            {
+                if (passengers[i] != null)
+                    passengers[i].NotifyBoardingStarted();
+            }
+        }
+
+        if (job != null)
+            outgoingPassengerBoardingJobs.Enqueue(job);
     }
 
     private PlacedBuilding FindPassengerBusTerminalStop(Vector3 referencePosition)
