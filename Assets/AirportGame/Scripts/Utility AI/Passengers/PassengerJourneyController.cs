@@ -88,6 +88,31 @@ public sealed class PassengerJourneyController : MonoBehaviour
         out PlacedBuilding building,
         out string selectedCompatibilityKey)
     {
+        return TryFindNearestStation(
+            role,
+            worldPosition,
+            requiredCompatibilityKey,
+            requireCompatibleBaggageDrop,
+            null,
+            out provider,
+            out building,
+            out selectedCompatibilityKey);
+    }
+
+    /// <summary>
+    /// Finds the nearest available station, optionally restricting boarding
+    /// desks to those assigned to the passenger's aircraft gate.
+    /// </summary>
+    public static bool TryFindNearestStation(
+        PassengerJourneyStationRole role,
+        Vector3 worldPosition,
+        string requiredCompatibilityKey,
+        bool requireCompatibleBaggageDrop,
+        string requiredAircraftGateStableId,
+        out InteractionProvider provider,
+        out PlacedBuilding building,
+        out string selectedCompatibilityKey)
+    {
         provider = null;
         building = null;
         selectedCompatibilityKey = null;
@@ -103,6 +128,14 @@ public sealed class PassengerJourneyController : MonoBehaviour
             PlacedBuilding candidateBuilding = buildings[i];
             if (candidateBuilding == null)
                 continue;
+
+            if (role == PassengerJourneyStationRole.BoardingDesk &&
+                !string.IsNullOrWhiteSpace(requiredAircraftGateStableId) &&
+                !IsAssignedToAircraftGate(
+                    candidateBuilding, requiredAircraftGateStableId))
+            {
+                continue;
+            }
 
             IReadOnlyList<PassengerJourneyServicePoint> servicePoints =
                 PassengerJourneyServicePoint.ActiveServicePoints;
@@ -167,6 +200,32 @@ public sealed class PassengerJourneyController : MonoBehaviour
         }
 
         return provider != null;
+    }
+
+    private static bool IsAssignedToAircraftGate(
+        PlacedBuilding building,
+        string gateStableId)
+    {
+        if (building == null || string.IsNullOrWhiteSpace(gateStableId))
+            return false;
+
+        IReadOnlyList<string> assignedGateIds =
+            building.AssignedAircraftGateIds;
+        if (assignedGateIds == null)
+            return false;
+
+        for (int i = 0; i < assignedGateIds.Count; i++)
+        {
+            if (string.Equals(
+                assignedGateIds[i],
+                gateStableId,
+                System.StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private struct StationCandidate
