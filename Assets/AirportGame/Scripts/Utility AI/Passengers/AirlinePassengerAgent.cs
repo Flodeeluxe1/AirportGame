@@ -907,16 +907,29 @@ public class AirlinePassengerAgent : MonoBehaviour
     {
         CacheComponents();
 
-        if (movement == null ||
-            state != JourneyState.AtTerminal ||
-            passengerJourney == null ||
+        if (movement == null || passengerJourney == null ||
             passengerJourney.Direction !=
-                PassengerJourneyController.JourneyDirection.Departure ||
-            passengerJourney.CurrentStage !=
-                PassengerJourneyController.JourneyStage.AtBoardingGate)
+                PassengerJourneyController.JourneyDirection.Departure)
         {
             return false;
         }
+
+        bool redirectingFromGateRoute =
+            state == JourneyState.WalkingToTerminal &&
+            passengerJourney.CurrentStage ==
+                PassengerJourneyController.JourneyStage.TravellingToBoardingGate;
+        bool alreadyAtBoardingGate =
+            state == JourneyState.AtTerminal &&
+            passengerJourney.CurrentStage ==
+                PassengerJourneyController.JourneyStage.AtBoardingGate;
+
+        if (!redirectingFromGateRoute && !alreadyAtBoardingGate)
+            return false;
+
+        // Intercept the final gate-bound walk as soon as the shuttle is ready.
+        // Do not make passengers walk all the way to the aircraft first.
+        if (redirectingFromGateRoute && movement.IsMoving)
+            movement.Stop();
 
         busStopPosition = stopPosition;
         busStopGateFootprint = null;
@@ -932,7 +945,17 @@ public class AirlinePassengerAgent : MonoBehaviour
         if (!movement.MoveToAllowingOccupiedEndpointsQueued(
                 stopPosition, null, busStopFootprint))
         {
-            state = JourneyState.AtTerminal;
+            if (redirectingFromGateRoute)
+            {
+                state = JourneyState.ProcessingDepartureJourney;
+                nextDepartureStationRetryTime =
+                    GameTimeManager.SimulationTime + 10d;
+            }
+            else
+            {
+                state = JourneyState.AtTerminal;
+            }
+
             if (interactions != null)
             {
                 interactions.StopJourneyInteractions();
@@ -940,6 +963,9 @@ public class AirlinePassengerAgent : MonoBehaviour
             }
             return false;
         }
+
+        if (redirectingFromGateRoute)
+            passengerJourney.ReachBoardingGate();
 
         return true;
     }
