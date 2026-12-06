@@ -61,6 +61,9 @@ public class CellBuildingMoveController : MonoBehaviour
 
     private void Update()
     {
+        if (BoardingDeskInfoPanelUIController.IsGateSelectionMode)
+            return;
+
         Mouse mouse = Mouse.current;
         Keyboard keyboard = Keyboard.current;
 
