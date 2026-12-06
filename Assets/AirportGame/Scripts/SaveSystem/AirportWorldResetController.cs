@@ -456,6 +456,15 @@ public class AirportWorldResetController : MonoBehaviour
             savedBuilding.assignedAircraftGateIds =
                 new List<string>(building.AssignedAircraftGateIds);
 
+            savedBuilding.passengerBusAircraftGateIds =
+                new List<string>();
+
+            foreach (string gateId in building.AssignedAircraftGateIds)
+            {
+                if (building.UsesPassengerBusForAircraftGate(gateId))
+                    savedBuilding.passengerBusAircraftGateIds.Add(gateId);
+            }
+
             CargoTugLotSpawner cargoTugLot =
                 building.GetComponent<CargoTugLotSpawner>();
 
@@ -789,6 +798,9 @@ public class AirportWorldResetController : MonoBehaviour
 
             placedBuilding.RestoreAssignedAircraftGates(
                 saved.assignedAircraftGateIds);
+
+            placedBuilding.RestorePassengerBusAircraftGates(
+                saved.passengerBusAircraftGateIds);
 
             if (!string.IsNullOrWhiteSpace(saved.wallInnerFinishId) ||
                 !string.IsNullOrWhiteSpace(saved.wallOuterFinishId))
