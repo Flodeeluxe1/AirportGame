@@ -32,6 +32,7 @@ public class RoomPurposeController : MonoBehaviour
     [SerializeField] private BuildController buildController;
     [SerializeField] private RoomInfoPanelUIController infoPanel;
     [SerializeField] private DoorInfoPanelUIController doorInfoPanel;
+    [SerializeField] private BoardingDeskInfoPanelUIController boardingDeskPanel;
 
     [Header("Flight School Rules")]
     [SerializeField, Min(1)] private int minimumFoundationCells = 20;
@@ -351,7 +352,9 @@ public class RoomPurposeController : MonoBehaviour
         if ((infoPanel != null &&
              infoPanel.IsPointerOverPanel(mousePosition)) ||
             (doorInfoPanel != null &&
-             doorInfoPanel.IsPointerOverPanel(mousePosition)))
+             doorInfoPanel.IsPointerOverPanel(mousePosition)) ||
+            (boardingDeskPanel != null &&
+             boardingDeskPanel.IsPointerOverPanel(mousePosition)))
         {
             return;
         }
@@ -361,7 +364,9 @@ public class RoomPurposeController : MonoBehaviour
 
         // Door double-clicks are handled by DoorInfoPanelUIController and
         // must not also open the room panel for the floor cell beneath them.
-        if (IsDoorAtScreenPosition(mousePosition))
+        if (IsDoorAtScreenPosition(mousePosition) ||
+            (boardingDeskPanel != null &&
+             boardingDeskPanel.IsBoardingDeskAtScreenPosition(mousePosition)))
             return;
 
         if (!TryGetMouseCell(out Vector2Int cell))
@@ -400,6 +405,8 @@ public class RoomPurposeController : MonoBehaviour
 
         if (doorInfoPanel != null)
             doorInfoPanel.ClosePanel();
+        if (boardingDeskPanel != null)
+            boardingDeskPanel.ClosePanel();
 
         infoPanel.OpenForRoom(room);
     }
@@ -452,6 +459,8 @@ public class RoomPurposeController : MonoBehaviour
             infoPanel = FindAnyObjectByType<RoomInfoPanelUIController>();
         if (doorInfoPanel == null)
             doorInfoPanel = FindAnyObjectByType<DoorInfoPanelUIController>();
+        if (boardingDeskPanel == null)
+            boardingDeskPanel = FindAnyObjectByType<BoardingDeskInfoPanelUIController>();
     }
 
     private bool TryGetMouseCell(out Vector2Int cell)
