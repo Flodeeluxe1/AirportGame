@@ -59,6 +59,7 @@ public class AirportPassengerBusController : MonoBehaviour
     private bool isArrivalOperation;
     private bool passengerSourceComplete;
     private double nextArrivalMovementRetryTime;
+    private bool hasStarted;
 
     private ShuttleState state;
     private AircraftTurnaroundController assignedAircraft;
@@ -128,12 +129,17 @@ public class AirportPassengerBusController : MonoBehaviour
     {
         if (!activeBuses.Contains(this))
             activeBuses.Add(this);
+
+        if (hasStarted &&
+            AirportPassengerBusDispatcher.Instance != null)
+            AirportPassengerBusDispatcher.Instance.RegisterBus(this);
     }
 
     private void Start()
     {
         // Start runs after Instantiate returns, allowing the depot spawner to
         // finish ground alignment and set the home point before dispatch.
+        hasStarted = true;
         if (AirportPassengerBusDispatcher.Instance != null)
             AirportPassengerBusDispatcher.Instance.RegisterBus(this);
     }
