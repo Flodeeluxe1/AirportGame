@@ -256,7 +256,8 @@ public class AirportPassengerBusDispatcher : MonoBehaviour
         return true;
     }
 
-    private void ProcessQueue()
+    private void ProcessQueue(
+        AirportPassengerBusController preferredBus = null)
     {
         if (!isActiveAndEnabled)
             return;
@@ -281,9 +282,18 @@ public class AirportPassengerBusDispatcher : MonoBehaviour
             }
 
             AirportPassengerBusController bus =
-                FindAvailableBus(request);
+                preferredBus != null &&
+                registeredBuses.Contains(preferredBus) &&
+                preferredBus.isActiveAndEnabled &&
+                !preferredBus.IsBusy &&
+                !activeRequestsByBus.ContainsKey(preferredBus)
+                    ? preferredBus
+                    : FindAvailableBus(request);
             if (bus == null)
                 break;
+
+            if (bus == preferredBus)
+                preferredBus = null;
 
             requestQueue.Dequeue();
             request.Status = RequestStatus.Assigned;
@@ -361,7 +371,7 @@ public class AirportPassengerBusDispatcher : MonoBehaviour
 
         if (!activeRequestsByBus.TryGetValue(bus, out ShuttleRequest request))
         {
-            ProcessQueue();
+            ProcessQueue(bus);
             if (!bus.IsBusy && requestQueue.Count == 0)
                 bus.ReturnHomeIfIdle();
             return;
