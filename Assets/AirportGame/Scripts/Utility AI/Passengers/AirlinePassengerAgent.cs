@@ -57,7 +57,6 @@ public class AirlinePassengerAgent : MonoBehaviour
     private const int MaxPreSecurityNeedInteractionAttempts = 3;
     private bool boardingCallReceived;
     private Vector3 busStopPosition;
-    private PedestrianPathfinder pedestrianPathfinder;
     private Vector3 airportShuttleStopPosition;
     private PlacedBuilding airportShuttleStopFootprint;
     private bool airportShuttleRouteEnabled;
@@ -606,8 +605,6 @@ public class AirlinePassengerAgent : MonoBehaviour
             visitorExperience = GetComponent<AirportVisitorExperience>();
         if (passengerJourney == null)
             passengerJourney = GetComponent<PassengerJourneyController>();
-        if (pedestrianPathfinder == null)
-            pedestrianPathfinder = FindAnyObjectByType<PedestrianPathfinder>();
 
         if (passengerRenderers == null)
         {
@@ -938,43 +935,33 @@ public class AirlinePassengerAgent : MonoBehaviour
 
     private void TryStartAirportShuttleWalk()
     {
-        if (pedestrianPathfinder == null)
-            pedestrianPathfinder = FindAnyObjectByType<PedestrianPathfinder>();
-
-        if (pedestrianPathfinder == null ||
-            airportShuttleStopFootprint == null ||
-            !pedestrianPathfinder.TryFindBusStopWaitingPosition(
-                airportShuttleStopPosition,
-                UnityEngine.Random.Range(-2.5f, 2.5f),
-                UnityEngine.Random.Range(1.1f, 2.2f),
-                8,
-                airportShuttleStopFootprint != null
-                    ? airportShuttleStopFootprint.transform.forward
-                    : Vector3.forward,
-                out Vector3 waitingPosition))
+        if (airportShuttleStopFootprint == null)
         {
             state = JourneyState.ProcessingDepartureJourney;
             nextDepartureStationRetryTime =
                 GameTimeManager.SimulationTime + 10d;
             Debug.LogWarning(
-                $"AirlinePassengerAgent: Could not find a walkable waiting position beside the airport shuttle stop for flight {flightOperationId}; will retry.",
+                $"AirlinePassengerAgent: Airport shuttle stop building is missing for flight {flightOperationId}; will retry.",
                 this);
             return;
         }
 
-        busStopPosition = waitingPosition;
+        // The bus is already parked at this exact stop position. Route the
+        // passenger straight to the bus instead of selecting a separate
+        // pavement-side waiting position.
+        busStopPosition = airportShuttleStopPosition;
         busStopGateFootprint = null;
         waitingBusStopFootprint = airportShuttleStopFootprint;
 
         if (interactions != null)
         {
             interactions.SetJourneyInteractions(
-                true, waitingPosition, null, airportShuttleStopFootprint);
+                true, busStopPosition, null, airportShuttleStopFootprint);
         }
 
         state = JourneyState.WalkingToBusStop;
         if (!movement.MoveToAllowingOccupiedEndpointsQueued(
-                waitingPosition, null, airportShuttleStopFootprint))
+                busStopPosition, null, airportShuttleStopFootprint))
         {
             state = JourneyState.ProcessingDepartureJourney;
             nextDepartureStationRetryTime =
@@ -985,7 +972,7 @@ public class AirlinePassengerAgent : MonoBehaviour
                 interactions.SetExternallyControlled(false);
             }
             Debug.LogWarning(
-                $"AirlinePassengerAgent: Found a shuttle-stop waiting position but could not start the pedestrian route for flight {flightOperationId}; will retry.",
+                $"AirlinePassengerAgent: Could not start the direct pedestrian route to the waiting airport bus for flight {flightOperationId}; will retry.",
                 this);
             return;
         }
@@ -1099,9 +1086,22 @@ public class AirlinePassengerAgent : MonoBehaviour
             if (passengerJourney != null)
                 passengerJourney.ReachTransport();
 
-            // Keep need-driven interactions active while the passenger waits.
-            // Their mandatory destination remains this exact bus-stop position.
-            ResumeWaitingForBusNeeds();
+            if (airportShuttleRouteEnabled)
+            {
+                // The airport shuttle is already at the destination. Do not
+                // start a separate waiting-area or need-interaction phase;
+                // leave the passenger ready for the bus to board immediately.
+                if (interactions != null)
+                {
+                    interactions.StopJourneyInteractions();
+                    interactions.SetExternallyControlled(true);
+                }
+            }
+            else
+            {
+                // Other bus journeys retain their normal waiting behaviour.
+                ResumeWaitingForBusNeeds();
+            }
         }
     }
 
