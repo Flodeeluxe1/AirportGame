@@ -488,13 +488,15 @@ public class AirportPassengerBusController : MonoBehaviour
             passengers == null || expectedPassengers <= 0)
             return false;
 
-        AirportGateRegistry registry =
+        AircraftGateRegistry registry =
             FindAnyObjectByType<AircraftGateRegistry>();
         AircraftFlightIdentity identity =
             aircraft.GetComponent<AircraftFlightIdentity>();
+        AircraftGate gate = null;
+
         if (registry == null || identity == null ||
             !identity.IsInitialized || !identity.HasActualGate ||
-            !registry.TryGetGate(identity.ActualGateStableId, out AircraftGate gate) ||
+            !registry.TryGetGate(identity.ActualGateStableId, out gate) ||
             gate == null)
             return false;
 
