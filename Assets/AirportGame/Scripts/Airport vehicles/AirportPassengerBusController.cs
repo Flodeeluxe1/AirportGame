@@ -58,6 +58,7 @@ public class AirportPassengerBusController : MonoBehaviour
     private double passengerArrivalDeadline = double.PositiveInfinity;
     private bool isArrivalOperation;
     private bool passengerSourceComplete;
+    private double nextArrivalMovementRetryTime;
 
     private ShuttleState state;
     private AircraftTurnaroundController assignedAircraft;
@@ -1058,10 +1059,49 @@ public class AirportPassengerBusController : MonoBehaviour
 
         if (groundVehicleMovement.MovementStatus.StartsWith("Failed:"))
         {
+            if (isArrivalOperation &&
+                (state == ShuttleState.DrivingToArrivalTerminal ||
+                 state == ShuttleState.ReturningToArrivalAircraftGate))
+            {
+                if (GameTimeManager.SimulationTime <
+                    nextArrivalMovementRetryTime)
+                    return false;
+
+                Transform retryTarget =
+                    state == ShuttleState.DrivingToArrivalTerminal
+                        ? terminalPickupPoint
+                        : aircraftStopPoint;
+                GameObject retryFootprintOwner =
+                    state == ShuttleState.DrivingToArrivalTerminal
+                        ? (terminalPickupBuilding != null
+                            ? terminalPickupBuilding.gameObject
+                            : null)
+                        : (assignedGate != null ? assignedGate.gameObject : null);
+
+                if (retryTarget != null &&
+                    groundVehicleMovement.MoveTo(
+                        retryTarget.position,
+                        retryTarget,
+                        retryFootprintOwner))
+                {
+                    nextArrivalMovementRetryTime = 0d;
+                    return false;
+                }
+
+                nextArrivalMovementRetryTime =
+                    GameTimeManager.SimulationTime + 10d;
+                return false;
+            }
+
             LogWarning(
                 "Passenger bus movement failed: " +
                 groundVehicleMovement.MovementStatus,
                 this);
+
+            if (isArrivalOperation &&
+                state == ShuttleState.DrivingToArrivalAircraftGate)
+                ArrivalDispatchFailed?.Invoke(this);
+
             BeginReturnHome();
         }
 
@@ -1107,6 +1147,7 @@ public class AirportPassengerBusController : MonoBehaviour
         expectedPassengerCount = 0;
         passengerArrivalDeadline = double.PositiveInfinity;
         passengerSourceComplete = false;
+        nextArrivalMovementRetryTime = 0d;
         isArrivalOperation = false;
         assignedAircraft = null;
         assignedGate = null;
