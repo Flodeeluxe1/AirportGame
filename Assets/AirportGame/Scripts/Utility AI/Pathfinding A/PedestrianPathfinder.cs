@@ -638,7 +638,8 @@ public class PedestrianPathfinder : MonoBehaviour
             for (int y = -roadSearchRadius; y <= roadSearchRadius; y++)
             {
                 Vector2Int candidate = signCell + new Vector2Int(x, y);
-                if (!gridManager.IsInsideGrid(candidate) || !roadNetwork.IsRoad(candidate))
+                if (!gridManager.IsInsideGrid(candidate) ||
+                    roadNetwork == null || !roadNetwork.IsRoad(candidate))
                     continue;
 
                 Vector3 roadWorld = gridManager.GridToWorldCenter(candidate);
