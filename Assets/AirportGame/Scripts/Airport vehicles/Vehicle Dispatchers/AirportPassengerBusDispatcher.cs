@@ -213,27 +213,41 @@ public class AirportPassengerBusDispatcher : MonoBehaviour
 
     public bool HasRequest(string operationId)
     {
-        return !string.IsNullOrWhiteSpace(operationId) &&
-               (requestsByKey.ContainsKey(GetRequestKey(RequestType.ArrivingPassengers, operationId)) ||
-                requestsByKey.ContainsKey(GetRequestKey(RequestType.DepartingPassengers, operationId)));
+        return HasRequest(operationId, true) || HasRequest(operationId, false);
+    }
+
+    public bool HasRequest(string operationId, bool arrivingPassengers)
+    {
+        if (string.IsNullOrWhiteSpace(operationId))
+            return false;
+
+        RequestType type = arrivingPassengers
+            ? RequestType.ArrivingPassengers
+            : RequestType.DepartingPassengers;
+        return requestsByKey.ContainsKey(GetRequestKey(type, operationId));
     }
 
     public void CancelRequest(string operationId)
     {
+        CancelRequest(operationId, true);
+        CancelRequest(operationId, false);
+    }
+
+    public void CancelRequest(string operationId, bool arrivingPassengers)
+    {
         if (string.IsNullOrWhiteSpace(operationId))
             return;
 
-        string arrivingKey = GetRequestKey(RequestType.ArrivingPassengers, operationId);
-        string departingKey = GetRequestKey(RequestType.DepartingPassengers, operationId);
-        if (!requestsByKey.TryGetValue(arrivingKey, out ShuttleRequest request) &&
-            !requestsByKey.TryGetValue(departingKey, out request))
-            return;
-
-        if (request.Status == RequestStatus.Assigned)
+        RequestType type = arrivingPassengers
+            ? RequestType.ArrivingPassengers
+            : RequestType.DepartingPassengers;
+        string key = GetRequestKey(type, operationId);
+        if (!requestsByKey.TryGetValue(key, out ShuttleRequest request) ||
+            request.Status == RequestStatus.Assigned)
             return;
 
         request.Status = RequestStatus.Cancelled;
-        requestsByKey.Remove(GetRequestKey(request.Type, request.OperationId));
+        requestsByKey.Remove(key);
         ProcessQueue();
     }
 
