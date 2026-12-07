@@ -30,7 +30,8 @@ public class AirlinePassengerAgent : MonoBehaviour
         Abandoned,
         WalkingToBaggageClaim,
         WaitingForBaggageClaimRoute,
-        WaitingForBaggage
+        WaitingForBaggage,
+        WaitingForArrivalShuttleRoute
     }
 
     [Header("Runtime")]
@@ -60,6 +61,10 @@ public class AirlinePassengerAgent : MonoBehaviour
     private Vector3 airportShuttleStopPosition;
     private PlacedBuilding airportShuttleStopFootprint;
     private bool airportShuttleRouteEnabled;
+    private bool airportArrivalShuttleRouteEnabled;
+    private Vector3 airportArrivalShuttleStopPosition;
+    private PlacedBuilding airportArrivalShuttleGateFootprint;
+    private double nextAirportArrivalShuttleRetryTime;
     private BaggageZone assignedBaggageClaimZone;
     private double nextBaggageClaimRetryTime;
     private PlacedBuilding busStopGateFootprint;
@@ -72,6 +77,10 @@ public class AirlinePassengerAgent : MonoBehaviour
     public event System.Action<AirlinePassengerAgent> ReachedBusStop;
     public event System.Action<AirlinePassengerAgent> ReachedCarPickup;
     public event System.Action<AirlinePassengerAgent> ReachedBaggageClaim;
+
+    public bool IsArrivingPassenger =>
+        passengerJourney != null &&
+        passengerJourney.Direction == PassengerJourneyController.JourneyDirection.Arrival;
 
     public string FlightOperationId => flightOperationId;
     public BaggageZone AssignedBaggageClaimZone => assignedBaggageClaimZone;
@@ -156,6 +165,12 @@ public class AirlinePassengerAgent : MonoBehaviour
             GameTimeManager.SimulationTime >= nextBaggageClaimRetryTime)
         {
             TryStartBaggageClaimRoute();
+        }
+
+        if (state == JourneyState.WaitingForArrivalShuttleRoute &&
+            GameTimeManager.SimulationTime >= nextAirportArrivalShuttleRetryTime)
+        {
+            TryStartArrivalAirportShuttleWalk();
         }
 
         if (checkingNeedsBeforeSecurity)
@@ -287,6 +302,22 @@ public class AirlinePassengerAgent : MonoBehaviour
             Debug.LogWarning(
                 $"AirlinePassengerAgent: Boarding-gate route failed for {flightOperationId}; will retry.",
                 this);
+            return;
+        }
+
+        if (state == JourneyState.WalkingToBusStop &&
+            airportArrivalShuttleRouteEnabled)
+        {
+            movement.Stop();
+            if (interactions != null)
+            {
+                interactions.StopJourneyInteractions();
+                interactions.SetExternallyControlled(false);
+            }
+
+            state = JourneyState.WaitingForArrivalShuttleRoute;
+            nextAirportArrivalShuttleRetryTime =
+                GameTimeManager.SimulationTime + 10d;
             return;
         }
 
@@ -811,6 +842,101 @@ public class AirlinePassengerAgent : MonoBehaviour
         BeginNextDepartureStage();
     }
 
+    /// <summary>
+    /// Starts the arriving passenger's walk from the aircraft to the
+    /// airport-side shuttle waiting point. This leg does not advance the
+    /// passenger's normal arrival journey.
+    /// </summary>
+    public bool WalkToArrivalAirportShuttleStop(
+        Vector3 waitingPosition,
+        PlacedBuilding gateFootprint)
+    {
+        CacheComponents();
+        if (movement == null || !IsArrivingPassenger ||
+            state == JourneyState.OnBus ||
+            state == JourneyState.Completed ||
+            state == JourneyState.Abandoned)
+            return false;
+
+        airportArrivalShuttleRouteEnabled = true;
+        airportArrivalShuttleStopPosition = waitingPosition;
+        airportArrivalShuttleGateFootprint = gateFootprint;
+        nextAirportArrivalShuttleRetryTime = GameTimeManager.SimulationTime;
+        state = JourneyState.WaitingForArrivalShuttleRoute;
+        return TryStartArrivalAirportShuttleWalk();
+    }
+
+    private bool TryStartArrivalAirportShuttleWalk()
+    {
+        if (!airportArrivalShuttleRouteEnabled || movement == null)
+            return false;
+
+        if (movement.IsMoving || movement.IsPathPending)
+            movement.Stop();
+
+        if (interactions != null)
+        {
+            interactions.SetJourneyInteractions(
+                true,
+                airportArrivalShuttleStopPosition,
+                airportArrivalShuttleGateFootprint,
+                airportArrivalShuttleGateFootprint);
+            interactions.SetExternallyControlled(true);
+        }
+
+        state = JourneyState.WalkingToBusStop;
+        if (!movement.MoveToAllowingOccupiedEndpointsQueued(
+                airportArrivalShuttleStopPosition,
+                airportArrivalShuttleGateFootprint,
+                airportArrivalShuttleGateFootprint))
+        {
+            state = JourneyState.WaitingForArrivalShuttleRoute;
+            nextAirportArrivalShuttleRetryTime =
+                GameTimeManager.SimulationTime + 10d;
+            return false;
+        }
+
+        nextAirportArrivalShuttleRetryTime = double.PositiveInfinity;
+        return true;
+    }
+
+    /// <summary>
+    /// Leaves the airport shuttle at the terminal and restores the passenger
+    /// without advancing the normal arrival journey. PassengerCoordinator
+    /// then starts baggage claim or the passenger's usual onward transport.
+    /// </summary>
+    public bool DisembarkAtArrivalTerminal(
+        Vector3 disembarkPosition,
+        PlacedBuilding terminalStopFootprint)
+    {
+        CacheComponents();
+        if (!airportArrivalShuttleRouteEnabled ||
+            state != JourneyState.OnBus)
+            return false;
+
+        transform.SetParent(null, true);
+        RestoreAfterBus();
+        transform.position = disembarkPosition;
+
+        Collider passengerCollider = GetComponent<Collider>();
+        if (passengerCollider == null)
+            passengerCollider = GetComponentInChildren<Collider>();
+        if (passengerCollider != null)
+            transform.position += Vector3.up * passengerCollider.bounds.extents.y;
+
+        airportArrivalShuttleRouteEnabled = false;
+        airportArrivalShuttleGateFootprint = null;
+        nextAirportArrivalShuttleRetryTime = double.PositiveInfinity;
+        if (interactions != null)
+        {
+            interactions.StopJourneyInteractions();
+            interactions.SetExternallyControlled(false);
+        }
+
+        state = JourneyState.Uninitialized;
+        return true;
+    }
+
     public bool WalkToBaggageClaim(BaggageZone baggageClaimZone)
     {
         CacheComponents();
@@ -1083,10 +1209,12 @@ public class AirlinePassengerAgent : MonoBehaviour
                 movement.Stop();
 
             state = JourneyState.WaitingForBus;
-            if (passengerJourney != null)
+            if (passengerJourney != null &&
+                !airportArrivalShuttleRouteEnabled)
                 passengerJourney.ReachTransport();
 
-            if (airportShuttleRouteEnabled)
+            if (airportShuttleRouteEnabled ||
+                airportArrivalShuttleRouteEnabled)
             {
                 // The airport shuttle is already at the destination. Do not
                 // start a separate waiting-area or need-interaction phase;
@@ -1167,7 +1295,8 @@ public class AirlinePassengerAgent : MonoBehaviour
         HideWhileOnBus();
 
         state = JourneyState.OnBus;
-        if (passengerJourney != null)
+        if (passengerJourney != null &&
+            !airportArrivalShuttleRouteEnabled)
             passengerJourney.CompleteTransportJourney();
         return true;
     }
