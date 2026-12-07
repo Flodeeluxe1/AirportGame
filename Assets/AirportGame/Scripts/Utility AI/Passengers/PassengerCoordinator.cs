@@ -2479,12 +2479,18 @@ public class PassengerCoordinator : MonoBehaviour
         foreach (KeyValuePair<string, AirportPassengerBusController> pair
                  in airportShuttleBusesByOperationId)
         {
-            if (pair.Value != null)
-                pair.Value.ReadyAtTerminalStop -=
-                    HandleAirportPassengerBusReadyAtTerminalStop;
-                pair.Value.PassengersDeliveredToAircraft -=
-                    HandleAirportPassengerBusDelivered;
+            if (pair.Value == null)
+                continue;
+
+            pair.Value.ReadyAtTerminalStop -=
+                HandleAirportPassengerBusReadyAtTerminalStop;
+            pair.Value.PassengersDeliveredToAircraft -=
+                HandleAirportPassengerBusDelivered;
         }
+
+        foreach (KeyValuePair<string, AirportPassengerBusController> pair
+                 in arrivalAirportShuttleBusesByOperationId)
+            UnsubscribeFromArrivalAirportBus(pair.Value);
 
         if (subscribedToScheduleReload && scheduledAircraftSpawner != null)
             scheduledAircraftSpawner.PassengerScheduleReloaded -= HandlePassengerScheduleReloaded;
@@ -2571,6 +2577,23 @@ public class PassengerCoordinator : MonoBehaviour
                     HandleAirportPassengerBusDelivered;
                 if (pair.Value.IsReadyAtTerminalStop)
                     HandleAirportPassengerBusReadyAtTerminalStop(pair.Value);
+            }
+
+            foreach (KeyValuePair<string, AirportPassengerBusController> pair
+                     in arrivalAirportShuttleBusesByOperationId)
+            {
+                AirportPassengerBusController bus = pair.Value;
+                if (bus == null)
+                    continue;
+
+                bus.ReadyAtAircraftGate -= HandleArrivalAirportBusReadyAtAircraftGate;
+                bus.ReadyAtAircraftGate += HandleArrivalAirportBusReadyAtAircraftGate;
+                bus.PassengerDeliveredToTerminal -= HandleArrivalAirportBusPassengerDelivered;
+                bus.PassengerDeliveredToTerminal += HandleArrivalAirportBusPassengerDelivered;
+                bus.PassengersDeliveredToTerminal -= HandleArrivalAirportBusDelivered;
+                bus.PassengersDeliveredToTerminal += HandleArrivalAirportBusDelivered;
+                bus.ArrivalDispatchFailed -= HandleArrivalAirportBusDispatchFailed;
+                bus.ArrivalDispatchFailed += HandleArrivalAirportBusDispatchFailed;
             }
 
             if (logToConsole)
@@ -3065,7 +3088,8 @@ public class PassengerCoordinator : MonoBehaviour
         if (pendingArrivalAirportShuttleJobs.TryGetValue(
                 identity.OperationId, out job))
         {
-            pendingArrivalAirportShuttleJobs.Remove(identity.OperationId);
+            // Keep the job registered until the bus has delivered every
+            // arriving passenger, including passengers on later trips.
         }
         else
         {
