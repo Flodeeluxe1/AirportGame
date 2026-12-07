@@ -1144,11 +1144,11 @@ public class PassengerCoordinator : MonoBehaviour
             if (!airportShuttleReadyOperationIds.Contains(operationId) ||
                 !airportShuttleBusesByOperationId.TryGetValue(
                     operationId, out AirportPassengerBusController bus) ||
-                bus == null || bus.TerminalStopPoint == null)
+                bus == null || bus.TerminalPickupPoint == null)
                 return;
 
             passenger.ConfigureAirportShuttleRoute(
-                bus.TerminalStopPoint.position,
+                bus.TerminalPickupPoint.position,
                 bus.TerminalStopBuilding);
         }
 
