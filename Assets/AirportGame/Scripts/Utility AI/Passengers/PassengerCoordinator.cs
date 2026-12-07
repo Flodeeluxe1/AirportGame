@@ -1219,10 +1219,9 @@ public class PassengerCoordinator : MonoBehaviour
             return false;
         }
 
-        if (job.GatePassengerBusStopPoint == null)
-            job.GatePassengerBusStopPoint = FindChildPoint(
-                job.Gate != null ? job.Gate.transform : null,
-                "PassengerBusStopPoint");
+        if (job.GatePassengerBusStopPoint == null && job.Gate != null)
+            job.GatePassengerBusStopPoint =
+                job.Gate.PassengerBusStopPoint;
 
         if (job.Gate == null || job.GatePassengerBusStopPoint == null)
             return false;
@@ -1317,25 +1316,9 @@ public class PassengerCoordinator : MonoBehaviour
             Gate = gate,
             GateFootprint = gateFootprint,
             FirstStop = firstStop,
-            GatePassengerBusStopPoint = FindChildPoint(
-                gate != null ? gate.transform : null,
-                "PassengerBusStopPoint")
+            GatePassengerBusStopPoint =
+                gate != null ? gate.PassengerBusStopPoint : null
         };
-    }
-
-    private static Transform FindChildPoint(Transform root, string pointName)
-    {
-        if (root == null)
-            return null;
-        if (root.name == pointName)
-            return root;
-        for (int i = 0; i < root.childCount; i++)
-        {
-            Transform found = FindChildPoint(root.GetChild(i), pointName);
-            if (found != null)
-                return found;
-        }
-        return null;
     }
 
     private void HandleArrivalAirportBusReadyAtAircraftGate(
