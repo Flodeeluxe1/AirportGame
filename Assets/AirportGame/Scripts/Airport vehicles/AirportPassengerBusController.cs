@@ -866,7 +866,8 @@ public class AirportPassengerBusController : MonoBehaviour
 
     private void BeginDriveToArrivalTerminal()
     {
-        if (onboardPassengers.Count == 0)
+        if (onboardPassengers.Count == 0 ||
+            GameTimeManager.SimulationTime < nextArrivalMovementRetryTime)
             return;
 
         if (terminalPickupPoint == null ||
@@ -877,10 +878,13 @@ public class AirportPassengerBusController : MonoBehaviour
                     ? terminalPickupBuilding.gameObject
                     : null))
         {
-            LogWarning("Could not start the route to the terminal bus stop for arriving passengers.", this);
+            nextArrivalMovementRetryTime =
+                GameTimeManager.SimulationTime + 10d;
+            LogWarning("Could not start the route to the terminal bus stop for arriving passengers; retrying.", this);
             return;
         }
 
+        nextArrivalMovementRetryTime = 0d;
         state = ShuttleState.DrivingToArrivalTerminal;
         currentStatus = "Driving arriving passengers to terminal";
     }
@@ -943,6 +947,9 @@ public class AirportPassengerBusController : MonoBehaviour
 
     private void BeginNextArrivalPickupTrip()
     {
+        if (GameTimeManager.SimulationTime < nextArrivalMovementRetryTime)
+            return;
+
         if (aircraftStopPoint == null ||
             assignedGate == null ||
             !groundVehicleMovement.MoveTo(
@@ -950,10 +957,13 @@ public class AirportPassengerBusController : MonoBehaviour
                 aircraftStopPoint,
                 assignedGate.gameObject))
         {
-            LogWarning("Could not start the return route to the aircraft for the next arriving passenger group.", this);
+            nextArrivalMovementRetryTime =
+                GameTimeManager.SimulationTime + 10d;
+            LogWarning("Could not start the return route to the aircraft for the next arriving passenger group; retrying.", this);
             return;
         }
 
+        nextArrivalMovementRetryTime = 0d;
         state = ShuttleState.ReturningToArrivalAircraftGate;
         currentStatus = "Returning to aircraft for next passenger group";
     }
