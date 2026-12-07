@@ -128,7 +128,12 @@ public class AirportPassengerBusController : MonoBehaviour
     {
         if (!activeBuses.Contains(this))
             activeBuses.Add(this);
+    }
 
+    private void Start()
+    {
+        // Start runs after Instantiate returns, allowing the depot spawner to
+        // finish ground alignment and set the home point before dispatch.
         if (AirportPassengerBusDispatcher.Instance != null)
             AirportPassengerBusDispatcher.Instance.RegisterBus(this);
     }
