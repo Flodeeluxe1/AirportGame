@@ -958,6 +958,7 @@ public class PassengerCoordinator : MonoBehaviour
                 continue;
 
             airportShuttleBoardingJobsByOperationId.Remove(operationId);
+            AirportPassengerBusDispatcher.Instance?.CancelRequest(operationId);
             airportShuttleOperationsByOperationId.Remove(operationId);
             airportShuttleReadyOperationIds.Remove(operationId);
             if (airportShuttleBusesByOperationId.TryGetValue(
@@ -1052,22 +1053,29 @@ public class PassengerCoordinator : MonoBehaviour
             ? Mathf.Max(0, stats.OutgoingPassengers)
             : pending.BoardingJob.RequestedPassengerCount;
 
-        if (!AirportPassengerBusController.TryDispatch(
-                pending.Turnaround,
-                pending.BoardingDesk,
-                terminalStop.transform,
-                terminalStop,
-                passengers,
-                expectedPassengerCount,
-                out AirportPassengerBusController bus))
+        airportShuttleBoardingJobsByOperationId[operationId] =
+            pending.BoardingJob;
+
+        AirportPassengerBusDispatcher dispatcher =
+            AirportPassengerBusDispatcher.GetOrCreateInstance();
+        bool queued = dispatcher.RequestDepartingPassengers(
+            pending.Turnaround,
+            pending.BoardingDesk,
+            terminalStop.transform,
+            terminalStop,
+            passengers,
+            expectedPassengerCount);
+
+        if (!queued && !dispatcher.HasRequest(operationId))
         {
+            airportShuttleBoardingJobsByOperationId.Remove(operationId);
             if (!pending.LoggedDispatchUnavailable)
             {
                 int activeBusCount = AirportPassengerBusController.ActiveBuses.Count;
                 Debug.LogWarning(
                     activeBusCount == 0
                         ? $"PassengerCoordinator: Shuttle boarding for flight {operationId} is waiting because no active AirportPassengerBusController is registered. Check that the bus depot spawned the airport passenger bus."
-                        : $"PassengerCoordinator: Shuttle boarding for flight {operationId} could not dispatch a bus. Active airport buses: {activeBusCount}; they may be busy or unable to start the route.",
+                        : $"PassengerCoordinator: Shuttle boarding for flight {operationId} is queued but no bus can currently start its route. Active airport buses: {activeBusCount}.",
                     pending.BoardingDesk);
                 pending.LoggedDispatchUnavailable = true;
             }
@@ -1077,21 +1085,7 @@ public class PassengerCoordinator : MonoBehaviour
             return;
         }
 
-        airportShuttleBoardingJobsByOperationId[operationId] =
-            pending.BoardingJob;
-        airportShuttleBusesByOperationId[operationId] = bus;
-        bus.ReadyAtTerminalStop -= HandleAirportPassengerBusReadyAtTerminalStop;
-        bus.ReadyAtTerminalStop += HandleAirportPassengerBusReadyAtTerminalStop;
-        bus.PassengersDeliveredToAircraft -=
-            HandleAirportPassengerBusDelivered;
-        bus.PassengersDeliveredToAircraft +=
-            HandleAirportPassengerBusDelivered;
-
-        if (bus.IsReadyAtTerminalStop)
-            HandleAirportPassengerBusReadyAtTerminalStop(bus);
-
         pendingAirportShuttleBoardings.Remove(operationId);
-
         if (logToConsole)
         {
             Debug.Log(
@@ -1226,26 +1220,16 @@ public class PassengerCoordinator : MonoBehaviour
         if (job.Gate == null || job.GatePassengerBusStopPoint == null)
             return false;
 
-        if (!AirportPassengerBusController.TryDispatchArrival(
-                turnaround,
-                job.TerminalPassengerBusStop.transform,
-                job.TerminalPassengerBusStop,
-                job.Passengers,
-                job.PassengerCount,
-                out AirportPassengerBusController bus))
-            return false;
+        AirportPassengerBusDispatcher dispatcher =
+            AirportPassengerBusDispatcher.GetOrCreateInstance();
+        bool queued = dispatcher.RequestArrivingPassengers(
+            turnaround,
+            job.TerminalPassengerBusStop.transform,
+            job.TerminalPassengerBusStop,
+            job.Passengers,
+            job.PassengerCount);
 
-        job.ArrivalBus = bus;
-        arrivalAirportShuttleBusesByOperationId[identity.OperationId] = bus;
-        bus.ReadyAtAircraftGate -= HandleArrivalAirportBusReadyAtAircraftGate;
-        bus.ReadyAtAircraftGate += HandleArrivalAirportBusReadyAtAircraftGate;
-        bus.PassengerDeliveredToTerminal -= HandleArrivalAirportBusPassengerDelivered;
-        bus.PassengerDeliveredToTerminal += HandleArrivalAirportBusPassengerDelivered;
-        bus.PassengersDeliveredToTerminal -= HandleArrivalAirportBusDelivered;
-        bus.PassengersDeliveredToTerminal += HandleArrivalAirportBusDelivered;
-        bus.ArrivalDispatchFailed -= HandleArrivalAirportBusDispatchFailed;
-        bus.ArrivalDispatchFailed += HandleArrivalAirportBusDispatchFailed;
-        return true;
+        return queued || dispatcher.HasRequest(identity.OperationId);
     }
 
     private IncomingPassengerSpawnJob CreateIncomingPassengerSpawnJob(
@@ -1319,6 +1303,50 @@ public class PassengerCoordinator : MonoBehaviour
             GatePassengerBusStopPoint =
                 gate != null ? gate.PassengerBusStopPoint : null
         };
+    }
+
+    private void HandleAirportPassengerBusAssigned(
+        AirportPassengerBusController bus,
+        string operationId,
+        bool isArrival)
+    {
+        if (bus == null || string.IsNullOrWhiteSpace(operationId))
+            return;
+
+        if (isArrival)
+        {
+            if (!pendingArrivalAirportShuttleJobs.TryGetValue(
+                    operationId, out IncomingPassengerSpawnJob arrivalJob) ||
+                arrivalJob == null)
+            {
+                bus.AbortForMissedFlight();
+                return;
+            }
+
+            arrivalJob.ArrivalBus = bus;
+            arrivalAirportShuttleBusesByOperationId[operationId] = bus;
+            bus.ReadyAtAircraftGate -= HandleArrivalAirportBusReadyAtAircraftGate;
+            bus.ReadyAtAircraftGate += HandleArrivalAirportBusReadyAtAircraftGate;
+            bus.PassengerDeliveredToTerminal -= HandleArrivalAirportBusPassengerDelivered;
+            bus.PassengerDeliveredToTerminal += HandleArrivalAirportBusPassengerDelivered;
+            bus.PassengersDeliveredToTerminal -= HandleArrivalAirportBusDelivered;
+            bus.PassengersDeliveredToTerminal += HandleArrivalAirportBusDelivered;
+            bus.ArrivalDispatchFailed -= HandleArrivalAirportBusDispatchFailed;
+            bus.ArrivalDispatchFailed += HandleArrivalAirportBusDispatchFailed;
+
+            if (bus.IsWaitingAtAircraftGate)
+                HandleArrivalAirportBusReadyAtAircraftGate(bus);
+            return;
+        }
+
+        airportShuttleBusesByOperationId[operationId] = bus;
+        bus.ReadyAtTerminalStop -= HandleAirportPassengerBusReadyAtTerminalStop;
+        bus.ReadyAtTerminalStop += HandleAirportPassengerBusReadyAtTerminalStop;
+        bus.PassengersDeliveredToAircraft -= HandleAirportPassengerBusDelivered;
+        bus.PassengersDeliveredToAircraft += HandleAirportPassengerBusDelivered;
+
+        if (bus.IsReadyAtTerminalStop)
+            HandleAirportPassengerBusReadyAtTerminalStop(bus);
     }
 
     private void HandleArrivalAirportBusReadyAtAircraftGate(
@@ -2500,6 +2528,9 @@ public class PassengerCoordinator : MonoBehaviour
         busSpawnerSubscribed = false;
         AircraftTurnaroundController.PassengersDeboardingStarted -= HandlePassengersDeboardingStarted;
         PassengerJourneyServicePoint.BoardingCallIssued -= HandleBoardingCallIssued;
+        if (AirportPassengerBusDispatcher.Instance != null)
+            AirportPassengerBusDispatcher.Instance.BusAssigned -=
+                HandleAirportPassengerBusAssigned;
 
         foreach (KeyValuePair<string, AirportPassengerBusController> pair
                  in airportShuttleBusesByOperationId)
@@ -2585,6 +2616,10 @@ public class PassengerCoordinator : MonoBehaviour
         {
             AircraftTurnaroundController.PassengersDeboardingStarted += HandlePassengersDeboardingStarted;
             PassengerJourneyServicePoint.BoardingCallIssued += HandleBoardingCallIssued;
+            AirportPassengerBusDispatcher dispatcher =
+                AirportPassengerBusDispatcher.GetOrCreateInstance();
+            dispatcher.BusAssigned -= HandleAirportPassengerBusAssigned;
+            dispatcher.BusAssigned += HandleAirportPassengerBusAssigned;
 
             foreach (KeyValuePair<string, AirportPassengerBusController> pair
                      in airportShuttleBusesByOperationId)
