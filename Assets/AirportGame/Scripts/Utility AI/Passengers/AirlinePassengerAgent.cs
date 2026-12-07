@@ -948,11 +948,17 @@ public class AirlinePassengerAgent : MonoBehaviour
                 UnityEngine.Random.Range(-2.5f, 2.5f),
                 UnityEngine.Random.Range(1.1f, 2.2f),
                 8,
+                airportShuttleStopFootprint != null
+                    ? airportShuttleStopFootprint.transform.forward
+                    : Vector3.forward,
                 out Vector3 waitingPosition))
         {
             state = JourneyState.ProcessingDepartureJourney;
             nextDepartureStationRetryTime =
                 GameTimeManager.SimulationTime + 10d;
+            Debug.LogWarning(
+                $"AirlinePassengerAgent: Could not find a walkable waiting position beside the airport shuttle stop for flight {flightOperationId}; will retry.",
+                this);
             return;
         }
 
@@ -978,6 +984,9 @@ public class AirlinePassengerAgent : MonoBehaviour
                 interactions.StopJourneyInteractions();
                 interactions.SetExternallyControlled(false);
             }
+            Debug.LogWarning(
+                $"AirlinePassengerAgent: Found a shuttle-stop waiting position but could not start the pedestrian route for flight {flightOperationId}; will retry.",
+                this);
             return;
         }
 
