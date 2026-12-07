@@ -601,8 +601,30 @@ public class PedestrianPathfinder : MonoBehaviour
         int maximumSearchRadius,
         out Vector3 waitingWorldPosition)
     {
+        return TryFindBusStopWaitingPosition(
+            stopSignPosition,
+            lateralOffset,
+            distanceFromSign,
+            maximumSearchRadius,
+            Vector3.forward,
+            out waitingWorldPosition);
+    }
+
+    /// <summary>
+    /// Finds a pedestrian waiting cell beside a bus stop. If no road cell is
+    /// available to determine the pavement side, the supplied building-facing
+    /// direction provides a deterministic fallback.
+    /// </summary>
+    public bool TryFindBusStopWaitingPosition(
+        Vector3 stopSignPosition,
+        float lateralOffset,
+        float distanceFromSign,
+        int maximumSearchRadius,
+        Vector3 fallbackAwayDirection,
+        out Vector3 waitingWorldPosition)
+    {
         waitingWorldPosition = stopSignPosition;
-        if (!HasValidReferences() || roadNetwork == null)
+        if (!HasValidReferences())
             return false;
 
         Vector2Int signCell = gridManager.WorldToGrid(stopSignPosition);
@@ -630,14 +652,25 @@ public class PedestrianPathfinder : MonoBehaviour
             }
         }
 
-        if (!foundRoad)
-            return false;
+        Vector3 awayFromRoad;
+        if (foundRoad)
+        {
+            Vector3 roadPosition =
+                gridManager.GridToWorldCenter(nearestRoadCell);
+            awayFromRoad = stopSignPosition - roadPosition;
+            awayFromRoad.y = 0f;
+        }
+        else
+        {
+            // Airport terminal stops are not always adjacent to a road cell.
+            // In that case, use the stop building's forward direction to find
+            // the pedestrian side rather than failing the passenger route.
+            awayFromRoad = fallbackAwayDirection;
+            awayFromRoad.y = 0f;
+        }
 
-        Vector3 roadPosition = gridManager.GridToWorldCenter(nearestRoadCell);
-        Vector3 awayFromRoad = stopSignPosition - roadPosition;
-        awayFromRoad.y = 0f;
         if (awayFromRoad.sqrMagnitude < 0.0001f)
-            return false;
+            awayFromRoad = Vector3.forward;
         awayFromRoad.Normalize();
 
         Vector3 alongRoad = Vector3.Cross(Vector3.up, awayFromRoad).normalized;
@@ -666,7 +699,9 @@ public class PedestrianPathfinder : MonoBehaviour
                         continue;
 
                     Vector2Int candidate = new Vector2Int(x, y);
-                    if (!IsWalkable(candidate) || IsRoadCell(candidate))
+                    if (!IsWalkable(candidate) ||
+                        IsRoadCell(candidate) ||
+                        gridSurface.GetSurface(candidate) == BuildSurface.Road)
                         continue;
 
                     Vector3 candidateWorld = gridManager.GridToWorldCenter(candidate);
