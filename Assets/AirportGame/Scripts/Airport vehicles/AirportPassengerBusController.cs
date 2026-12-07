@@ -55,8 +55,8 @@ public class AirportPassengerBusController : MonoBehaviour
     private ShuttleState state;
     private AircraftTurnaroundController assignedAircraft;
     private AircraftGate assignedGate;
-    private Transform terminalStopPoint;
-    private PlacedBuilding terminalStopBuilding;
+    private Transform terminalPickupPoint;
+    private PlacedBuilding terminalPickupBuilding;
     private Transform aircraftStopPoint;
     private PlacedBuilding aircraftGateFootprint;
     private Transform homeSpawnPoint;
@@ -73,8 +73,8 @@ public class AirportPassengerBusController : MonoBehaviour
     public string CurrentStatus => currentStatus;
     public string AssignedOperationId => assignedOperationId;
     public AircraftTurnaroundController AssignedAircraft => assignedAircraft;
-    public Transform TerminalStopPoint => terminalStopPoint;
-    public PlacedBuilding TerminalStopBuilding => terminalStopBuilding;
+    public Transform TerminalPickupPoint => terminalPickupPoint;
+    public PlacedBuilding TerminalStopBuilding => terminalPickupBuilding;
     public int PassengerCapacity => Mathf.Max(1, passengerCapacity);
     public int PassengersOnboard => onboardPassengers.Count;
     public int PassengersDelivered => passengersDelivered;
@@ -186,13 +186,13 @@ public class AirportPassengerBusController : MonoBehaviour
     public bool Dispatch(
         AircraftTurnaroundController aircraft,
         PlacedBuilding boardingDesk,
-        Transform terminalStop,
-        PlacedBuilding terminalStopFootprint,
+        Transform terminalPickup,
+        PlacedBuilding terminalPickupFootprint,
         IReadOnlyList<AirlinePassengerAgent> passengers,
         int expectedPassengers = 0)
     {
         if (IsBusy || aircraft == null || boardingDesk == null ||
-            terminalStop == null || passengers == null ||
+            terminalPickup == null || passengers == null ||
             passengers.Count == 0)
         {
             return false;
@@ -246,8 +246,8 @@ public class AirportPassengerBusController : MonoBehaviour
 
         assignedAircraft = aircraft;
         assignedOperationId = identity.OperationId;
-        terminalStopPoint = terminalStop;
-        terminalStopBuilding = terminalStopFootprint;
+        terminalPickupPoint = terminalPickup;
+        terminalPickupBuilding = terminalPickupFootprint;
         aircraftGateFootprint = assignedGate.GetComponentInParent<PlacedBuilding>();
 
         assignedPassengers.Clear();
@@ -266,10 +266,10 @@ public class AirportPassengerBusController : MonoBehaviour
         }
 
         if (!groundVehicleMovement.MoveTo(
-                terminalStopPoint.position,
-                terminalStopPoint,
-                terminalStopBuilding != null
-                    ? terminalStopBuilding.gameObject
+                terminalPickupPoint.position,
+                terminalPickupPoint,
+                terminalPickupBuilding != null
+                    ? terminalPickupBuilding.gameObject
                     : null))
         {
             LogWarning(
@@ -300,15 +300,15 @@ public class AirportPassengerBusController : MonoBehaviour
     public static bool TryDispatch(
         AircraftTurnaroundController aircraft,
         PlacedBuilding boardingDesk,
-        Transform terminalStop,
-        PlacedBuilding terminalStopFootprint,
+        Transform terminalPickup,
+        PlacedBuilding terminalPickupFootprint,
         IReadOnlyList<AirlinePassengerAgent> passengers)
     {
         return TryDispatch(
             aircraft,
             boardingDesk,
-            terminalStop,
-            terminalStopFootprint,
+            terminalPickup,
+            terminalPickupFootprint,
             passengers,
             out _);
     }
@@ -316,13 +316,13 @@ public class AirportPassengerBusController : MonoBehaviour
     public static bool TryDispatch(
         AircraftTurnaroundController aircraft,
         PlacedBuilding boardingDesk,
-        Transform terminalStop,
-        PlacedBuilding terminalStopFootprint,
+        Transform terminalPickup,
+        PlacedBuilding terminalPickupFootprint,
         IReadOnlyList<AirlinePassengerAgent> passengers,
         out AirportPassengerBusController dispatchedBus)
     {
         return TryDispatch(
-            aircraft, boardingDesk, terminalStop, terminalStopFootprint,
+            aircraft, boardingDesk, terminalPickup, terminalPickupFootprint,
             passengers, passengers != null ? passengers.Count : 0,
             out dispatchedBus);
     }
@@ -330,15 +330,15 @@ public class AirportPassengerBusController : MonoBehaviour
     public static bool TryDispatch(
         AircraftTurnaroundController aircraft,
         PlacedBuilding boardingDesk,
-        Transform terminalStop,
-        PlacedBuilding terminalStopFootprint,
+        Transform terminalPickup,
+        PlacedBuilding terminalPickupFootprint,
         IReadOnlyList<AirlinePassengerAgent> passengers,
         int expectedPassengers,
         out AirportPassengerBusController dispatchedBus)
     {
         dispatchedBus = null;
 
-        if (terminalStop == null || passengers == null ||
+        if (terminalPickup == null || passengers == null ||
             passengers.Count == 0)
             return false;
 
@@ -358,7 +358,7 @@ public class AirportPassengerBusController : MonoBehaviour
                 continue;
 
             float distance =
-                (bus.transform.position - terminalStop.position).sqrMagnitude;
+                (bus.transform.position - terminalPickup.position).sqrMagnitude;
 
             if (distance < bestDistance)
             {
@@ -371,8 +371,8 @@ public class AirportPassengerBusController : MonoBehaviour
             !selectedBus.Dispatch(
                 aircraft,
                 boardingDesk,
-                terminalStop,
-                terminalStopFootprint,
+                terminalPickup,
+                terminalPickupFootprint,
                 passengers,
                 expectedPassengers))
             return false;
@@ -668,12 +668,12 @@ public class AirportPassengerBusController : MonoBehaviour
 
     private void BeginNextPickupTrip()
     {
-        if (terminalStopPoint == null ||
+        if (terminalPickupPoint == null ||
             !groundVehicleMovement.MoveTo(
-                terminalStopPoint.position,
-                terminalStopPoint,
-                terminalStopBuilding != null
-                    ? terminalStopBuilding.gameObject
+                terminalPickupPoint.position,
+                terminalPickupPoint,
+                terminalPickupBuilding != null
+                    ? terminalPickupBuilding.gameObject
                     : null))
         {
             LogWarning(
@@ -747,8 +747,8 @@ public class AirportPassengerBusController : MonoBehaviour
         passengerArrivalDeadline = double.PositiveInfinity;
         assignedAircraft = null;
         assignedGate = null;
-        terminalStopPoint = null;
-        terminalStopBuilding = null;
+        terminalPickupPoint = null;
+        terminalPickupBuilding = null;
         aircraftStopPoint = null;
         aircraftGateFootprint = null;
         assignedOperationId = null;
@@ -767,8 +767,8 @@ public class AirportPassengerBusController : MonoBehaviour
         if (groundVehicleMovement != null)
             groundVehicleMovement.StopMovement();
 
-        Vector3 returnPosition = terminalStopPoint != null
-            ? terminalStopPoint.position
+        Vector3 returnPosition = terminalPickupPoint != null
+            ? terminalPickupPoint.position
             : transform.position;
 
         for (int i = 0; i < onboardPassengers.Count; i++)
