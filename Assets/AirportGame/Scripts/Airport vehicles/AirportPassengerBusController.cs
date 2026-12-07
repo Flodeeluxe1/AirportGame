@@ -128,11 +128,17 @@ public class AirportPassengerBusController : MonoBehaviour
     {
         if (!activeBuses.Contains(this))
             activeBuses.Add(this);
+
+        if (AirportPassengerBusDispatcher.Instance != null)
+            AirportPassengerBusDispatcher.Instance.RegisterBus(this);
     }
 
     private void OnDisable()
     {
         activeBuses.Remove(this);
+
+        if (AirportPassengerBusDispatcher.Instance != null)
+            AirportPassengerBusDispatcher.Instance.UnregisterBus(this);
     }
 
     private void OnDestroy()
@@ -717,8 +723,7 @@ public class AirportPassengerBusController : MonoBehaviour
             allPassengersRegistered &&
             !HasAnyPassengerStillExpected())
         {
-            PassengersDeliveredToAircraft?.Invoke(this);
-            BeginReturnHome();
+            CompletePassengerJob(false);
         }
     }
 
@@ -969,7 +974,40 @@ public class AirportPassengerBusController : MonoBehaviour
 
     private void CompleteArrivalDelivery()
     {
-        PassengersDeliveredToTerminal?.Invoke(this);
+        CompletePassengerJob(true);
+    }
+
+    private void CompletePassengerJob(bool arrivingPassengers)
+    {
+        // Release the bus at its current position before notifying the
+        // dispatcher. The dispatcher can immediately assign the next FIFO
+        // request without an unnecessary depot round trip.
+        state = ShuttleState.Idle;
+        currentStatus = "Available for next passenger shuttle";
+
+        if (arrivingPassengers)
+            PassengersDeliveredToTerminal?.Invoke(this);
+        else
+            PassengersDeliveredToAircraft?.Invoke(this);
+
+        AirportPassengerBusDispatcher dispatcher =
+            AirportPassengerBusDispatcher.Instance;
+        if (dispatcher != null)
+            dispatcher.NotifyBusJobCompleted(this);
+        else
+            ReturnHomeIfIdle();
+    }
+
+    /// <summary>
+    /// Sends an idle bus home only after the dispatcher has confirmed that
+    /// no queued passenger shuttle request is waiting for it.
+    /// </summary>
+    public void ReturnHomeIfIdle()
+    {
+        if (state != ShuttleState.Idle || onboardPassengers.Count > 0)
+            return;
+
+        FinishAssignment();
         BeginReturnHome();
     }
 
@@ -1010,8 +1048,7 @@ public class AirportPassengerBusController : MonoBehaviour
                 (assignedPassengers.Count >= expectedPassengerCount &&
                  !HasAnyPassengerStillExpected()))
             {
-                PassengersDeliveredToAircraft?.Invoke(this);
-                BeginReturnHome();
+                CompletePassengerJob(false);
             }
             else
             {
@@ -1131,7 +1168,10 @@ public class AirportPassengerBusController : MonoBehaviour
 
             if (isArrivalOperation &&
                 state == ShuttleState.DrivingToArrivalAircraftGate)
+            {
                 ArrivalDispatchFailed?.Invoke(this);
+                AirportPassengerBusDispatcher.Instance?.NotifyBusJobFailed(this);
+            }
 
             BeginReturnHome();
         }
@@ -1224,6 +1264,7 @@ public class AirportPassengerBusController : MonoBehaviour
         onboardPassengers.Clear();
         deliveredPassengers.Clear();
         passengersDelivered = 0;
+        AirportPassengerBusDispatcher.Instance?.NotifyBusJobFailed(this);
         BeginReturnHome();
     }
 
