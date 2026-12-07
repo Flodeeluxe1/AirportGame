@@ -186,6 +186,7 @@ MonoBehaviour:
   currentStage: 0
   transportDestination: 0
   hasLuggage: 0
+  assignedBaggageClaimZone: {fileID: 0}
 --- !u!114 &1618146539823908488
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -198,7 +199,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a3c7e91f4b2d4680a5f6c9e1d3b7a824, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PedestrianMovementController
-  logToConsole: 0
+  logToConsole: 1
   pathfinder: {fileID: 0}
   blockedPathRecalculationInterval: 2
   movementSpeed: 1.5
@@ -897,6 +898,8 @@ MonoBehaviour:
   waitingReason: Not initialized
   transportStatus: Not assigned
   journeyStatus: No journey assigned
+  pilotDepartureStatus: No hobby pilot departure controller
+  pilotAircraftAndRoute: No aircraft assigned
   movementStatus: Movement component unavailable
   movementDestination: None
   pathStatus: No route requested
