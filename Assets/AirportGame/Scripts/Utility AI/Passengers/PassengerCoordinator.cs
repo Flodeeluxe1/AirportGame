@@ -1727,7 +1727,7 @@ public class PassengerCoordinator : MonoBehaviour
             walkingToBusStopPassengers.Remove(passenger);
             job.FailedCount++;
             Debug.LogWarning(
-                $"PassengerCoordinator: Passenger for flight {job.FlightNumber} spawned at '{(job.Gate != null ? job.Gate.name : job.Turnaround.name)}' but could not start walking to bus stop '{job.FirstStop.name}'.",
+                $"PassengerCoordinator: Passenger for flight {job.FlightNumber} could not start walking from '{(sourceFootprint != null ? sourceFootprint.name : (job.Gate != null ? job.Gate.name : job.Turnaround.name))}' to bus stop '{job.FirstStop.name}'.",
                 passenger);
             return false;
         }
