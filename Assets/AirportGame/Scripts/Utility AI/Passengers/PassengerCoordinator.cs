@@ -118,6 +118,7 @@ public class PassengerCoordinator : MonoBehaviour
     private int cachedRoadTopologyVersion = -1;
     [SerializeField] private AircraftGateRegistry gateRegistry;
     [SerializeField] private PedestrianPathfinder pedestrianPathfinder;
+    [SerializeField] private Transform terminalCentralPoint;
 
     private readonly List<ScheduledPassengerFlight> dispatchFlights =
         new List<ScheduledPassengerFlight>();
@@ -188,6 +189,15 @@ public class PassengerCoordinator : MonoBehaviour
         new Queue<IncomingPassengerSpawnJob>();
     private IncomingPassengerSpawnJob activeIncomingPassengerSpawnJob;
     private float incomingPassengerSpawnIntervalRemaining;
+    private readonly Dictionary<string, IncomingPassengerSpawnJob>
+        pendingArrivalAirportShuttleJobs =
+            new Dictionary<string, IncomingPassengerSpawnJob>();
+    private readonly Dictionary<string, AirportPassengerBusController>
+        arrivalAirportShuttleBusesByOperationId =
+            new Dictionary<string, AirportPassengerBusController>();
+    private readonly Dictionary<AirlinePassengerAgent, IncomingPassengerRoute>
+        incomingPassengersOnAirportShuttle =
+            new Dictionary<AirlinePassengerAgent, IncomingPassengerRoute>();
 
     private readonly Queue<OutgoingPassengerBoardingJob> outgoingPassengerBoardingJobs =
         new Queue<OutgoingPassengerBoardingJob>();
@@ -237,6 +247,12 @@ public class PassengerCoordinator : MonoBehaviour
         public int CarPassengerCount;
         public readonly List<AirlinePassengerAgent> CarPassengers =
             new List<AirlinePassengerAgent>();
+        public readonly List<AirlinePassengerAgent> Passengers =
+            new List<AirlinePassengerAgent>();
+        public bool UsesAirportPassengerShuttle;
+        public AirportPassengerBusController ArrivalBus;
+        public Transform GatePassengerBusStopPoint;
+        public PlacedBuilding TerminalPassengerBusStop;
         public int NextPassengerIndex;
         public int SpawnedCount;
         public int RoutedCount;
@@ -255,6 +271,7 @@ public class PassengerCoordinator : MonoBehaviour
     {
         public IncomingPassengerSpawnJob Job;
         public bool IsCarPassenger;
+        public bool HasPassengerBaggage;
     }
 
     private sealed class IncomingCarPickupGroup
@@ -1101,6 +1118,310 @@ public class PassengerCoordinator : MonoBehaviour
             outgoingPassengerBoardingJobs.Enqueue(job);
     }
 
+    /// <summary>
+    /// Checks the actual arrival gate's assigned boarding desks for an
+    /// enabled airport passenger shuttle preference.
+    /// </summary>
+    public bool RequiresArrivalPassengerShuttle(
+        AircraftTurnaroundController turnaround)
+    {
+        if (turnaround == null)
+            return false;
+
+        AircraftFlightIdentity identity =
+            turnaround.GetComponent<AircraftFlightIdentity>();
+        AircraftStats stats = turnaround.GetComponent<AircraftStats>();
+        if (identity == null || !identity.IsInitialized ||
+            !identity.HasActualGate || stats == null ||
+            stats.IncomingPassengers <= 0)
+            return false;
+
+        string gateId = identity.ActualGateStableId;
+        IReadOnlyList<PlacedBuilding> buildings = PlacedBuilding.ActiveBuildings;
+        for (int i = 0; i < buildings.Count; i++)
+        {
+            PlacedBuilding building = buildings[i];
+            if (building == null ||
+                building.AssignedAircraftGateIds == null ||
+                !building.AssignedAircraftGateIds.Contains(gateId))
+                continue;
+
+            if (building.UsesPassengerBusForAircraftGate(gateId))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Requests an airport bus for an arriving flight. A pending spawn job is
+    /// created once and passed as a live passenger list to the bus.
+    /// </summary>
+    public bool TryRequestArrivalPassengerShuttle(
+        AircraftTurnaroundController turnaround)
+    {
+        if (!RequiresArrivalPassengerShuttle(turnaround))
+            return false;
+
+        AircraftFlightIdentity identity =
+            turnaround.GetComponent<AircraftFlightIdentity>();
+        if (identity == null)
+            return false;
+
+        if (arrivalAirportShuttleBusesByOperationId.TryGetValue(
+                identity.OperationId, out AirportPassengerBusController activeBus) &&
+            activeBus != null && activeBus.AssignedOperationId == identity.OperationId)
+            return true;
+
+        if (!pendingArrivalAirportShuttleJobs.TryGetValue(
+                identity.OperationId, out IncomingPassengerSpawnJob job))
+        {
+            AircraftStats stats = turnaround.GetComponent<AircraftStats>();
+            job = CreateIncomingPassengerSpawnJob(turnaround, identity, stats, true);
+            if (job == null)
+                return false;
+
+            job.UsesAirportPassengerShuttle = true;
+            pendingArrivalAirportShuttleJobs.Add(identity.OperationId, job);
+        }
+
+        if (job.TerminalPassengerBusStop == null)
+        {
+            Vector3 centralPosition = terminalCentralPoint != null
+                ? terminalCentralPoint.position
+                : transform.position;
+            job.TerminalPassengerBusStop =
+                FindPassengerBusTerminalStop(centralPosition);
+        }
+
+        if (job.TerminalPassengerBusStop == null)
+        {
+            if (logToConsole)
+                Debug.LogWarning(
+                    $"PassengerCoordinator: No terminal passenger bus stop is available for arriving flight {identity.FlightNumber}; the aircraft will keep waiting.",
+                    turnaround);
+            return false;
+        }
+
+        if (job.GatePassengerBusStopPoint == null)
+            job.GatePassengerBusStopPoint = FindChildPoint(
+                job.Gate != null ? job.Gate.transform : null,
+                "PassengerBusStopPoint");
+
+        if (job.Gate == null || job.GatePassengerBusStopPoint == null)
+            return false;
+
+        if (!AirportPassengerBusController.TryDispatchArrival(
+                turnaround,
+                job.TerminalPassengerBusStop.transform,
+                job.TerminalPassengerBusStop,
+                job.Passengers,
+                job.PassengerCount,
+                out AirportPassengerBusController bus))
+            return false;
+
+        job.ArrivalBus = bus;
+        arrivalAirportShuttleBusesByOperationId[identity.OperationId] = bus;
+        bus.ReadyAtAircraftGate -= HandleArrivalAirportBusReadyAtAircraftGate;
+        bus.ReadyAtAircraftGate += HandleArrivalAirportBusReadyAtAircraftGate;
+        bus.PassengerDeliveredToTerminal -= HandleArrivalAirportBusPassengerDelivered;
+        bus.PassengerDeliveredToTerminal += HandleArrivalAirportBusPassengerDelivered;
+        bus.PassengersDeliveredToTerminal -= HandleArrivalAirportBusDelivered;
+        bus.PassengersDeliveredToTerminal += HandleArrivalAirportBusDelivered;
+        bus.ArrivalDispatchFailed -= HandleArrivalAirportBusDispatchFailed;
+        bus.ArrivalDispatchFailed += HandleArrivalAirportBusDispatchFailed;
+        return true;
+    }
+
+    private IncomingPassengerSpawnJob CreateIncomingPassengerSpawnJob(
+        AircraftTurnaroundController turnaround,
+        AircraftFlightIdentity identity,
+        AircraftStats stats,
+        bool requireActualGate)
+    {
+        if (turnaround == null || identity == null || stats == null)
+            return null;
+
+        string gateId = requireActualGate
+            ? identity.ActualGateStableId
+            : identity.HasActualGate
+                ? identity.ActualGateStableId
+                : identity.PlannedGateStableId;
+
+        AircraftGate gate = null;
+        if (gateRegistry != null &&
+            !string.IsNullOrEmpty(gateId) &&
+            gateRegistry.TryGetGate(gateId, out AircraftGate resolvedGate))
+            gate = resolvedGate;
+
+        if (gate == null && requireActualGate)
+            return null;
+
+        int incomingCarCount =
+            CalculateCarPassengerCount(stats.IncomingPassengers);
+        int incomingBusCount =
+            Mathf.Max(0, stats.IncomingPassengers - incomingCarCount);
+        PlacedBuilding firstStop = incomingBusCount > 0 && busSpawner != null
+            ? busSpawner.GetNextFirstStop()
+            : null;
+
+        PlacedBuilding gateFootprint = gate != null
+            ? gate.GetComponentInParent<PlacedBuilding>()
+            : null;
+
+        bool[] passengerBaggageAssignments = null;
+        BaggageZone baggageClaimZone = null;
+        if (incomingPassengerBaggageAssignments.TryGetValue(
+                identity.OperationId,
+                out PassengerBaggageAssignmentManifest baggageManifest))
+        {
+            passengerBaggageAssignments = baggageManifest.Assignments;
+            incomingPassengerBaggageAssignments.Remove(identity.OperationId);
+        }
+
+        if (incomingBaggageClaimZonesByOperationId.TryGetValue(
+                identity.OperationId, out baggageClaimZone))
+            incomingBaggageClaimZonesByOperationId.Remove(identity.OperationId);
+
+        if (passengerBaggageAssignments == null || baggageClaimZone == null)
+        {
+            passengerBaggageAssignments = null;
+            baggageClaimZone = null;
+        }
+
+        return new IncomingPassengerSpawnJob
+        {
+            Turnaround = turnaround,
+            OperationId = identity.OperationId,
+            FlightNumber = identity.FlightNumber,
+            PassengerCount = stats.IncomingPassengers,
+            CarPassengerCount = Mathf.Clamp(incomingCarCount, 0, stats.IncomingPassengers),
+            PassengerBaggageAssignments = passengerBaggageAssignments,
+            BaggageClaimZone = baggageClaimZone,
+            Gate = gate,
+            GateFootprint = gateFootprint,
+            FirstStop = firstStop,
+            GatePassengerBusStopPoint = FindChildPoint(
+                gate != null ? gate.transform : null,
+                "PassengerBusStopPoint")
+        };
+    }
+
+    private static Transform FindChildPoint(Transform root, string pointName)
+    {
+        if (root == null)
+            return null;
+        if (root.name == pointName)
+            return root;
+        for (int i = 0; i < root.childCount; i++)
+        {
+            Transform found = FindChildPoint(root.GetChild(i), pointName);
+            if (found != null)
+                return found;
+        }
+        return null;
+    }
+
+    private void HandleArrivalAirportBusReadyAtAircraftGate(
+        AirportPassengerBusController bus)
+    {
+        if (bus == null ||
+            !arrivalAirportShuttleBusesByOperationId.TryGetValue(
+                bus.AssignedOperationId, out AirportPassengerBusController assignedBus) ||
+            assignedBus != bus)
+            return;
+
+        if (pendingArrivalAirportShuttleJobs.TryGetValue(
+                bus.AssignedOperationId, out IncomingPassengerSpawnJob job) &&
+            job.Turnaround != null)
+        {
+            job.Turnaround.NotifyArrivalPassengerBusReady(bus);
+        }
+    }
+
+    private void HandleArrivalAirportBusPassengerDelivered(
+        AirportPassengerBusController bus,
+        AirlinePassengerAgent passenger)
+    {
+        if (bus == null || passenger == null ||
+            !incomingPassengersOnAirportShuttle.TryGetValue(
+                passenger, out IncomingPassengerRoute route))
+            return;
+
+        incomingPassengersOnAirportShuttle.Remove(passenger);
+        IncomingPassengerSpawnJob job = route.Job;
+        if (job == null)
+            return;
+
+        if (route.HasPassengerBaggage)
+        {
+            incomingPassengersWaitingForBaggage[passenger] = route;
+            passenger.ReachedBaggageClaim -= HandlePassengerReachedBaggageClaim;
+            passenger.ReachedBaggageClaim += HandlePassengerReachedBaggageClaim;
+            if (!passenger.WalkToBaggageClaim(job.BaggageClaimZone))
+            {
+                passenger.ReachedBaggageClaim -= HandlePassengerReachedBaggageClaim;
+                incomingPassengersWaitingForBaggage.Remove(passenger);
+                job.FailedCount++;
+            }
+            return;
+        }
+
+        if (route.IsCarPassenger)
+        {
+            job.CarPassengers.Add(passenger);
+            if (job.SpawnCompleted)
+                QueueIncomingCarPickupGroups(job);
+            return;
+        }
+
+        RouteIncomingPassengerToBusStop(job, passenger);
+    }
+
+    private void HandleArrivalAirportBusDelivered(
+        AirportPassengerBusController bus)
+    {
+        if (bus == null ||
+            !pendingArrivalAirportShuttleJobs.TryGetValue(
+                bus.AssignedOperationId, out IncomingPassengerSpawnJob job) ||
+            job.ArrivalBus != bus)
+            return;
+
+        UnsubscribeFromArrivalAirportBus(bus);
+        arrivalAirportShuttleBusesByOperationId.Remove(bus.AssignedOperationId);
+        pendingArrivalAirportShuttleJobs.Remove(bus.AssignedOperationId);
+        if (job.SpawnCompleted)
+            QueueIncomingCarPickupGroups(job);
+    }
+
+    private void HandleArrivalAirportBusDispatchFailed(
+        AirportPassengerBusController bus)
+    {
+        if (bus == null ||
+            !arrivalAirportShuttleBusesByOperationId.TryGetValue(
+                bus.AssignedOperationId, out AirportPassengerBusController assignedBus) ||
+            assignedBus != bus)
+            return;
+
+        UnsubscribeFromArrivalAirportBus(bus);
+        arrivalAirportShuttleBusesByOperationId.Remove(bus.AssignedOperationId);
+        if (pendingArrivalAirportShuttleJobs.TryGetValue(
+                bus.AssignedOperationId, out IncomingPassengerSpawnJob job) &&
+            job.Turnaround != null)
+            job.Turnaround.NotifyArrivalPassengerBusDispatchFailed(bus);
+    }
+
+    private void UnsubscribeFromArrivalAirportBus(
+        AirportPassengerBusController bus)
+    {
+        if (bus == null)
+            return;
+        bus.ReadyAtAircraftGate -= HandleArrivalAirportBusReadyAtAircraftGate;
+        bus.PassengerDeliveredToTerminal -= HandleArrivalAirportBusPassengerDelivered;
+        bus.PassengersDeliveredToTerminal -= HandleArrivalAirportBusDelivered;
+        bus.ArrivalDispatchFailed -= HandleArrivalAirportBusDispatchFailed;
+    }
+
     private PlacedBuilding FindPassengerBusTerminalStop(Vector3 referencePosition)
     {
         const string passengerBusStopBuildableId =
@@ -1269,8 +1590,43 @@ public class PassengerCoordinator : MonoBehaviour
 
         job.NextPassengerIndex++;
         job.SpawnedCount++;
+        job.Passengers.Add(passenger);
         if (passenger.Movement != null)
             passenger.Movement.AlignFeetToGround(spawnPosition);
+
+        if (job.UsesAirportPassengerShuttle)
+        {
+            Vector3 waitingPosition = job.GatePassengerBusStopPoint.position;
+            if (pedestrianPathfinder != null &&
+                pedestrianPathfinder.TryFindBusStopWaitingPosition(
+                    job.GatePassengerBusStopPoint.position,
+                    Random.Range(-2.5f, 2.5f),
+                    Random.Range(1.1f, 2.2f),
+                    8,
+                    out Vector3 resolvedWaitingPosition))
+                waitingPosition = resolvedWaitingPosition;
+
+            incomingPassengersOnAirportShuttle[passenger] =
+                new IncomingPassengerRoute
+                {
+                    Job = job,
+                    IsCarPassenger = isCarPassenger,
+                    HasPassengerBaggage = hasPassengerBaggage
+                };
+
+            if (!passenger.WalkToArrivalAirportShuttleStop(
+                    waitingPosition, job.GateFootprint))
+            {
+                Debug.LogWarning(
+                    $"PassengerCoordinator: Arriving passenger for flight {job.FlightNumber} could not start walking to the aircraft shuttle stop.",
+                    passenger);
+            }
+            else
+            {
+                job.RoutedCount++;
+            }
+            return;
+        }
 
         if (hasPassengerBaggage)
         {
@@ -1278,7 +1634,8 @@ public class PassengerCoordinator : MonoBehaviour
                 new IncomingPassengerRoute
                 {
                     Job = job,
-                    IsCarPassenger = isCarPassenger
+                    IsCarPassenger = isCarPassenger,
+                    HasPassengerBaggage = true
                 };
             passenger.ReachedBaggageClaim += HandlePassengerReachedBaggageClaim;
             if (!passenger.WalkToBaggageClaim(job.BaggageClaimZone))
@@ -1384,7 +1741,10 @@ public class PassengerCoordinator : MonoBehaviour
             job.Turnaround);
 
         job.SpawnCompleted = true;
-        QueueIncomingCarPickupGroups(job);
+        if (job.UsesAirportPassengerShuttle)
+            job.ArrivalBus?.MarkArrivalPassengerSourceComplete(job.OperationId);
+        else
+            QueueIncomingCarPickupGroups(job);
         activeIncomingPassengerSpawnJob = null;
         if (job.Turnaround != null)
             job.Turnaround.CompleteExternalDeboarding();
@@ -2676,7 +3036,6 @@ public class PassengerCoordinator : MonoBehaviour
         AircraftFlightIdentity identity =
             turnaround.GetComponent<AircraftFlightIdentity>();
         AircraftStats stats = turnaround.GetComponent<AircraftStats>();
-
         if (identity == null || !identity.IsInitialized ||
             identity.Definition == null || stats == null ||
             (identity.Definition.OperationType != FlightOperationType.PassengerOnly &&
@@ -2690,8 +3049,6 @@ public class PassengerCoordinator : MonoBehaviour
 
         if (stats.IncomingPassengers <= 0)
         {
-            if (logToConsole)
-                Debug.Log($"PassengerCoordinator: Flight {identity.FlightNumber} has no incoming passengers to deboard.", turnaround);
             turnaround.CompleteExternalDeboarding();
             return;
         }
@@ -2704,88 +3061,30 @@ public class PassengerCoordinator : MonoBehaviour
             return;
         }
 
-        string gateId = identity.HasActualGate
-            ? identity.ActualGateStableId
-            : identity.PlannedGateStableId;
-
-        AircraftGate gate = null;
-        if (gateRegistry != null &&
-            !string.IsNullOrEmpty(gateId) &&
-            gateRegistry.TryGetGate(gateId, out AircraftGate resolvedGate))
+        IncomingPassengerSpawnJob job;
+        if (pendingArrivalAirportShuttleJobs.TryGetValue(
+                identity.OperationId, out job))
         {
-            gate = resolvedGate;
+            pendingArrivalAirportShuttleJobs.Remove(identity.OperationId);
+        }
+        else
+        {
+            job = CreateIncomingPassengerSpawnJob(
+                turnaround, identity, stats, false);
         }
 
-        if (gate == null)
+        if (job == null)
         {
-            Debug.LogWarning(
-                $"PassengerCoordinator: Cannot resolve gate '{gateId}' for arriving flight {identity.FlightNumber}. Passengers will spawn at the parked aircraft position.",
+            Debug.LogError(
+                $"PassengerCoordinator: Could not create the incoming passenger spawn job for flight {identity.FlightNumber}.",
                 turnaround);
+            return;
         }
-
-        int incomingCarCount =
-            CalculateCarPassengerCount(stats.IncomingPassengers);
-        int incomingBusCount =
-            Mathf.Max(0, stats.IncomingPassengers - incomingCarCount);
-
-        PlacedBuilding firstStop = incomingBusCount > 0 && busSpawner != null
-            ? busSpawner.GetNextFirstStop()
-            : null;
-
-        if (incomingBusCount > 0 && firstStop == null)
-        {
-            Debug.LogWarning(
-                $"PassengerCoordinator: No first bus stop is available for flight {identity.FlightNumber}. Bus-assigned passengers will still deboard visibly at the gate.",
-                turnaround);
-        }
-
-        PlacedBuilding gateFootprint = null;
-        if (gate != null)
-        {
-            gateFootprint = gate.GetComponent<PlacedBuilding>();
-            if (gateFootprint == null)
-                gateFootprint = gate.GetComponentInParent<PlacedBuilding>();
-        }
-
-        bool[] passengerBaggageAssignments = null;
-        BaggageZone baggageClaimZone = null;
-        if (incomingPassengerBaggageAssignments.TryGetValue(
-                identity.OperationId,
-                out PassengerBaggageAssignmentManifest baggageManifest))
-        {
-            passengerBaggageAssignments = baggageManifest.Assignments;
-            incomingPassengerBaggageAssignments.Remove(identity.OperationId);
-        }
-
-        if (incomingBaggageClaimZonesByOperationId.TryGetValue(
-                identity.OperationId, out baggageClaimZone))
-        {
-            incomingBaggageClaimZonesByOperationId.Remove(identity.OperationId);
-        }
-
-        if (passengerBaggageAssignments == null ||
-            baggageClaimZone == null)
-        {
-            passengerBaggageAssignments = null;
-            baggageClaimZone = null;
-        }
-
-        IncomingPassengerSpawnJob job = new IncomingPassengerSpawnJob
-        {
-            Turnaround = turnaround,
-            OperationId = identity.OperationId,
-            FlightNumber = identity.FlightNumber,
-            PassengerCount = stats.IncomingPassengers,
-            CarPassengerCount = Mathf.Clamp(incomingCarCount, 0, stats.IncomingPassengers),
-            PassengerBaggageAssignments = passengerBaggageAssignments,
-            BaggageClaimZone = baggageClaimZone,
-            Gate = gate,
-            GateFootprint = gateFootprint,
-            FirstStop = firstStop
-        };
 
         if (logToConsole)
-            Debug.Log($"PassengerCoordinator: Starting deboarding for flight {identity.FlightNumber}: {job.PassengerCount} real passenger agent(s), one per simulated second.", turnaround);
+            Debug.Log(
+                $"PassengerCoordinator: Starting deboarding for flight {identity.FlightNumber}: {job.PassengerCount} real passenger agent(s), one per simulated second.",
+                turnaround);
 
         incomingPassengerSpawnJobs.Enqueue(job);
     }
