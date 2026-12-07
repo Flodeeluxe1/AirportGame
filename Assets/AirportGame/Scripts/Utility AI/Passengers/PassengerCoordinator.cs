@@ -179,6 +179,9 @@ public class PassengerCoordinator : MonoBehaviour
         new Dictionary<TrafficTestVehicle, OutgoingCarDropoffGroup>();
     private readonly Dictionary<AirlinePassengerAgent, IncomingCarPickupGroup> incomingCarGroupsByPassenger =
         new Dictionary<AirlinePassengerAgent, IncomingCarPickupGroup>();
+    private readonly Dictionary<AirlinePassengerAgent, PlacedBuilding>
+        incomingCarPassengerSourceFootprints =
+            new Dictionary<AirlinePassengerAgent, PlacedBuilding>();
     private bool spawningIncomingCar;
     private bool busSpawnerSubscribed;
 
@@ -1383,12 +1386,15 @@ public class PassengerCoordinator : MonoBehaviour
         if (route.IsCarPassenger)
         {
             job.CarPassengers.Add(passenger);
+            incomingCarPassengerSourceFootprints[passenger] =
+                job.TerminalPassengerBusStop;
             if (job.SpawnCompleted)
                 QueueIncomingCarPickupGroups(job);
             return;
         }
 
-        RouteIncomingPassengerToBusStop(job, passenger);
+        RouteIncomingPassengerToBusStop(
+            job, passenger, job.TerminalPassengerBusStop);
     }
 
     private void HandleArrivalAirportBusDelivered(
@@ -1674,6 +1680,8 @@ public class PassengerCoordinator : MonoBehaviour
         if (isCarPassenger)
         {
             job.CarPassengers.Add(passenger);
+            incomingCarPassengerSourceFootprints[passenger] =
+                job.GateFootprint;
             return;
         }
 
@@ -1682,7 +1690,8 @@ public class PassengerCoordinator : MonoBehaviour
 
     private bool RouteIncomingPassengerToBusStop(
         IncomingPassengerSpawnJob job,
-        AirlinePassengerAgent passenger)
+        AirlinePassengerAgent passenger,
+        PlacedBuilding sourceFootprint = null)
     {
         if (job == null || passenger == null || job.FirstStop == null)
             return false;
@@ -1703,12 +1712,15 @@ public class PassengerCoordinator : MonoBehaviour
             return false;
         }
 
+        if (sourceFootprint == null)
+            sourceFootprint = job.GateFootprint;
+
         walkingToBusStopPassengers.Add(passenger);
         passenger.ReachedBusStop -= HandlePassengerReachedBusStop;
         passenger.ReachedBusStop += HandlePassengerReachedBusStop;
         if (!passenger.WalkToBusStop(
                 waitingPosition,
-                job.GateFootprint,
+                sourceFootprint,
                 job.FirstStop))
         {
             passenger.ReachedBusStop -= HandlePassengerReachedBusStop;
@@ -1742,12 +1754,21 @@ public class PassengerCoordinator : MonoBehaviour
         if (route.IsCarPassenger)
         {
             job.CarPassengers.Add(passenger);
+            incomingCarPassengerSourceFootprints[passenger] =
+                job.BaggageClaimZone != null
+                    ? job.BaggageClaimZone.Building
+                    : job.GateFootprint;
             if (job.SpawnCompleted)
                 QueueIncomingCarPickupGroups(job);
             return;
         }
 
-        RouteIncomingPassengerToBusStop(job, passenger);
+        RouteIncomingPassengerToBusStop(
+            job,
+            passenger,
+            job.BaggageClaimZone != null
+                ? job.BaggageClaimZone.Building
+                : job.GateFootprint);
     }
 
     private void CompleteIncomingPassengerSpawnJob()
@@ -4066,8 +4087,14 @@ public class PassengerCoordinator : MonoBehaviour
             passenger.ReachedCarPickup += HandlePassengerReachedIncomingCar;
             incomingCarGroupsByPassenger[passenger] = group;
 
+            PlacedBuilding passengerSourceFootprint =
+                incomingCarPassengerSourceFootprints.TryGetValue(
+                    passenger, out PlacedBuilding resolvedSourceFootprint)
+                    ? resolvedSourceFootprint
+                    : group.GateFootprint;
+
             if (passenger.WalkToCarPickup(
-                pickupPosition, group.GateFootprint, parkingFootprint))
+                pickupPosition, passengerSourceFootprint, parkingFootprint))
             {
                 routedPassengers++;
             }
@@ -4075,6 +4102,7 @@ public class PassengerCoordinator : MonoBehaviour
             {
                 passenger.ReachedCarPickup -= HandlePassengerReachedIncomingCar;
                 incomingCarGroupsByPassenger.Remove(passenger);
+                incomingCarPassengerSourceFootprints.Remove(passenger);
                 passenger.AbandonJourney();
                 Destroy(passenger.gameObject);
                 group.Passengers[i] = null;
@@ -4095,6 +4123,7 @@ public class PassengerCoordinator : MonoBehaviour
 
         passenger.ReachedCarPickup -= HandlePassengerReachedIncomingCar;
         incomingCarGroupsByPassenger.Remove(passenger);
+        incomingCarPassengerSourceFootprints.Remove(passenger);
 
         if (group.Vehicle == null ||
             !passenger.BoardCar(group.Vehicle.transform))
@@ -4137,6 +4166,7 @@ public class PassengerCoordinator : MonoBehaviour
 
             passenger.ReachedCarPickup -= HandlePassengerReachedIncomingCar;
             incomingCarGroupsByPassenger.Remove(passenger);
+            incomingCarPassengerSourceFootprints.Remove(passenger);
             if (passenger.State == AirlinePassengerAgent.JourneyState.OnCar)
                 passenger.CompleteReturnCarJourney();
             else
@@ -4162,6 +4192,7 @@ public class PassengerCoordinator : MonoBehaviour
 
             passenger.ReachedCarPickup -= HandlePassengerReachedIncomingCar;
             incomingCarGroupsByPassenger.Remove(passenger);
+            incomingCarPassengerSourceFootprints.Remove(passenger);
             passenger.AbandonJourney();
             Destroy(passenger.gameObject);
         }
