@@ -958,7 +958,7 @@ public class PassengerCoordinator : MonoBehaviour
                 continue;
 
             airportShuttleBoardingJobsByOperationId.Remove(operationId);
-            AirportPassengerBusDispatcher.Instance?.CancelRequest(operationId);
+            AirportPassengerBusDispatcher.Instance?.CancelRequest(operationId, false);
             airportShuttleOperationsByOperationId.Remove(operationId);
             airportShuttleReadyOperationIds.Remove(operationId);
             if (airportShuttleBusesByOperationId.TryGetValue(
@@ -1066,7 +1066,7 @@ public class PassengerCoordinator : MonoBehaviour
             passengers,
             expectedPassengerCount);
 
-        if (!queued && !dispatcher.HasRequest(operationId))
+        if (!queued && !dispatcher.HasRequest(operationId, false))
         {
             airportShuttleBoardingJobsByOperationId.Remove(operationId);
             if (!pending.LoggedDispatchUnavailable)
@@ -1229,7 +1229,7 @@ public class PassengerCoordinator : MonoBehaviour
             job.Passengers,
             job.PassengerCount);
 
-        return queued || dispatcher.HasRequest(identity.OperationId);
+        return queued || dispatcher.HasRequest(identity.OperationId, true);
     }
 
     private IncomingPassengerSpawnJob CreateIncomingPassengerSpawnJob(
