@@ -708,7 +708,7 @@ public class PedestrianPathfinder : MonoBehaviour
                     Vector3 candidateWorld = gridManager.GridToWorldCenter(candidate);
                     Vector3 fromSign = candidateWorld - stopSignPosition;
                     fromSign.y = 0f;
-                    if (Vector3.Dot(fromSign, awayFromRoad) <= 0.1f)
+                    if (foundRoad && Vector3.Dot(fromSign, awayFromRoad) <= 0.1f)
                         continue;
 
                     float distance = HorizontalDistanceSquared(desiredPosition, candidateWorld);
