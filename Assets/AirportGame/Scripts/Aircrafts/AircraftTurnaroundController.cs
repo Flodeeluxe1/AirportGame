@@ -18,6 +18,7 @@ public class AircraftTurnaroundController : MonoBehaviour
     public static event Action<AircraftTurnaroundController> BoardingReadyForDesk;
 
     private const float DeboardingStartDelaySeconds = 120f;
+    private const float DeparturePreparationTimeSeconds = 5f * 60f;
 
     [Header("Debug")]
     [SerializeField] private bool logToConsole = false;
@@ -404,6 +405,13 @@ public class AircraftTurnaroundController : MonoBehaviour
     private bool deboardingStartPending;
 
     [SerializeField, HideInInspector]
+    private bool departurePreparationStarted;
+
+    [SerializeField, HideInInspector]
+    private float departurePreparationRemainingSeconds =
+        DeparturePreparationTimeSeconds;
+
+    [SerializeField, HideInInspector]
     private bool arrivalPassengerBusRequired;
 
     [SerializeField, HideInInspector]
@@ -447,7 +455,13 @@ public class AircraftTurnaroundController : MonoBehaviour
 
 
     public bool TurnaroundStarted => turnaroundStarted;
-    public bool ReadyToDepart => readyToDepart;
+    public bool ReadyToDepart =>
+        readyToDepart &&
+        departurePreparationStarted &&
+        departurePreparationRemainingSeconds <= 0f;
+
+    public float DeparturePreparationRemainingSeconds =>
+        departurePreparationRemainingSeconds;
     public bool IsTurnaroundComplete => AllTasksCompleted();
 
     public AircraftTurnaroundTaskStatus DeboardingStatus =>
@@ -600,6 +614,45 @@ public class AircraftTurnaroundController : MonoBehaviour
 
         if (setReadyToDepartAutomatically)
             readyToDepart = AllTasksCompleted();
+
+        UpdateDeparturePreparation(deltaGameSeconds);
+    }
+
+    private void UpdateDeparturePreparation(float deltaGameSeconds)
+    {
+        if (!readyToDepart || !AllTasksCompleted())
+        {
+            departurePreparationStarted = false;
+            departurePreparationRemainingSeconds =
+                DeparturePreparationTimeSeconds;
+            return;
+        }
+
+        if (!departurePreparationStarted)
+        {
+            departurePreparationStarted = true;
+            departurePreparationRemainingSeconds =
+                DeparturePreparationTimeSeconds;
+
+            Log(
+                $"{name}: Turnaround complete. Starting five-minute departure preparation.",
+                this);
+        }
+
+        if (departurePreparationRemainingSeconds <= 0f ||
+            deltaGameSeconds <= 0f)
+            return;
+
+        departurePreparationRemainingSeconds = Mathf.Max(
+            0f,
+            departurePreparationRemainingSeconds - deltaGameSeconds);
+
+        if (departurePreparationRemainingSeconds <= 0f)
+        {
+            Log(
+                $"{name}: Departure preparation complete. Aircraft is ready to request startup/taxi.",
+                this);
+        }
     }
 
     /// <summary>
@@ -1850,6 +1903,9 @@ public class AircraftTurnaroundController : MonoBehaviour
         outgoingLoadPackageTransferControlled = false;
 
         readyToDepart = false;
+        departurePreparationStarted = false;
+        departurePreparationRemainingSeconds =
+            DeparturePreparationTimeSeconds;
 
         Log($"{name}: Turnaround reset.", this);
     }
