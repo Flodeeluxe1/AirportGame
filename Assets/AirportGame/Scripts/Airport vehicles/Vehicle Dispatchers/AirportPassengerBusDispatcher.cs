@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -58,6 +59,8 @@ public class AirportPassengerBusDispatcher : MonoBehaviour
     private readonly HashSet<AirportPassengerBusController> registeredBuses =
         new HashSet<AirportPassengerBusController>();
 
+    public event Action<AirportPassengerBusController, string, bool> BusAssigned;
+
     public int QueuedRequestCount => queuedRequestCount;
     public int ActiveRequestCount => activeRequestCount;
     public string DispatcherStatus => dispatcherStatus;
@@ -75,18 +78,35 @@ public class AirportPassengerBusDispatcher : MonoBehaviour
 
         Instance = this;
         dispatcherStatus = "Ready";
+
+        IReadOnlyList<AirportPassengerBusController> activeBuses =
+            AirportPassengerBusController.ActiveBuses;
+        for (int i = 0; i < activeBuses.Count; i++)
+            RegisterBus(activeBuses[i]);
+
         ProcessQueue();
     }
 
     private void OnDestroy()
     {
-        foreach (AirportPassengerBusController bus in registeredBuses)
-            UnsubscribeFromBus(bus);
-
         registeredBuses.Clear();
 
         if (Instance == this)
             Instance = null;
+    }
+
+    public static AirportPassengerBusDispatcher GetOrCreateInstance()
+    {
+        if (Instance != null)
+            return Instance;
+
+        Instance = FindAnyObjectByType<AirportPassengerBusDispatcher>();
+        if (Instance != null)
+            return Instance;
+
+        GameObject dispatcherObject =
+            new GameObject("AirportPassengerBusDispatcher");
+        return dispatcherObject.AddComponent<AirportPassengerBusDispatcher>();
     }
 
     public void RegisterBus(AirportPassengerBusController bus)
@@ -94,8 +114,6 @@ public class AirportPassengerBusDispatcher : MonoBehaviour
         if (bus == null || !registeredBuses.Add(bus))
             return;
 
-        bus.PassengersDeliveredToAircraft += HandleBusJobCompleted;
-        bus.PassengersDeliveredToTerminal += HandleBusJobCompleted;
         ProcessQueue();
     }
 
@@ -104,7 +122,6 @@ public class AirportPassengerBusDispatcher : MonoBehaviour
         if (bus == null)
             return;
 
-        UnsubscribeFromBus(bus);
         registeredBuses.Remove(bus);
 
         if (activeRequestsByBus.TryGetValue(
@@ -185,31 +202,39 @@ public class AirportPassengerBusDispatcher : MonoBehaviour
     public bool HasRequest(string operationId)
     {
         return !string.IsNullOrWhiteSpace(operationId) &&
-               requestsByKey.ContainsKey(operationId);
+               (requestsByKey.ContainsKey(GetRequestKey(RequestType.ArrivingPassengers, operationId)) ||
+                requestsByKey.ContainsKey(GetRequestKey(RequestType.DepartingPassengers, operationId)));
     }
 
     public void CancelRequest(string operationId)
     {
-        if (string.IsNullOrWhiteSpace(operationId) ||
-            !requestsByKey.TryGetValue(
-                operationId, out ShuttleRequest request))
+        if (string.IsNullOrWhiteSpace(operationId))
+            return;
+
+        string arrivingKey = GetRequestKey(RequestType.ArrivingPassengers, operationId);
+        string departingKey = GetRequestKey(RequestType.DepartingPassengers, operationId);
+        if (!requestsByKey.TryGetValue(arrivingKey, out ShuttleRequest request) &&
+            !requestsByKey.TryGetValue(departingKey, out request))
             return;
 
         if (request.Status == RequestStatus.Assigned)
             return;
 
         request.Status = RequestStatus.Cancelled;
-        requestsByKey.Remove(operationId);
+        requestsByKey.Remove(GetRequestKey(request.Type, request.OperationId));
         ProcessQueue();
     }
 
     private bool EnqueueRequest(ShuttleRequest request)
     {
-        if (request == null ||
-            requestsByKey.ContainsKey(request.OperationId))
+        if (request == null)
             return false;
 
-        requestsByKey.Add(request.OperationId, request);
+        string requestKey = GetRequestKey(request.Type, request.OperationId);
+        if (requestsByKey.ContainsKey(requestKey))
+            return false;
+
+        requestsByKey.Add(requestKey, request);
         requestQueue.Enqueue(request);
         Log(
             $"Queued {request.Type} shuttle request for {request.OperationId}.",
@@ -238,7 +263,7 @@ public class AirportPassengerBusDispatcher : MonoBehaviour
                 if (request != null)
                 {
                     request.Status = RequestStatus.Cancelled;
-                    requestsByKey.Remove(request.OperationId);
+                    requestsByKey.Remove(GetRequestKey(request.Type, request.OperationId));
                 }
                 continue;
             }
@@ -275,6 +300,11 @@ public class AirportPassengerBusDispatcher : MonoBehaviour
                 break;
             }
 
+            BusAssigned?.Invoke(
+                bus,
+                request.OperationId,
+                request.Type == RequestType.ArrivingPassengers);
+
             Log(
                 $"Assigned bus '{bus.name}' to {request.Type} request " +
                 $"{request.OperationId}.", bus);
@@ -310,20 +340,45 @@ public class AirportPassengerBusDispatcher : MonoBehaviour
         return bestBus;
     }
 
-    private void HandleBusJobCompleted(AirportPassengerBusController bus)
+    public void NotifyBusJobCompleted(AirportPassengerBusController bus)
     {
         if (bus == null ||
-            !activeRequestsByBus.TryGetValue(
-                bus, out ShuttleRequest request))
+            !activeRequestsByBus.TryGetValue(bus, out ShuttleRequest request))
             return;
 
         activeRequestsByBus.Remove(bus);
         request.Status = RequestStatus.Completed;
-        requestsByKey.Remove(request.OperationId);
+        requestsByKey.Remove(GetRequestKey(request.Type, request.OperationId));
         Log(
-            $"Completed {request.Type} shuttle request " +
-            $"{request.OperationId}; bus '{bus.name}' is available.", bus);
+            $"Completed {request.Type} shuttle request {request.OperationId}; " +
+            "checking the FIFO queue before returning the bus home.", bus);
+
         ProcessQueue();
+
+        if (!bus.IsBusy &&
+            !activeRequestsByBus.ContainsKey(bus) &&
+            requestQueue.Count == 0)
+            bus.ReturnHomeIfIdle();
+
+        RefreshRuntimeStatus();
+    }
+
+    public void NotifyBusJobFailed(AirportPassengerBusController bus)
+    {
+        if (bus == null ||
+            !activeRequestsByBus.TryGetValue(bus, out ShuttleRequest request))
+            return;
+
+        activeRequestsByBus.Remove(bus);
+        request.Status = RequestStatus.Cancelled;
+        requestsByKey.Remove(GetRequestKey(request.Type, request.OperationId));
+        Log($"Cancelled failed {request.Type} shuttle request {request.OperationId}.", bus);
+        ProcessQueue();
+    }
+
+    private static string GetRequestKey(RequestType type, string operationId)
+    {
+        return ((int)type).ToString() + ":" + operationId;
     }
 
     private void EnqueueAtFront(ShuttleRequest request)
@@ -345,14 +400,6 @@ public class AirportPassengerBusDispatcher : MonoBehaviour
         registeredBuses.RemoveWhere(bus => bus == null);
     }
 
-    private void UnsubscribeFromBus(AirportPassengerBusController bus)
-    {
-        if (bus == null)
-            return;
-
-        bus.PassengersDeliveredToAircraft -= HandleBusJobCompleted;
-        bus.PassengersDeliveredToTerminal -= HandleBusJobCompleted;
-    }
 
     private void RefreshRuntimeStatus()
     {
