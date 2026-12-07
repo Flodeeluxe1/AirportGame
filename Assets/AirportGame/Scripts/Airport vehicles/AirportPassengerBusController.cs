@@ -540,7 +540,8 @@ public class AirportPassengerBusController : MonoBehaviour
             return;
 
         SyncPassengerSource();
-        if (double.IsPositiveInfinity(passengerArrivalDeadline) &&
+        if (!isArrivalOperation &&
+            double.IsPositiveInfinity(passengerArrivalDeadline) &&
             assignedAircraft != null &&
             assignedAircraft.AreGroundOperationsCompleted)
         {
@@ -549,7 +550,8 @@ public class AirportPassengerBusController : MonoBehaviour
                 Mathf.Max(60f, passengerArrivalTimeoutSeconds);
         }
 
-        if (!double.IsPositiveInfinity(passengerArrivalDeadline) &&
+        if (!isArrivalOperation &&
+            !double.IsPositiveInfinity(passengerArrivalDeadline) &&
             GameTimeManager.SimulationTime >= passengerArrivalDeadline &&
             assignedPassengers.Count < expectedPassengerCount)
         {
