@@ -712,6 +712,10 @@ public class AirlinePassengerAgent : MonoBehaviour
         airportShuttleRouteEnabled = false;
         airportShuttleStopFootprint = null;
         airportShuttleStopPosition = Vector3.zero;
+        airportArrivalShuttleRouteEnabled = false;
+        airportArrivalShuttleStopPosition = Vector3.zero;
+        airportArrivalShuttleGateFootprint = null;
+        nextAirportArrivalShuttleRetryTime = double.PositiveInfinity;
         identity.Initialize(transportMode);
         if (passengerJourney == null)
             passengerJourney = gameObject.AddComponent<PassengerJourneyController>();
@@ -861,6 +865,9 @@ public class AirlinePassengerAgent : MonoBehaviour
         airportArrivalShuttleRouteEnabled = true;
         airportArrivalShuttleStopPosition = waitingPosition;
         airportArrivalShuttleGateFootprint = gateFootprint;
+        busStopPosition = waitingPosition;
+        busStopGateFootprint = gateFootprint;
+        waitingBusStopFootprint = gateFootprint;
         nextAirportArrivalShuttleRetryTime = GameTimeManager.SimulationTime;
         state = JourneyState.WaitingForArrivalShuttleRoute;
         return TryStartArrivalAirportShuttleWalk();
@@ -926,6 +933,9 @@ public class AirlinePassengerAgent : MonoBehaviour
 
         airportArrivalShuttleRouteEnabled = false;
         airportArrivalShuttleGateFootprint = null;
+        busStopPosition = Vector3.zero;
+        busStopGateFootprint = null;
+        waitingBusStopFootprint = null;
         nextAirportArrivalShuttleRetryTime = double.PositiveInfinity;
         if (interactions != null)
         {
