@@ -1142,11 +1142,23 @@ public class PassengerCoordinator : MonoBehaviour
         {
             PlacedBuilding building = buildings[i];
             if (building == null ||
-                building.AssignedAircraftGateIds == null ||
-                !building.AssignedAircraftGateIds.Contains(gateId))
+                building.AssignedAircraftGateIds == null)
                 continue;
 
-            if (building.UsesPassengerBusForAircraftGate(gateId))
+            bool assignedToGate = false;
+            IReadOnlyList<string> assignedGateIds =
+                building.AssignedAircraftGateIds;
+            for (int gateIndex = 0; gateIndex < assignedGateIds.Count; gateIndex++)
+            {
+                if (assignedGateIds[gateIndex] == gateId)
+                {
+                    assignedToGate = true;
+                    break;
+                }
+            }
+
+            if (assignedToGate &&
+                building.UsesPassengerBusForAircraftGate(gateId))
                 return true;
         }
 
@@ -1390,6 +1402,14 @@ public class PassengerCoordinator : MonoBehaviour
         UnsubscribeFromArrivalAirportBus(bus);
         arrivalAirportShuttleBusesByOperationId.Remove(bus.AssignedOperationId);
         pendingArrivalAirportShuttleJobs.Remove(bus.AssignedOperationId);
+        for (int i = 0; i < job.Passengers.Count; i++)
+        {
+            AirlinePassengerAgent passenger = job.Passengers[i];
+            if (passenger == null ||
+                passenger.State == AirlinePassengerAgent.JourneyState.Completed ||
+                passenger.State == AirlinePassengerAgent.JourneyState.Abandoned)
+                incomingPassengersOnAirportShuttle.Remove(passenger);
+        }
         if (job.SpawnCompleted)
             QueueIncomingCarPickupGroups(job);
     }
