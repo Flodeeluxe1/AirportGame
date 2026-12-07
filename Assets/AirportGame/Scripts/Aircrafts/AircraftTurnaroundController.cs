@@ -404,6 +404,18 @@ public class AircraftTurnaroundController : MonoBehaviour
     private bool deboardingStartPending;
 
     [SerializeField, HideInInspector]
+    private bool arrivalPassengerBusRequired;
+
+    [SerializeField, HideInInspector]
+    private bool arrivalPassengerBusRequestAccepted;
+
+    [SerializeField, HideInInspector]
+    private bool arrivalPassengerBusReady;
+
+    [SerializeField, HideInInspector]
+    private float arrivalPassengerBusRequestRetryTimer;
+
+    [SerializeField, HideInInspector]
     private float cleaningVehicleRequestRetryTimer;
 
     [SerializeField, HideInInspector]
@@ -529,6 +541,16 @@ public class AircraftTurnaroundController : MonoBehaviour
         }
 
         float deltaGameSeconds = GameTimeManager.SimulationDeltaTime;
+
+        if (arrivalPassengerBusRequired &&
+            !arrivalPassengerBusReady &&
+            !arrivalPassengerBusRequestAccepted &&
+            deltaGameSeconds > 0f)
+        {
+            arrivalPassengerBusRequestRetryTimer -= deltaGameSeconds;
+            if (arrivalPassengerBusRequestRetryTimer <= 0f)
+                TryRequestArrivalPassengerBus();
+        }
 
         if (deboardingStartPending && deltaGameSeconds > 0f)
         {
@@ -758,10 +780,26 @@ public class AircraftTurnaroundController : MonoBehaviour
         }
         else
         {
-            // Deboarding begins two in-game minutes after the aircraft parks.
-            // Its completion is driven by the actual passenger spawn/deboarding job.
-            deboardingStartPending = true;
-            deboardingStartDelayRemaining = DeboardingStartDelaySeconds;
+            // If this gate has an enabled passenger shuttle assignment, keep
+            // the aircraft closed until the airport bus reaches the gate.
+            PassengerCoordinator coordinator = PassengerCoordinator.Instance;
+            arrivalPassengerBusRequired =
+                coordinator != null &&
+                coordinator.RequiresArrivalPassengerShuttle(this);
+
+            if (arrivalPassengerBusRequired)
+            {
+                arrivalPassengerBusRequestAccepted = false;
+                arrivalPassengerBusReady = false;
+                arrivalPassengerBusRequestRetryTimer = 0f;
+                TryRequestArrivalPassengerBus();
+            }
+            else
+            {
+                // Non-shuttle flights retain the existing two-minute delay.
+                deboardingStartPending = true;
+                deboardingStartDelayRemaining = DeboardingStartDelaySeconds;
+            }
         }
 
         StartTask(TaskType.BaggageUnloading);
@@ -1488,6 +1526,78 @@ public class AircraftTurnaroundController : MonoBehaviour
         externalFuelingControlled =
             fueling.Status == AircraftTurnaroundTaskStatus.InProgress;
         fuelTruckRequestRetryTimer = 5f;
+    }
+
+    private void TryRequestArrivalPassengerBus()
+    {
+        if (!arrivalPassengerBusRequired ||
+            arrivalPassengerBusReady ||
+            arrivalPassengerBusRequestAccepted)
+            return;
+
+        arrivalPassengerBusRequestRetryTimer = 5f;
+        PassengerCoordinator coordinator = PassengerCoordinator.Instance;
+        if (coordinator == null)
+            return;
+
+        arrivalPassengerBusRequestAccepted =
+            coordinator.TryRequestArrivalPassengerShuttle(this);
+
+        if (!arrivalPassengerBusRequestAccepted && logToConsole)
+        {
+            Log(
+                $"{name}: Waiting for an available passenger bus for arriving passengers.",
+                this);
+        }
+    }
+
+    /// <summary>
+    /// Called by PassengerCoordinator when the assigned airport bus has
+    /// reached the actual aircraft gate and is waiting for arriving passengers.
+    /// </summary>
+    public void NotifyArrivalPassengerBusReady(
+        AirportPassengerBusController bus)
+    {
+        if (!arrivalPassengerBusRequired || bus == null)
+            return;
+
+        AircraftFlightIdentity identity =
+            GetComponent<AircraftFlightIdentity>();
+        if (identity == null || !identity.IsInitialized ||
+            identity.OperationId != bus.AssignedOperationId)
+            return;
+
+        arrivalPassengerBusReady = true;
+        arrivalPassengerBusRequestAccepted = true;
+        deboardingStartPending = true;
+        deboardingStartDelayRemaining = DeboardingStartDelaySeconds;
+
+        Log(
+            $"{name}: Passenger bus is waiting at the gate; deboarding delay has started.",
+            this);
+    }
+
+    /// <summary>
+    /// Allows the request loop to dispatch another bus if the previous bus
+    /// could not reach the aircraft gate.
+    /// </summary>
+    public void NotifyArrivalPassengerBusDispatchFailed(
+        AirportPassengerBusController bus)
+    {
+        if (!arrivalPassengerBusRequired || bus == null)
+            return;
+
+        AircraftFlightIdentity identity =
+            GetComponent<AircraftFlightIdentity>();
+        if (identity == null || !identity.IsInitialized ||
+            identity.OperationId != bus.AssignedOperationId)
+            return;
+
+        arrivalPassengerBusRequestAccepted = false;
+        arrivalPassengerBusRequestRetryTimer = 0f;
+        LogWarning(
+            $"{name}: Passenger bus could not reach the aircraft gate; another bus will be requested.",
+            this);
     }
 
     private void RequestExternalFuelServiceIfAvailable()
