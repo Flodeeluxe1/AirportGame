@@ -1157,7 +1157,10 @@ public class AirlinePassengerAgent : MonoBehaviour
         if (interactions != null)
         {
             interactions.StopJourneyInteractions();
-            interactions.SetExternallyControlled(false);
+            // The shuttle has delivered this departing passenger to the
+            // aircraft gate. Keep Utility AI interactions disabled while the
+            // coordinator completes the immediate aircraft boarding handoff.
+            interactions.SetExternallyControlled(true);
         }
 
         // AtBoardingGate is preserved. PassengerCoordinator can now pick
