@@ -1019,6 +1019,7 @@ public class AirportPassengerBusController : MonoBehaviour
         if (assignedGate == null || aircraftStopPoint == null)
         {
             LogWarning("Cannot reach the aircraft: the assigned gate stop point is missing.", this);
+            AirportPassengerBusDispatcher.Instance?.NotifyBusJobFailed(this);
             BeginReturnHome();
             return;
         }
@@ -1032,6 +1033,7 @@ public class AirportPassengerBusController : MonoBehaviour
                 "Could not start the route to the aircraft gate. " +
                 groundVehicleMovement.MovementStatus,
                 this);
+            AirportPassengerBusDispatcher.Instance?.NotifyBusJobFailed(this);
             BeginReturnHome();
             return;
         }
@@ -1168,11 +1170,9 @@ public class AirportPassengerBusController : MonoBehaviour
 
             if (isArrivalOperation &&
                 state == ShuttleState.DrivingToArrivalAircraftGate)
-            {
                 ArrivalDispatchFailed?.Invoke(this);
-                AirportPassengerBusDispatcher.Instance?.NotifyBusJobFailed(this);
-            }
 
+            AirportPassengerBusDispatcher.Instance?.NotifyBusJobFailed(this);
             BeginReturnHome();
         }
 
