@@ -276,6 +276,10 @@ public class AirportPassengerBusController : MonoBehaviour
         passengerSource = passengers;
         expectedPassengerCount = Mathf.Max(passengers.Count, expectedPassengers);
         passengerArrivalDeadline = double.PositiveInfinity;
+        passengerSourceComplete = false;
+        isArrivalOperation = false;
+        passengersDelivered = 0;
+        nextArrivalMovementRetryTime = 0d;
         SyncPassengerSource();
 
         if (assignedPassengers.Count == 0)
@@ -449,6 +453,7 @@ public class AirportPassengerBusController : MonoBehaviour
         passengerSourceComplete = false;
         isArrivalOperation = true;
         passengersDelivered = 0;
+        nextArrivalMovementRetryTime = 0d;
         assignedPassengers.Clear();
         assignedPassengerSet.Clear();
         onboardPassengers.Clear();
