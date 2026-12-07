@@ -1089,9 +1089,9 @@ public class PassengerCoordinator : MonoBehaviour
         if (logToConsole)
         {
             Debug.Log(
-                $"PassengerCoordinator: Airport passenger shuttle dispatched for flight {operationId}; " +
+                $"PassengerCoordinator: Airport passenger shuttle request queued for flight {operationId}; " +
                 $"terminal stop '{terminalStop.name}', passengers expected {expectedPassengerCount}.",
-                bus);
+                pending.BoardingDesk);
         }
     }
 
