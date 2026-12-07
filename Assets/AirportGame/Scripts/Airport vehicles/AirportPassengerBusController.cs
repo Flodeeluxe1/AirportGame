@@ -247,9 +247,7 @@ public class AirportPassengerBusController : MonoBehaviour
             return false;
         }
 
-        aircraftStopPoint = FindChildPoint(
-            assignedGate.transform,
-            "PassengerBusStopPoint");
+        aircraftStopPoint = assignedGate.PassengerBusStopPoint;
 
         if (aircraftStopPoint == null)
         {
@@ -429,8 +427,7 @@ public class AirportPassengerBusController : MonoBehaviour
             assignedGate == null)
             return false;
 
-        aircraftStopPoint = FindChildPoint(
-            assignedGate.transform, "PassengerBusStopPoint");
+        aircraftStopPoint = assignedGate.PassengerBusStopPoint;
         if (aircraftStopPoint == null)
             return false;
 
@@ -1235,24 +1232,6 @@ public class AirportPassengerBusController : MonoBehaviour
 
         FinishAssignment();
         currentStatus = "Idle";
-    }
-
-    private static Transform FindChildPoint(Transform root, string pointName)
-    {
-        if (root == null)
-            return null;
-
-        if (root.name == pointName)
-            return root;
-
-        for (int i = 0; i < root.childCount; i++)
-        {
-            Transform found = FindChildPoint(root.GetChild(i), pointName);
-            if (found != null)
-                return found;
-        }
-
-        return null;
     }
 
     private void RefreshRuntimeCounts()
