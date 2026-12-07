@@ -20,6 +20,46 @@ public class AircraftGate : MonoBehaviour
 
     [SerializeField] private string displayNamePrefix = "Gate";
 
+    private Transform passengerBusStopPoint;
+
+    /// <summary>
+    /// The gate's airport-side passenger shuttle stop. Resolved lazily from
+    /// the gate prefab's PassengerBusStopPoint child and cached.
+    /// </summary>
+    public Transform PassengerBusStopPoint
+    {
+        get
+        {
+            if (passengerBusStopPoint == null)
+            {
+                passengerBusStopPoint = FindChildPoint(
+                    transform, "PassengerBusStopPoint");
+            }
+
+            return passengerBusStopPoint;
+        }
+    }
+
+    private static Transform FindChildPoint(
+        Transform root,
+        string pointName)
+    {
+        if (root == null)
+            return null;
+
+        if (root.name == pointName)
+            return root;
+
+        for (int i = 0; i < root.childCount; i++)
+        {
+            Transform found = FindChildPoint(root.GetChild(i), pointName);
+            if (found != null)
+                return found;
+        }
+
+        return null;
+    }
+
     public AircraftGateSize Size => gateSize;
 
     public bool CanAccommodate(
