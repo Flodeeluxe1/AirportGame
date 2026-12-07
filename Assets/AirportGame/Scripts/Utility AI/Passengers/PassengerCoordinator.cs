@@ -118,6 +118,7 @@ public class PassengerCoordinator : MonoBehaviour
     private int cachedRoadTopologyVersion = -1;
     [SerializeField] private AircraftGateRegistry gateRegistry;
     [SerializeField] private PedestrianPathfinder pedestrianPathfinder;
+    [Tooltip("Reference point used to choose the closest terminal passenger bus stop. Defaults to this coordinator's transform when left empty.")]
     [SerializeField] private Transform terminalCentralPoint;
 
     private readonly List<ScheduledPassengerFlight> dispatchFlights =
