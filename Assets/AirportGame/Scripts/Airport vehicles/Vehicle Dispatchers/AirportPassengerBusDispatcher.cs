@@ -58,6 +58,7 @@ public class AirportPassengerBusDispatcher : MonoBehaviour
 
     private readonly HashSet<AirportPassengerBusController> registeredBuses =
         new HashSet<AirportPassengerBusController>();
+    private double nextQueueRetrySimulationTime;
 
     public event Action<AirportPassengerBusController, string, bool> BusAssigned;
 
@@ -84,6 +85,17 @@ public class AirportPassengerBusDispatcher : MonoBehaviour
         for (int i = 0; i < activeBuses.Count; i++)
             RegisterBus(activeBuses[i]);
 
+        ProcessQueue();
+    }
+
+    private void Update()
+    {
+        if (requestQueue.Count == 0 ||
+            GameTimeManager.SimulationTime < nextQueueRetrySimulationTime)
+            return;
+
+        nextQueueRetrySimulationTime =
+            GameTimeManager.SimulationTime + 5d;
         ProcessQueue();
     }
 
@@ -297,6 +309,8 @@ public class AirportPassengerBusDispatcher : MonoBehaviour
                 activeRequestsByBus.Remove(bus);
                 request.Status = RequestStatus.Queued;
                 EnqueueAtFront(request);
+                nextQueueRetrySimulationTime =
+                    GameTimeManager.SimulationTime + 5d;
                 break;
             }
 
@@ -342,9 +356,16 @@ public class AirportPassengerBusDispatcher : MonoBehaviour
 
     public void NotifyBusJobCompleted(AirportPassengerBusController bus)
     {
-        if (bus == null ||
-            !activeRequestsByBus.TryGetValue(bus, out ShuttleRequest request))
+        if (bus == null)
             return;
+
+        if (!activeRequestsByBus.TryGetValue(bus, out ShuttleRequest request))
+        {
+            ProcessQueue();
+            if (!bus.IsBusy && requestQueue.Count == 0)
+                bus.ReturnHomeIfIdle();
+            return;
+        }
 
         activeRequestsByBus.Remove(bus);
         request.Status = RequestStatus.Completed;
