@@ -199,7 +199,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a3c7e91f4b2d4680a5f6c9e1d3b7a824, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PedestrianMovementController
-  logToConsole: 1
+  logToConsole: 0
   pathfinder: {fileID: 0}
   blockedPathRecalculationInterval: 2
   movementSpeed: 1.5
