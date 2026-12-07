@@ -2594,6 +2594,8 @@ public class PassengerCoordinator : MonoBehaviour
                 bus.PassengersDeliveredToTerminal += HandleArrivalAirportBusDelivered;
                 bus.ArrivalDispatchFailed -= HandleArrivalAirportBusDispatchFailed;
                 bus.ArrivalDispatchFailed += HandleArrivalAirportBusDispatchFailed;
+                if (bus.IsWaitingAtAircraftGate)
+                    HandleArrivalAirportBusReadyAtAircraftGate(bus);
             }
 
             if (logToConsole)
