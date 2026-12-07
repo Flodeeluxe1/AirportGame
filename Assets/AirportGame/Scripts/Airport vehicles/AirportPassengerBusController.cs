@@ -82,6 +82,9 @@ public class AirportPassengerBusController : MonoBehaviour
     public bool IsBusy => state != ShuttleState.Idle;
     public bool IsReadyAtTerminalStop =>
         state == ShuttleState.LoadingPassengers;
+    public bool IsWaitingAtAircraftGate =>
+        isArrivalOperation &&
+        state == ShuttleState.LoadingArrivingPassengers;
     public string CurrentStatus => currentStatus;
     public string AssignedOperationId => assignedOperationId;
     public AircraftTurnaroundController AssignedAircraft => assignedAircraft;
@@ -818,7 +821,7 @@ public class AirportPassengerBusController : MonoBehaviour
 
         if (onboardPassengers.Count > 0)
             BeginDriveToArrivalTerminal();
-        else if (passengersDelivered >= assignedPassengers.Count)
+        else if (AreAllArrivalPassengersAccountedFor())
             CompleteArrivalDelivery();
     }
 
@@ -840,6 +843,23 @@ public class AirportPassengerBusController : MonoBehaviour
         }
 
         return false;
+    }
+
+    private bool AreAllArrivalPassengersAccountedFor()
+    {
+        for (int i = 0; i < assignedPassengers.Count; i++)
+        {
+            AirlinePassengerAgent passenger = assignedPassengers[i];
+            if (passenger == null ||
+                deliveredPassengers.Contains(passenger) ||
+                passenger.State == AirlinePassengerAgent.JourneyState.Completed ||
+                passenger.State == AirlinePassengerAgent.JourneyState.Abandoned)
+                continue;
+
+            return false;
+        }
+
+        return true;
     }
 
     private void BeginDriveToArrivalTerminal()
@@ -868,7 +888,7 @@ public class AirportPassengerBusController : MonoBehaviour
         if (onboardPassengers.Count == 0)
         {
             if (passengerSourceComplete &&
-                passengersDelivered >= assignedPassengers.Count)
+                AreAllArrivalPassengersAccountedFor())
             {
                 CompleteArrivalDelivery();
             }
