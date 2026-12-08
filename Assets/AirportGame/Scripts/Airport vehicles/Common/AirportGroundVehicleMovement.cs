@@ -434,6 +434,14 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         lastPathSearchExpandedCells = 0;
         lastPathSearchDequeuedNodes = 0;
 
+        // Dynamic obstacles (parked/taxiing aircraft) are never exempted,
+        // even when they overlap a permitted building footprint.
+        if (gridSurface.HasDynamicObstacleAt(target))
+        {
+            Fail("No route: target is occupied by a dynamic obstacle.");
+            return;
+        }
+
         if (start == target)
         {
             CompletePathSearch(new List<Vector2Int> { start });
@@ -543,6 +551,14 @@ public class AirportGroundVehicleMovement : MonoBehaviour
                 if (!gridManager.IsInsideGrid(neighbor))
                 {
                     rejectedOutOfBounds++;
+                    continue;
+                }
+
+                // Dynamic obstacles always take priority over endpoint and
+                // source/destination footprint exemptions.
+                if (gridSurface.HasDynamicObstacleAt(neighbor))
+                {
+                    rejectedObstacle++;
                     continue;
                 }
 
@@ -963,8 +979,15 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         Vector2Int start,
         Vector2Int target)
     {
-        if (!gridManager.IsInsideGrid(cell) ||
-            cell == start ||
+        if (!gridManager.IsInsideGrid(cell))
+            return true;
+
+        // A diagonal step may not cut through an aircraft even when that
+        // cell belongs to the source or destination building footprint.
+        if (gridSurface.HasDynamicObstacleAt(cell))
+            return true;
+
+        if (cell == start ||
             cell == target ||
             IsSourceOrDestinationFootprintCell(cell))
         {
@@ -1518,11 +1541,8 @@ public class AirportGroundVehicleMovement : MonoBehaviour
             Vector2Int waypointCell =
                 gridManager.WorldToGrid(movementPath[i]);
 
-            if (!gridSurface.HasDynamicObstacleAt(waypointCell) ||
-                IsSourceOrDestinationFootprintCell(waypointCell))
-            {
+            if (!gridSurface.HasDynamicObstacleAt(waypointCell))
                 continue;
-            }
 
             Log(
                 $"{name}: Remaining route intersects a newly registered " +
