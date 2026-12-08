@@ -1289,6 +1289,16 @@ public class AirlinePassengerAgent : MonoBehaviour
     /// <summary>Boards a bus, including passengers spawned directly into its departing manifest.</summary>
     public bool BoardBus(Transform busTransform)
     {
+        return BoardBus(busTransform, null);
+    }
+
+    /// <summary>
+    /// Boards through the selected physical bus door. The passenger remains
+    /// parented to the bus root while travelling, positioned at that door's
+    /// local position until hidden by the existing onboard representation.
+    /// </summary>
+    public bool BoardBus(Transform busTransform, Transform busDoor)
+    {
         CacheComponents();
         if (busTransform == null || state == JourneyState.Completed ||
             state == JourneyState.Abandoned || state == JourneyState.OnBus)
@@ -1300,10 +1310,14 @@ public class AirlinePassengerAgent : MonoBehaviour
         if (interactions != null)
             interactions.SetExternallyControlled(true);
 
-        // Passengers are represented by the bus while travelling. Parent at
-        // the bus prefab root pivot instead of preserving their queue positions.
-        transform.SetParent(busTransform, false);
-        transform.localPosition = Vector3.zero;
+        Vector3 boardingPosition = busDoor != null
+            ? busDoor.position
+            : transform.position;
+
+        // Parent to the bus root so door transforms remain stable children
+        // and passenger cleanup does not depend on a particular door object.
+        transform.SetParent(busTransform, true);
+        transform.position = boardingPosition;
         transform.localRotation = Quaternion.identity;
         HideWhileOnBus();
 
