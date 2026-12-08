@@ -923,13 +923,10 @@ public class AirlinePassengerAgent : MonoBehaviour
 
         transform.SetParent(null, true);
         RestoreAfterBus();
-        transform.position = disembarkPosition;
 
-        Collider passengerCollider = GetComponent<Collider>();
-        if (passengerCollider == null)
-            passengerCollider = GetComponentInChildren<Collider>();
-        if (passengerCollider != null)
-            transform.position += Vector3.up * passengerCollider.bounds.extents.y;
+        // The bus controller supplies the selected door's exact world
+        // position. Do not add a pedestrian or collider-height offset here.
+        transform.position = disembarkPosition;
 
         airportArrivalShuttleRouteEnabled = false;
         airportArrivalShuttleGateFootprint = null;
@@ -1131,14 +1128,9 @@ public class AirlinePassengerAgent : MonoBehaviour
 
         transform.SetParent(null, true);
         RestoreAfterBus();
+
+        // Preserve the selected bus door's exact world position.
         transform.position = disembarkPosition;
-
-        Collider passengerCollider = GetComponent<Collider>();
-        if (passengerCollider == null)
-            passengerCollider = GetComponentInChildren<Collider>();
-
-        if (passengerCollider != null)
-            transform.position += Vector3.up * passengerCollider.bounds.extents.y;
 
         departureGatePosition = disembarkPosition;
         departureGateFootprint = gateFootprint;
