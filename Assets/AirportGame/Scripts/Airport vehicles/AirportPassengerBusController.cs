@@ -53,6 +53,9 @@ public class AirportPassengerBusController : MonoBehaviour
         new HashSet<AirlinePassengerAgent>();
     private readonly HashSet<AirlinePassengerAgent> assignedPassengerSet =
         new HashSet<AirlinePassengerAgent>();
+    private readonly List<Transform> leftSideBusDoors = new List<Transform>();
+    private readonly List<Transform> rightSideBusDoors = new List<Transform>();
+    private readonly List<Transform> selectedBusDoors = new List<Transform>();
     private IReadOnlyList<AirlinePassengerAgent> passengerSource;
     private int expectedPassengerCount;
     private double passengerArrivalDeadline = double.PositiveInfinity;
@@ -60,6 +63,8 @@ public class AirportPassengerBusController : MonoBehaviour
     private bool passengerSourceComplete;
     private double nextArrivalMovementRetryTime;
     private bool hasStarted;
+    private bool boardingDoorSideSelected;
+    private int nextDisembarkingDoorIndex;
 
     private ShuttleState state;
     private AircraftTurnaroundController assignedAircraft;
@@ -99,6 +104,7 @@ public class AirportPassengerBusController : MonoBehaviour
     private void Awake()
     {
         ResolveComponents();
+        CacheBusDoors();
 
         if (groundVehicleMovement == null)
         {
@@ -282,6 +288,10 @@ public class AirportPassengerBusController : MonoBehaviour
 
         assignedPassengers.Clear();
         assignedPassengerSet.Clear();
+        selectedBusDoors.Clear();
+        boardingDoorSideSelected = false;
+        nextDisembarkingDoorIndex = 0;
+        CacheBusDoors();
         onboardPassengers.Clear();
         deliveredPassengers.Clear();
         passengerSource = passengers;
@@ -467,6 +477,10 @@ public class AirportPassengerBusController : MonoBehaviour
         nextArrivalMovementRetryTime = 0d;
         assignedPassengers.Clear();
         assignedPassengerSet.Clear();
+        selectedBusDoors.Clear();
+        boardingDoorSideSelected = false;
+        nextDisembarkingDoorIndex = 0;
+        CacheBusDoors();
         onboardPassengers.Clear();
         deliveredPassengers.Clear();
         SyncPassengerSource();
@@ -605,6 +619,11 @@ public class AirportPassengerBusController : MonoBehaviour
                 {
                     state = ShuttleState.UnloadingPassengers;
                     currentStatus = "Unloading passengers at aircraft";
+                    SelectBusDoorSide(
+                        assignedAircraft != null
+                            ? assignedAircraft.transform.position
+                            : aircraftStopPoint.position);
+                    nextDisembarkingDoorIndex = 0;
                     disembarkingIntervalRemaining = 0f;
                 }
                 break;
@@ -637,6 +656,11 @@ public class AirportPassengerBusController : MonoBehaviour
                 {
                     state = ShuttleState.UnloadingArrivingPassengers;
                     currentStatus = "Unloading arriving passengers at terminal";
+                    SelectBusDoorSide(
+                        terminalPickupBuilding != null
+                            ? terminalPickupBuilding.transform.position
+                            : terminalPickupPoint.position);
+                    nextDisembarkingDoorIndex = 0;
                     disembarkingIntervalRemaining = 0f;
                 }
                 break;
@@ -656,6 +680,149 @@ public class AirportPassengerBusController : MonoBehaviour
         }
 
         RefreshRuntimeCounts();
+    }
+
+    private void CacheBusDoors()
+    {
+        leftSideBusDoors.Clear();
+        rightSideBusDoors.Clear();
+
+        Transform[] childTransforms = GetComponentsInChildren<Transform>(true);
+        for (int i = 0; i < childTransforms.Length; i++)
+        {
+            Transform child = childTransforms[i];
+            if (child == null || child == transform)
+                continue;
+
+            string childName = child.name;
+            bool isBusDoor =
+                string.Equals(childName, "BusDoor", StringComparison.OrdinalIgnoreCase) ||
+                childName.StartsWith("BusDoor (", StringComparison.OrdinalIgnoreCase) ||
+                childName.StartsWith("BusDoor_", StringComparison.OrdinalIgnoreCase);
+
+            if (!isBusDoor)
+                continue;
+
+            // Unity local +X is the vehicle's right-hand side when looking
+            // forward along its local +Z axis.
+            if (child.localPosition.x < 0f)
+                leftSideBusDoors.Add(child);
+            else
+                rightSideBusDoors.Add(child);
+        }
+
+        if (leftSideBusDoors.Count == 0 && rightSideBusDoors.Count == 0)
+        {
+            LogWarning(
+                "No child transforms named BusDoor (or BusDoor_*) were found. " +
+                "Passenger boarding will use the legacy bus-centre position.",
+                this);
+        }
+    }
+
+    private Vector3 GetPassengerGroupCenter()
+    {
+        Vector3 total = Vector3.zero;
+        int count = 0;
+
+        for (int i = 0; i < assignedPassengers.Count; i++)
+        {
+            AirlinePassengerAgent passenger = assignedPassengers[i];
+            if (passenger == null ||
+                passenger.State == AirlinePassengerAgent.JourneyState.OnBus ||
+                passenger.State == AirlinePassengerAgent.JourneyState.Completed ||
+                passenger.State == AirlinePassengerAgent.JourneyState.Abandoned)
+                continue;
+
+            total += passenger.transform.position;
+            count++;
+        }
+
+        return count > 0 ? total / count : transform.position;
+    }
+
+    private void SelectBusDoorSide(Vector3 referencePosition)
+    {
+        selectedBusDoors.Clear();
+
+        if (leftSideBusDoors.Count == 0 && rightSideBusDoors.Count == 0)
+            return;
+
+        float leftDistance = GetAverageDoorDistance(leftSideBusDoors, referencePosition);
+        float rightDistance = GetAverageDoorDistance(rightSideBusDoors, referencePosition);
+
+        List<Transform> closestSide =
+            leftDistance <= rightDistance ? leftSideBusDoors : rightSideBusDoors;
+
+        for (int i = 0; i < closestSide.Count; i++)
+        {
+            if (closestSide[i] != null)
+                selectedBusDoors.Add(closestSide[i]);
+        }
+
+        nextDisembarkingDoorIndex = 0;
+    }
+
+    private float GetAverageDoorDistance(
+        List<Transform> doors,
+        Vector3 referencePosition)
+    {
+        if (doors.Count == 0)
+            return float.MaxValue;
+
+        float totalDistance = 0f;
+        int count = 0;
+        for (int i = 0; i < doors.Count; i++)
+        {
+            if (doors[i] == null)
+                continue;
+
+            totalDistance +=
+                (doors[i].position - referencePosition).sqrMagnitude;
+            count++;
+        }
+
+        return count > 0 ? totalDistance / count : float.MaxValue;
+    }
+
+    private Transform GetClosestSelectedDoor(Vector3 position)
+    {
+        Transform closest = null;
+        float bestDistance = float.MaxValue;
+
+        for (int i = 0; i < selectedBusDoors.Count; i++)
+        {
+            Transform door = selectedBusDoors[i];
+            if (door == null)
+                continue;
+
+            float distance = (door.position - position).sqrMagnitude;
+            if (distance < bestDistance)
+            {
+                bestDistance = distance;
+                closest = door;
+            }
+        }
+
+        return closest;
+    }
+
+    private Transform GetNextSelectedDoor()
+    {
+        while (nextDisembarkingDoorIndex < selectedBusDoors.Count &&
+               selectedBusDoors[nextDisembarkingDoorIndex] == null)
+            nextDisembarkingDoorIndex++;
+
+        if (selectedBusDoors.Count == 0)
+            return null;
+
+        if (nextDisembarkingDoorIndex >= selectedBusDoors.Count)
+            nextDisembarkingDoorIndex = 0;
+
+        Transform door = selectedBusDoors[nextDisembarkingDoorIndex];
+        nextDisembarkingDoorIndex =
+            (nextDisembarkingDoorIndex + 1) % selectedBusDoors.Count;
+        return door;
     }
 
     private void SyncPassengerSource()
@@ -707,7 +874,16 @@ public class AirportPassengerBusController : MonoBehaviour
             passengerToBoard.PauseWaitingForBusNeedsForBoarding();
             passengerToBoard.BeginBoarding();
 
-            if (passengerToBoard.BoardBus(transform))
+            if (!boardingDoorSideSelected)
+            {
+                SelectBusDoorSide(GetPassengerGroupCenter());
+                boardingDoorSideSelected = true;
+            }
+
+            Transform boardingDoor =
+                GetClosestSelectedDoor(passengerToBoard.transform.position);
+
+            if (passengerToBoard.BoardBus(transform, boardingDoor))
             {
                 onboardPassengers.Add(passengerToBoard);
                 boardingIntervalRemaining = passengerBoardingIntervalSeconds;
@@ -821,7 +997,16 @@ public class AirportPassengerBusController : MonoBehaviour
         {
             passengerToBoard.PauseWaitingForBusNeedsForBoarding();
             passengerToBoard.BeginBoarding();
-            if (passengerToBoard.BoardBus(transform))
+            if (!boardingDoorSideSelected)
+            {
+                SelectBusDoorSide(GetPassengerGroupCenter());
+                boardingDoorSideSelected = true;
+            }
+
+            Transform boardingDoor =
+                GetClosestSelectedDoor(passengerToBoard.transform.position);
+
+            if (passengerToBoard.BoardBus(transform, boardingDoor))
             {
                 onboardPassengers.Add(passengerToBoard);
                 boardingIntervalRemaining = passengerBoardingIntervalSeconds;
@@ -938,12 +1123,21 @@ public class AirportPassengerBusController : MonoBehaviour
             return;
         }
 
+        Transform exitDoor = GetNextSelectedDoor();
+        Vector3 exitOrigin = exitDoor != null
+            ? exitDoor.position
+            : terminalPickupPoint.position;
+        Vector3 exitDirection = exitDoor != null
+            ? (exitDoor.position - transform.position).normalized
+            : transform.forward;
+
         if (pedestrianPathfinder == null ||
             !pedestrianPathfinder.TryFindBusStopWaitingPosition(
-                terminalPickupPoint.position,
-                UnityEngine.Random.Range(-2.5f, 2.5f),
-                UnityEngine.Random.Range(1.1f, 2.2f),
+                exitOrigin,
+                UnityEngine.Random.Range(-1.0f, 1.0f),
+                UnityEngine.Random.Range(1.1f, 2.0f),
                 8,
+                exitDirection,
                 out Vector3 disembarkPosition))
         {
             disembarkingIntervalRemaining = 0.25f;
@@ -1088,11 +1282,20 @@ public class AirportPassengerBusController : MonoBehaviour
             return;
         }
 
+        Transform exitDoor = GetNextSelectedDoor();
+        Vector3 exitOrigin = exitDoor != null
+            ? exitDoor.position
+            : aircraftStopPoint.position;
+        Vector3 exitDirection = exitDoor != null
+            ? (exitDoor.position - transform.position).normalized
+            : transform.forward;
+
         if (!pedestrianPathfinder.TryFindBusStopWaitingPosition(
-                aircraftStopPoint.position,
-                UnityEngine.Random.Range(-2.5f, 2.5f),
-                UnityEngine.Random.Range(1.1f, 2.2f),
+                exitOrigin,
+                UnityEngine.Random.Range(-1.0f, 1.0f),
+                UnityEngine.Random.Range(1.1f, 2.0f),
                 8,
+                exitDirection,
                 out Vector3 passengerDisembarkPosition))
         {
             disembarkingIntervalRemaining = 0.25f;
