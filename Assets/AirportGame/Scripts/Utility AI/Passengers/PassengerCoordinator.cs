@@ -1697,9 +1697,10 @@ public class PassengerCoordinator : MonoBehaviour
         job.NextPassengerIndex++;
         job.SpawnedCount++;
         job.Passengers.Add(passenger);
-        // AircraftDoor is an authored exact spawn point. Keep the passenger
-        // at that transform; only use ground alignment for the legacy fallback.
-        if (aircraftDoor == null && passenger.Movement != null)
+        // Aircraft doors and legacy gate fallbacks both provide ground
+        // positions. Align the passenger's body bounds at either spawn point
+        // so the root pivot height does not place the passenger below ground.
+        if (passenger.Movement != null)
             passenger.Movement.AlignFeetToGround(spawnPosition);
 
         if (job.UsesAirportPassengerShuttle)
