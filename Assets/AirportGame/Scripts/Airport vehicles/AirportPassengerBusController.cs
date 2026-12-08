@@ -605,6 +605,8 @@ public class AirportPassengerBusController : MonoBehaviour
                 {
                     state = ShuttleState.LoadingPassengers;
                     currentStatus = "Waiting for passengers at terminal stop";
+                    SelectBusDoorSide(GetPassengerGroupCenter());
+                    boardingDoorSideSelected = true;
                     boardingIntervalRemaining = 0f;
                     ReadyAtTerminalStop?.Invoke(this);
                 }
@@ -642,6 +644,11 @@ public class AirportPassengerBusController : MonoBehaviour
                 {
                     state = ShuttleState.LoadingArrivingPassengers;
                     currentStatus = "Waiting for arriving passengers at aircraft";
+                    SelectBusDoorSide(
+                        assignedAircraft != null
+                            ? assignedAircraft.transform.position
+                            : aircraftStopPoint.position);
+                    boardingDoorSideSelected = true;
                     boardingIntervalRemaining = 0f;
                     ReadyAtAircraftGate?.Invoke(this);
                 }
@@ -783,6 +790,16 @@ public class AirportPassengerBusController : MonoBehaviour
         }
 
         return count > 0 ? totalDistance / count : float.MaxValue;
+    }
+
+    /// <summary>
+    /// Returns the nearest door on the side selected for this boarding stop.
+    /// The coordinator uses this as the passenger's actual walking destination.
+    /// </summary>
+    public Vector3 GetBoardingDoorPosition(Vector3 passengerPosition)
+    {
+        Transform door = GetClosestSelectedDoor(passengerPosition);
+        return door != null ? door.position : transform.position;
     }
 
     private Transform GetClosestSelectedDoor(Vector3 position)
