@@ -1514,7 +1514,7 @@ public class AircraftTurnaroundController : MonoBehaviour
 
         externalCleaningControlled = true;
         cleaningVehicleRequestRetryTimer = 5f;
-        AircraftCleaningVehicleController.RequestCleaning(this);
+        AirportCleaningVehicleDispatcher.RequestCleaning(this);
     }
 
     private void ChargeCleaningFee()
@@ -1660,7 +1660,7 @@ public class AircraftTurnaroundController : MonoBehaviour
 
         externalFuelingControlled = true;
         fuelTruckRequestRetryTimer = 5f;
-        AirportFuelTruckController.RequestRefuelling(this);
+        AirportFuelTruckDispatcher.RequestRefuelling(this);
     }
 
     private void AdvanceTask(TaskType taskType, float deltaGameSeconds)
