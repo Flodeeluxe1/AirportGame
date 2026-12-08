@@ -1442,8 +1442,19 @@ public class AirlinePassengerAgent : MonoBehaviour
         Destroy(gameObject);
     }
 
-    /// <summary>Boards the assigned aircraft and becomes invisible for the flight.</summary>
+    /// <summary>Boards the assigned aircraft through its selected AircraftDoor.</summary>
     public bool BoardAircraft(Transform aircraftTransform)
+    {
+        return BoardAircraft(aircraftTransform, null);
+    }
+
+    /// <summary>
+    /// Places the passenger at the exact aircraft door transform before
+    /// parenting them to the aircraft and hiding them for the flight.
+    /// </summary>
+    public bool BoardAircraft(
+        Transform aircraftTransform,
+        Transform aircraftDoor)
     {
         CacheComponents();
         if (aircraftTransform == null ||
@@ -1459,11 +1470,20 @@ public class AirlinePassengerAgent : MonoBehaviour
         if (passengerJourney != null)
             passengerJourney.CompleteDepartureJourney();
 
-        transform.SetParent(aircraftTransform, false);
-        transform.localPosition = Vector3.zero;
-        transform.localRotation = Quaternion.identity;
-        HideWhileOnBus();
+        if (aircraftDoor != null)
+        {
+            transform.SetParent(aircraftTransform, true);
+            transform.position = aircraftDoor.position;
+            transform.rotation = aircraftDoor.rotation;
+        }
+        else
+        {
+            transform.SetParent(aircraftTransform, false);
+            transform.localPosition = Vector3.zero;
+            transform.localRotation = Quaternion.identity;
+        }
 
+        HideWhileOnBus();
         state = JourneyState.OnAircraft;
         return true;
     }
