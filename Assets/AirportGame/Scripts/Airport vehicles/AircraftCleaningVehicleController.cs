@@ -25,6 +25,12 @@ public class AircraftCleaningVehicleController : MonoBehaviour
     private static readonly List<AircraftCleaningVehicleController> activeVehicles =
         new List<AircraftCleaningVehicleController>();
 
+    private static readonly Queue<AircraftTurnaroundController> cleaningRequestQueue =
+        new Queue<AircraftTurnaroundController>();
+
+    private static readonly HashSet<AircraftTurnaroundController> requestedAircraft =
+        new HashSet<AircraftTurnaroundController>();
+
     [Header("References")]
     [SerializeField] private AirportGroundVehicleMovement groundVehicleMovement;
     [SerializeField] private GameTimeManager gameTimeManager;
@@ -71,7 +77,12 @@ public class AircraftCleaningVehicleController : MonoBehaviour
         activeVehicles.Remove(this);
 
         if (assignedAircraft != null)
+        {
+            requestedAircraft.Remove(assignedAircraft);
             assignedAircraft.CancelExternalCleaning();
+        }
+
+        ProcessCleaningQueue();
     }
 
     public void SetHomeParkingPoint(Transform parkingPoint)
@@ -93,30 +104,62 @@ public class AircraftCleaningVehicleController : MonoBehaviour
         if (aircraft == null)
             return false;
 
-        AircraftCleaningVehicleController selected = null;
-        float bestDistance = float.MaxValue;
+        if (requestedAircraft.Contains(aircraft))
+            return true;
 
-        foreach (AircraftCleaningVehicleController vehicle in activeVehicles)
+        requestedAircraft.Add(aircraft);
+        cleaningRequestQueue.Enqueue(aircraft);
+        ProcessCleaningQueue();
+        return true;
+    }
+
+    private static void ProcessCleaningQueue()
+    {
+        while (cleaningRequestQueue.Count > 0)
         {
-            if (vehicle == null || vehicle.IsBusy ||
-                vehicle.groundVehicleMovement == null ||
-                vehicle.homeParkingPoint == null ||
-                !vehicle.parkedAtHome)
+            AircraftTurnaroundController aircraft = cleaningRequestQueue.Peek();
+            if (aircraft == null)
             {
+                cleaningRequestQueue.Dequeue();
                 continue;
             }
 
-            float distance = (vehicle.transform.position -
-                aircraft.transform.position).sqrMagnitude;
+            AircraftCleaningVehicleController selected = null;
+            float bestDistance = float.MaxValue;
 
-            if (distance < bestDistance)
+            for (int i = activeVehicles.Count - 1; i >= 0; i--)
             {
-                bestDistance = distance;
-                selected = vehicle;
+                AircraftCleaningVehicleController vehicle = activeVehicles[i];
+                if (vehicle == null || !vehicle.isActiveAndEnabled)
+                {
+                    activeVehicles.RemoveAt(i);
+                    continue;
+                }
+
+                if (vehicle.IsBusy || vehicle.groundVehicleMovement == null ||
+                    vehicle.homeParkingPoint == null || !vehicle.parkedAtHome)
+                    continue;
+
+                float distance = (vehicle.transform.position -
+                    aircraft.transform.position).sqrMagnitude;
+                if (distance < bestDistance)
+                {
+                    bestDistance = distance;
+                    selected = vehicle;
+                }
+            }
+
+            if (selected == null)
+                return;
+
+            cleaningRequestQueue.Dequeue();
+            if (!selected.BeginCleaningJob(aircraft))
+            {
+                requestedAircraft.Remove(aircraft);
+                aircraft.CancelExternalCleaning();
+                continue;
             }
         }
-
-        return selected != null && selected.BeginCleaningJob(aircraft);
     }
 
     private bool BeginCleaningJob(AircraftTurnaroundController aircraft)
@@ -295,6 +338,9 @@ public class AircraftCleaningVehicleController : MonoBehaviour
         if (assignedAircraft != null)
             assignedAircraft.CompleteExternalCleaning();
 
+        if (assignedAircraft != null)
+            requestedAircraft.Remove(assignedAircraft);
+
         assignedAircraft = null;
         assignedAircraftName = string.Empty;
         BeginReturnHome();
@@ -348,6 +394,7 @@ public class AircraftCleaningVehicleController : MonoBehaviour
             aircraftStopPoint = null;
             ClearAssignment();
             TryDepositPendingWaste();
+            ProcessCleaningQueue();
             return;
         }
 
@@ -367,6 +414,7 @@ public class AircraftCleaningVehicleController : MonoBehaviour
             pendingWasteUnits = 0f;
             parkedAtHome = true;
             currentStatus = "Idle";
+            ProcessCleaningQueue();
             return;
         }
 
@@ -388,8 +436,9 @@ public class AircraftCleaningVehicleController : MonoBehaviour
             pendingWasteUnits = 0f;
             parkedAtHome = true;
             currentStatus = "Idle";
+            ProcessCleaningQueue();
             Log(
-                $"{name}: Deposited cleaning waste. Total added: " +
+                $"{name}: Deposited cleaning waste. Total added: "
                 $"{accepted:F1} units.",
                 this);
         }
