@@ -118,6 +118,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
     private GameObject lastRequestedDestinationFootprintOwner;
 
     private bool hasLastRequestedDestination;
+    private int lastObservedDynamicObstacleRevision = -1;
     private bool isCalculatingPath;
     private Vector2Int pathStart;
     private Vector2Int pathTarget;
@@ -1424,6 +1425,9 @@ public class AirportGroundVehicleMovement : MonoBehaviour
 
     private void UpdateMovement()
     {
+        if (RefreshRouteIfDynamicObstacleChanged())
+            return;
+
         if (currentWaypointIndex >= movementPath.Count)
         {
             FinishMovement();
@@ -1496,6 +1500,44 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         }
         if (currentWaypointIndex >= movementPath.Count)
             FinishMovement();
+    }
+
+    private bool RefreshRouteIfDynamicObstacleChanged()
+    {
+        if (gridSurface == null)
+            return false;
+
+        int currentRevision = gridSurface.DynamicObstacleRevision;
+        if (currentRevision == lastObservedDynamicObstacleRevision)
+            return false;
+
+        lastObservedDynamicObstacleRevision = currentRevision;
+
+        for (int i = currentWaypointIndex; i < movementPath.Count; i++)
+        {
+            Vector2Int waypointCell =
+                gridManager.WorldToGrid(movementPath[i]);
+
+            if (!gridSurface.HasDynamicObstacleAt(waypointCell) ||
+                IsSourceOrDestinationFootprintCell(waypointCell))
+            {
+                continue;
+            }
+
+            Log(
+                $"{name}: Remaining route intersects a newly registered " +
+                "dynamic obstacle. Recalculating route.",
+                this);
+
+            MoveToInternal(
+                lastRequestedDestination,
+                lastRequestedFacingTransform,
+                lastRequestedDestinationFootprintOwner);
+
+            return true;
+        }
+
+        return false;
     }
 
     private void FaceDirection(Vector3 direction)
