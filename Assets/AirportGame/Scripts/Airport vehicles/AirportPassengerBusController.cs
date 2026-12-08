@@ -1124,25 +1124,9 @@ public class AirportPassengerBusController : MonoBehaviour
         }
 
         Transform exitDoor = GetNextSelectedDoor();
-        Vector3 exitOrigin = exitDoor != null
+        Vector3 disembarkPosition = exitDoor != null
             ? exitDoor.position
             : terminalPickupPoint.position;
-        Vector3 exitDirection = exitDoor != null
-            ? (exitDoor.position - transform.position).normalized
-            : transform.forward;
-
-        if (pedestrianPathfinder == null ||
-            !pedestrianPathfinder.TryFindBusStopWaitingPosition(
-                exitOrigin,
-                UnityEngine.Random.Range(-1.0f, 1.0f),
-                UnityEngine.Random.Range(1.1f, 2.0f),
-                8,
-                exitDirection,
-                out Vector3 disembarkPosition))
-        {
-            disembarkingIntervalRemaining = 0.25f;
-            return;
-        }
 
         if (passenger.DisembarkAtArrivalTerminal(
                 disembarkPosition, terminalPickupBuilding))
@@ -1283,24 +1267,9 @@ public class AirportPassengerBusController : MonoBehaviour
         }
 
         Transform exitDoor = GetNextSelectedDoor();
-        Vector3 exitOrigin = exitDoor != null
+        Vector3 passengerDisembarkPosition = exitDoor != null
             ? exitDoor.position
             : aircraftStopPoint.position;
-        Vector3 exitDirection = exitDoor != null
-            ? (exitDoor.position - transform.position).normalized
-            : transform.forward;
-
-        if (!pedestrianPathfinder.TryFindBusStopWaitingPosition(
-                exitOrigin,
-                UnityEngine.Random.Range(-1.0f, 1.0f),
-                UnityEngine.Random.Range(1.1f, 2.0f),
-                8,
-                exitDirection,
-                out Vector3 passengerDisembarkPosition))
-        {
-            disembarkingIntervalRemaining = 0.25f;
-            return;
-        }
 
         if (passenger.DisembarkAtAircraftGate(
                 passengerDisembarkPosition,
