@@ -24,6 +24,17 @@ public class GridSurface : MonoBehaviour
     private readonly Dictionary<Vector2Int, GameObject> obstacleOwners =
         new Dictionary<Vector2Int, GameObject>();
 
+    // Runtime obstacles such as parked/taxiing aircraft are tracked
+    // separately from static building obstacles. Multiple runtime owners
+    // may occupy the same cell without overwriting one another.
+    private readonly Dictionary<Vector2Int, HashSet<GameObject>>
+        dynamicObstacleOwners =
+            new Dictionary<Vector2Int, HashSet<GameObject>>();
+
+    private readonly Dictionary<GameObject, HashSet<Vector2Int>>
+        dynamicObstacleCellsByOwner =
+            new Dictionary<GameObject, HashSet<Vector2Int>>();
+
 
     private readonly Dictionary<Vector2Int, BuildSurface>
         taxiwayUnderlyingSurfaces =
@@ -72,6 +83,8 @@ public class GridSurface : MonoBehaviour
         foundationCells.Clear();
         surfaceOwners.Clear();
         obstacleOwners.Clear();
+        dynamicObstacleOwners.Clear();
+        dynamicObstacleCellsByOwner.Clear();
         taxiwayUnderlyingSurfaces.Clear();
         roadUnderlyingSurfaces.Clear();
         runwayUnderlyingSurfaces.Clear();
@@ -460,29 +473,124 @@ public class GridSurface : MonoBehaviour
             return true;
         }
 
-        return obstacleOwners.ContainsKey(position);
+        return obstacleOwners.ContainsKey(position) ||
+               dynamicObstacleOwners.ContainsKey(position);
     }
 
     public bool IsObstacleOwnedBy(
-    Vector2Int position,
-    GameObject owner)
+        Vector2Int position,
+        GameObject owner)
     {
         if (owner == null)
             return false;
 
-        return obstacleOwners.TryGetValue(
+        if (obstacleOwners.TryGetValue(
+                position,
+                out GameObject currentOwner) &&
+            currentOwner == owner)
+        {
+            return true;
+        }
+
+        return dynamicObstacleOwners.TryGetValue(
                    position,
-                   out GameObject currentOwner) &&
-               currentOwner == owner;
+                   out HashSet<GameObject> dynamicOwners) &&
+               dynamicOwners.Contains(owner);
     }
 
     public GameObject GetObstacleOwner(Vector2Int position)
     {
-        return obstacleOwners.TryGetValue(
-            position,
-            out GameObject owner)
-            ? owner
-            : null;
+        if (obstacleOwners.TryGetValue(
+                position,
+                out GameObject owner))
+        {
+            return owner;
+        }
+
+        if (dynamicObstacleOwners.TryGetValue(
+                position,
+                out HashSet<GameObject> dynamicOwners))
+        {
+            foreach (GameObject dynamicOwner in dynamicOwners)
+            {
+                if (dynamicOwner != null)
+                    return dynamicOwner;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Replaces the runtime obstacle footprint for one moving world object.
+    /// This is intended for dynamic ground obstacles such as aircraft.
+    /// </summary>
+    public void SetDynamicObstacleArea(
+        Vector2Int origin,
+        int width,
+        int depth,
+        GameObject owner)
+    {
+        if (gridManager == null || owner == null ||
+            width <= 0 || depth <= 0)
+        {
+            return;
+        }
+
+        ReleaseDynamicObstacleOwner(owner);
+
+        HashSet<Vector2Int> ownedCells = new HashSet<Vector2Int>();
+
+        for (int x = 0; x < width; x++)
+        {
+            for (int z = 0; z < depth; z++)
+            {
+                Vector2Int cell = origin + new Vector2Int(x, z);
+                if (!gridManager.IsInsideGrid(cell))
+                    continue;
+
+                if (!dynamicObstacleOwners.TryGetValue(
+                        cell,
+                        out HashSet<GameObject> owners))
+                {
+                    owners = new HashSet<GameObject>();
+                    dynamicObstacleOwners.Add(cell, owners);
+                }
+
+                owners.Add(owner);
+                ownedCells.Add(cell);
+            }
+        }
+
+        if (ownedCells.Count > 0)
+            dynamicObstacleCellsByOwner[owner] = ownedCells;
+    }
+
+    public void ReleaseDynamicObstacleOwner(GameObject owner)
+    {
+        if (owner == null ||
+            !dynamicObstacleCellsByOwner.TryGetValue(
+                owner,
+                out HashSet<Vector2Int> ownedCells))
+        {
+            return;
+        }
+
+        foreach (Vector2Int cell in ownedCells)
+        {
+            if (!dynamicObstacleOwners.TryGetValue(
+                    cell,
+                    out HashSet<GameObject> owners))
+            {
+                continue;
+            }
+
+            owners.Remove(owner);
+            if (owners.Count == 0)
+                dynamicObstacleOwners.Remove(cell);
+        }
+
+        dynamicObstacleCellsByOwner.Remove(owner);
     }
 
     public void SetObstacleArea(
