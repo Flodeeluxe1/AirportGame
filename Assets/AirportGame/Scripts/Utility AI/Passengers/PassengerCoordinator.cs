@@ -1506,8 +1506,10 @@ public class PassengerCoordinator : MonoBehaviour
                 bus == null || bus.TerminalPickupPoint == null)
                 return;
 
+            Vector3 boardingDoorPosition =
+                bus.GetBoardingDoorPosition(passenger.transform.position);
             passenger.ConfigureAirportShuttleRoute(
-                bus.TerminalPickupPoint.position,
+                boardingDoorPosition,
                 bus.TerminalStopBuilding);
         }
 
@@ -1634,15 +1636,20 @@ public class PassengerCoordinator : MonoBehaviour
 
         if (job.UsesAirportPassengerShuttle)
         {
-            Vector3 waitingPosition = job.GatePassengerBusStopPoint.position;
-            if (pedestrianPathfinder != null &&
-                pedestrianPathfinder.TryFindBusStopWaitingPosition(
-                    job.GatePassengerBusStopPoint.position,
-                    Random.Range(-2.5f, 2.5f),
-                    Random.Range(1.1f, 2.2f),
-                    8,
-                    out Vector3 resolvedWaitingPosition))
-                waitingPosition = resolvedWaitingPosition;
+            AirportPassengerBusController arrivalBus = job.ArrivalBus;
+            if (arrivalBus == null || !arrivalBus.IsWaitingAtAircraftGate)
+            {
+                job.FailedCount++;
+                Debug.LogWarning(
+                    $"PassengerCoordinator: Arrival shuttle was not ready for passenger on flight {job.FlightNumber}.",
+                    passenger);
+                return;
+            }
+
+            // Route to the physical door selected on the aircraft-facing side,
+            // not to the gate's PassengerBusStopPoint helper transform.
+            Vector3 boardingDoorPosition =
+                arrivalBus.GetBoardingDoorPosition(passenger.transform.position);
 
             incomingPassengersOnAirportShuttle[passenger] =
                 new IncomingPassengerRoute
@@ -1653,7 +1660,7 @@ public class PassengerCoordinator : MonoBehaviour
                 };
 
             if (!passenger.WalkToArrivalAirportShuttleStop(
-                    waitingPosition, job.GateFootprint))
+                    boardingDoorPosition, job.GateFootprint))
             {
                 Debug.LogWarning(
                     $"PassengerCoordinator: Arriving passenger for flight {job.FlightNumber} could not start walking to the aircraft shuttle stop.",
