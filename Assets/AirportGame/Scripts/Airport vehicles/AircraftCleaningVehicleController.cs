@@ -236,6 +236,7 @@ public class AircraftCleaningVehicleController : MonoBehaviour
                 this);
             AircraftTurnaroundController failedAircraft = assignedAircraft;
             assignedAircraft = null;
+            AirportCleaningVehicleDispatcher.CompleteRequest(failedAircraft);
             failedAircraft?.CancelExternalCleaning();
             BeginReturnHome();
             return;
