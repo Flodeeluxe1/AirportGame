@@ -352,7 +352,7 @@ public class AirportFuelTruckController : MonoBehaviour
 
         globallyRequestedAircraft.Add(aircraft);
         requestQueue.Enqueue(job);
-        queuedJobCount = requestQueue.Count;
+        queuedJobCount = requestQueue.Count + pendingRefuellingRequests.Count;
 
         if (showDebugMessages)
         {
