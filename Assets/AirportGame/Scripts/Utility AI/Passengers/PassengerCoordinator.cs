@@ -223,6 +223,7 @@ public class PassengerCoordinator : MonoBehaviour
     {
         public AircraftTurnaroundController Turnaround;
         public Transform AircraftTransform;
+        public Transform[] AircraftDoors;
         public string OperationId;
         public int RequestedPassengerCount;
         public double BoardingDeadlineSimulationTime;
@@ -266,6 +267,7 @@ public class PassengerCoordinator : MonoBehaviour
         public bool SpawnCompleted;
         public int NextCarPassengerToQueue;
         public AircraftGate Gate;
+        public Transform[] AircraftDoors;
         public PlacedBuilding GateFootprint;
         public PlacedBuilding FirstStop;
     }
@@ -540,7 +542,9 @@ public class PassengerCoordinator : MonoBehaviour
                 return;
             }
 
-            if (!passenger.BoardAircraft(job.AircraftTransform))
+            Transform aircraftDoor = GetClosestAircraftDoor(
+                job.AircraftDoors, passenger.transform.position);
+            if (!passenger.BoardAircraft(job.AircraftTransform, aircraftDoor))
             {
                 outgoingPassengerBoardingIntervalRemaining = 0f;
                 return;
@@ -866,6 +870,7 @@ public class PassengerCoordinator : MonoBehaviour
             {
                 Turnaround = turnaround,
                 AircraftTransform = turnaround.transform,
+                AircraftDoors = FindAircraftDoors(turnaround.transform),
                 OperationId = identity.OperationId,
                 RequestedPassengerCount = stats.OutgoingPassengers,
                 BoardingDeadlineSimulationTime =
@@ -1298,6 +1303,7 @@ public class PassengerCoordinator : MonoBehaviour
             PassengerBaggageAssignments = passengerBaggageAssignments,
             BaggageClaimZone = baggageClaimZone,
             Gate = gate,
+            AircraftDoors = FindAircraftDoors(turnaround.transform),
             GateFootprint = gateFootprint,
             FirstStop = firstStop,
             GatePassengerBusStopPoint =
@@ -1460,6 +1466,57 @@ public class PassengerCoordinator : MonoBehaviour
         bus.ArrivalDispatchFailed -= HandleArrivalAirportBusDispatchFailed;
     }
 
+    private static Transform[] FindAircraftDoors(Transform aircraftRoot)
+    {
+        if (aircraftRoot == null)
+            return new Transform[0];
+
+        Transform[] children =
+            aircraftRoot.GetComponentsInChildren<Transform>(true);
+        List<Transform> doors = new List<Transform>();
+        for (int i = 0; i < children.Length; i++)
+        {
+            Transform child = children[i];
+            if (child == null)
+                continue;
+
+            string childName = child.name;
+            if (childName == "AircraftDoor" ||
+                childName.StartsWith("AircraftDoor (") ||
+                childName.StartsWith("AircraftDoor_"))
+                doors.Add(child);
+        }
+
+        return doors.ToArray();
+    }
+
+    private static Transform GetClosestAircraftDoor(
+        Transform[] aircraftDoors,
+        Vector3 referencePosition)
+    {
+        if (aircraftDoors == null || aircraftDoors.Length == 0)
+            return null;
+
+        Transform closestDoor = null;
+        float closestDistanceSquared = float.PositiveInfinity;
+        for (int i = 0; i < aircraftDoors.Length; i++)
+        {
+            Transform door = aircraftDoors[i];
+            if (door == null)
+                continue;
+
+            float distanceSquared =
+                (door.position - referencePosition).sqrMagnitude;
+            if (distanceSquared >= closestDistanceSquared)
+                continue;
+
+            closestDistanceSquared = distanceSquared;
+            closestDoor = door;
+        }
+
+        return closestDoor;
+    }
+
     private PlacedBuilding FindPassengerBusTerminalStop(Vector3 referencePosition)
     {
         const string passengerBusStopBuildableId =
@@ -1593,11 +1650,20 @@ public class PassengerCoordinator : MonoBehaviour
             return;
         }
 
-        Vector3 spawnPosition = job.Gate != null
-            ? job.Gate.transform.position
-            : job.Turnaround.transform.position;
+        Transform aircraftDoor = job.AircraftDoors != null &&
+            job.AircraftDoors.Length > 0
+                ? job.AircraftDoors[passengerIndex % job.AircraftDoors.Length]
+                : null;
+        Vector3 spawnPosition = aircraftDoor != null
+            ? aircraftDoor.position
+            : job.Gate != null
+                ? job.Gate.transform.position
+                : job.Turnaround.transform.position;
+        Quaternion spawnRotation = aircraftDoor != null
+            ? aircraftDoor.rotation
+            : Quaternion.identity;
         GameObject passengerObject = Instantiate(
-            airlinePassengerPrefab, spawnPosition, Quaternion.identity);
+            airlinePassengerPrefab, spawnPosition, spawnRotation);
         AirlinePassengerAgent passenger =
             passengerObject.GetComponent<AirlinePassengerAgent>();
 
@@ -1631,7 +1697,9 @@ public class PassengerCoordinator : MonoBehaviour
         job.NextPassengerIndex++;
         job.SpawnedCount++;
         job.Passengers.Add(passenger);
-        if (passenger.Movement != null)
+        // AircraftDoor is an authored exact spawn point. Keep the passenger
+        // at that transform; only use ground alignment for the legacy fallback.
+        if (aircraftDoor == null && passenger.Movement != null)
             passenger.Movement.AlignFeetToGround(spawnPosition);
 
         if (job.UsesAirportPassengerShuttle)
