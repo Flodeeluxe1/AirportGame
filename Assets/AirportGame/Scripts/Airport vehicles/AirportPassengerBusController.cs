@@ -56,6 +56,7 @@ public class AirportPassengerBusController : MonoBehaviour
     private readonly List<Transform> leftSideBusDoors = new List<Transform>();
     private readonly List<Transform> rightSideBusDoors = new List<Transform>();
     private readonly List<Transform> selectedBusDoors = new List<Transform>();
+    private readonly List<Transform> aircraftDoors = new List<Transform>();
     private IReadOnlyList<AirlinePassengerAgent> passengerSource;
     private int expectedPassengerCount;
     private double passengerArrivalDeadline = double.PositiveInfinity;
@@ -285,6 +286,7 @@ public class AirportPassengerBusController : MonoBehaviour
         terminalPickupPoint = terminalPickup;
         terminalPickupBuilding = terminalPickupFootprint;
         aircraftGateFootprint = assignedGate.GetComponentInParent<PlacedBuilding>();
+        CacheAircraftDoors();
 
         assignedPassengers.Clear();
         assignedPassengerSet.Clear();
@@ -842,6 +844,51 @@ public class AirportPassengerBusController : MonoBehaviour
         return door;
     }
 
+    private void CacheAircraftDoors()
+    {
+        aircraftDoors.Clear();
+        if (assignedAircraft == null)
+            return;
+
+        Transform[] children =
+            assignedAircraft.GetComponentsInChildren<Transform>(true);
+        for (int i = 0; i < children.Length; i++)
+        {
+            Transform child = children[i];
+            if (child == null)
+                continue;
+
+            string childName = child.name;
+            if (childName == "AircraftDoor" ||
+                childName.StartsWith("AircraftDoor (") ||
+                childName.StartsWith("AircraftDoor_"))
+                aircraftDoors.Add(child);
+        }
+    }
+
+    private Transform GetClosestAircraftDoor(Vector3 referencePosition)
+    {
+        Transform closestDoor = null;
+        float closestDistanceSquared = float.PositiveInfinity;
+
+        for (int i = 0; i < aircraftDoors.Count; i++)
+        {
+            Transform door = aircraftDoors[i];
+            if (door == null)
+                continue;
+
+            float distanceSquared =
+                (door.position - referencePosition).sqrMagnitude;
+            if (distanceSquared >= closestDistanceSquared)
+                continue;
+
+            closestDistanceSquared = distanceSquared;
+            closestDoor = door;
+        }
+
+        return closestDoor;
+    }
+
     private void SyncPassengerSource()
     {
         if (passengerSource == null)
@@ -1284,12 +1331,17 @@ public class AirportPassengerBusController : MonoBehaviour
         }
 
         Transform exitDoor = GetNextSelectedDoor();
-        Vector3 passengerDisembarkPosition = exitDoor != null
+        Vector3 busExitPosition = exitDoor != null
             ? exitDoor.position
             : aircraftStopPoint.position;
+        Transform aircraftDoor = GetClosestAircraftDoor(busExitPosition);
+        Vector3 aircraftDoorPosition = aircraftDoor != null
+            ? aircraftDoor.position
+            : aircraftStopPoint.position;
 
-        if (passenger.DisembarkAtAircraftGate(
-                passengerDisembarkPosition,
+        if (passenger.DisembarkAtAircraftGateAndWalk(
+                busExitPosition,
+                aircraftDoorPosition,
                 aircraftGateFootprint))
         {
             onboardPassengers.RemoveAt(0);
