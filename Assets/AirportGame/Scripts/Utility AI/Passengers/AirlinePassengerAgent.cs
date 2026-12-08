@@ -924,9 +924,12 @@ public class AirlinePassengerAgent : MonoBehaviour
         transform.SetParent(null, true);
         RestoreAfterBus();
 
-        // The bus controller supplies the selected door's exact world
-        // position. Do not add a pedestrian or collider-height offset here.
+        // The bus controller supplies the selected door's ground position.
+        // Align the passenger's collider/renderer bounds to that ground point
+        // instead of placing the passenger root pivot directly on the floor.
         transform.position = disembarkPosition;
+        if (movement != null)
+            movement.AlignFeetToGround(disembarkPosition);
 
         airportArrivalShuttleRouteEnabled = false;
         airportArrivalShuttleGateFootprint = null;
@@ -1129,8 +1132,12 @@ public class AirlinePassengerAgent : MonoBehaviour
         transform.SetParent(null, true);
         RestoreAfterBus();
 
-        // Preserve the selected bus door's exact world position.
+        // The selected aircraft door marks the ground-level exit position.
+        // Keep its horizontal placement, but align the passenger's body bounds
+        // so the root pivot height does not sink the passenger into the ground.
         transform.position = disembarkPosition;
+        if (movement != null)
+            movement.AlignFeetToGround(disembarkPosition);
 
         departureGatePosition = disembarkPosition;
         departureGateFootprint = gateFootprint;
