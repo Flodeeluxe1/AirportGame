@@ -1168,6 +1168,50 @@ public class AirlinePassengerAgent : MonoBehaviour
         return true;
     }
 
+    /// <summary>
+    /// Leaves the shuttle at its bus door, then walks to the selected aircraft
+    /// door before becoming eligible for the normal aircraft boarding queue.
+    /// </summary>
+    public bool DisembarkAtAircraftGateAndWalk(
+        Vector3 busExitPosition,
+        Vector3 aircraftDoorPosition,
+        PlacedBuilding gateFootprint)
+    {
+        CacheComponents();
+
+        if (state != JourneyState.OnBus || movement == null)
+            return false;
+
+        transform.SetParent(null, true);
+        RestoreAfterBus();
+        transform.position = busExitPosition;
+        movement.AlignFeetToGround(busExitPosition);
+
+        departureGatePosition = aircraftDoorPosition;
+        departureGateFootprint = gateFootprint;
+        pendingTerminalFallback = false;
+        airportShuttleRouteEnabled = false;
+        airportShuttleStopFootprint = null;
+
+        if (interactions != null)
+        {
+            interactions.StopJourneyInteractions();
+            interactions.SetExternallyControlled(true);
+        }
+
+        // Keep the journey at TravellingToBoardingGate while walking. The
+        // arrival callback advances it only after the passenger reaches the
+        // aircraft door, so the boarding queue cannot board them prematurely.
+        state = JourneyState.WalkingToTerminal;
+        if (movement.MoveToAllowingOccupiedEndpointsQueued(
+                aircraftDoorPosition, null, gateFootprint))
+            return true;
+
+        state = JourneyState.ProcessingDepartureJourney;
+        nextDepartureStationRetryTime = GameTimeManager.SimulationTime + 1d;
+        return true;
+    }
+
     public bool WalkToBusStop(
         Vector3 stopPosition,
         PlacedBuilding gateFootprint = null,
