@@ -506,27 +506,17 @@ public class GridSurface : MonoBehaviour
                dynamicOwners.Contains(owner);
     }
 
+    /// <summary>
+    /// Returns only the owner of a static grid obstacle. Dynamic obstacles
+    /// must never become source/destination footprint exemptions.
+    /// </summary>
     public GameObject GetObstacleOwner(Vector2Int position)
     {
-        if (obstacleOwners.TryGetValue(
-                position,
-                out GameObject owner))
-        {
-            return owner;
-        }
-
-        if (dynamicObstacleOwners.TryGetValue(
-                position,
-                out HashSet<GameObject> dynamicOwners))
-        {
-            foreach (GameObject dynamicOwner in dynamicOwners)
-            {
-                if (dynamicOwner != null)
-                    return dynamicOwner;
-            }
-        }
-
-        return null;
+        return obstacleOwners.TryGetValue(
+            position,
+            out GameObject owner)
+                ? owner
+                : null;
     }
 
     /// <summary>
