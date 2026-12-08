@@ -22,15 +22,6 @@ public class AircraftCleaningVehicleController : MonoBehaviour
     private const float LeavingSeconds = 120f;
     private const float WastePerPassenger = 0.5f;
 
-    private static readonly List<AircraftCleaningVehicleController> activeVehicles =
-        new List<AircraftCleaningVehicleController>();
-
-    private static readonly Queue<AircraftTurnaroundController> cleaningRequestQueue =
-        new Queue<AircraftTurnaroundController>();
-
-    private static readonly HashSet<AircraftTurnaroundController> requestedAircraft =
-        new HashSet<AircraftTurnaroundController>();
-
     [Header("References")]
     [SerializeField] private AirportGroundVehicleMovement groundVehicleMovement;
     [SerializeField] private GameTimeManager gameTimeManager;
@@ -55,7 +46,6 @@ public class AircraftCleaningVehicleController : MonoBehaviour
     public bool IsBusy => state != CleaningState.Idle || !parkedAtHome ||
                           pendingWasteUnits > 0.001f;
     public string CurrentStatus => currentStatus;
-    public static int ActiveVehicleCount => activeVehicles.Count;
 
     private void Awake()
     {
@@ -68,21 +58,18 @@ public class AircraftCleaningVehicleController : MonoBehaviour
         if (wasteCollectionManager == null)
             wasteCollectionManager = FindAnyObjectByType<WasteCollectionManager>();
 
-        if (!activeVehicles.Contains(this))
-            activeVehicles.Add(this);
+        AirportCleaningVehicleDispatcher.RegisterVehicle(this);
     }
 
     private void OnDestroy()
     {
-        activeVehicles.Remove(this);
-
         if (assignedAircraft != null)
         {
-            requestedAircraft.Remove(assignedAircraft);
+            AirportCleaningVehicleDispatcher.CompleteRequest(assignedAircraft);
             assignedAircraft.CancelExternalCleaning();
         }
 
-        ProcessCleaningQueue();
+        AirportCleaningVehicleDispatcher.UnregisterVehicle(this);
     }
 
     public void SetHomeParkingPoint(Transform parkingPoint)
@@ -97,72 +84,24 @@ public class AircraftCleaningVehicleController : MonoBehaviour
 
         if (groundVehicleMovement != null && homeParkingPoint != null)
             groundVehicleMovement.SetHomeArea(homeParkingPoint);
+
+        AirportCleaningVehicleDispatcher.ProcessQueue();
     }
 
     public static bool RequestCleaning(AircraftTurnaroundController aircraft)
     {
-        if (aircraft == null)
-            return false;
-
-        if (requestedAircraft.Contains(aircraft))
-            return true;
-
-        requestedAircraft.Add(aircraft);
-        cleaningRequestQueue.Enqueue(aircraft);
-        ProcessCleaningQueue();
-        return true;
+        return AirportCleaningVehicleDispatcher.RequestCleaning(aircraft);
     }
 
-    private static void ProcessCleaningQueue()
-    {
-        while (cleaningRequestQueue.Count > 0)
-        {
-            AircraftTurnaroundController aircraft = cleaningRequestQueue.Peek();
-            if (aircraft == null)
-            {
-                cleaningRequestQueue.Dequeue();
-                continue;
-            }
+    public bool CanAcceptCleaningJob =>
+        isActiveAndEnabled &&
+        state == CleaningState.Idle &&
+        parkedAtHome &&
+        pendingWasteUnits <= 0.001f &&
+        groundVehicleMovement != null &&
+        homeParkingPoint != null;
 
-            AircraftCleaningVehicleController selected = null;
-            float bestDistance = float.MaxValue;
-
-            for (int i = activeVehicles.Count - 1; i >= 0; i--)
-            {
-                AircraftCleaningVehicleController vehicle = activeVehicles[i];
-                if (vehicle == null || !vehicle.isActiveAndEnabled)
-                {
-                    activeVehicles.RemoveAt(i);
-                    continue;
-                }
-
-                if (vehicle.IsBusy || vehicle.groundVehicleMovement == null ||
-                    vehicle.homeParkingPoint == null || !vehicle.parkedAtHome)
-                    continue;
-
-                float distance = (vehicle.transform.position -
-                    aircraft.transform.position).sqrMagnitude;
-                if (distance < bestDistance)
-                {
-                    bestDistance = distance;
-                    selected = vehicle;
-                }
-            }
-
-            if (selected == null)
-                return;
-
-            cleaningRequestQueue.Dequeue();
-            if (!selected.BeginCleaningJob(aircraft))
-            {
-                requestedAircraft.Remove(aircraft);
-                aircraft.CancelExternalCleaning();
-                continue;
-            }
-        }
-    }
-
-    private bool BeginCleaningJob(AircraftTurnaroundController aircraft)
+    public bool TryBeginCleaningJob(AircraftTurnaroundController aircraft)
     {
         if (state != CleaningState.Idle || aircraft == null ||
             !parkedAtHome || pendingWasteUnits > 0.001f)
@@ -336,10 +275,10 @@ public class AircraftCleaningVehicleController : MonoBehaviour
         pendingWasteUnits += passengersToClean * WastePerPassenger;
 
         if (assignedAircraft != null)
+        {
             assignedAircraft.CompleteExternalCleaning();
-
-        if (assignedAircraft != null)
-            requestedAircraft.Remove(assignedAircraft);
+            AirportCleaningVehicleDispatcher.CompleteRequest(assignedAircraft);
+        }
 
         assignedAircraft = null;
         assignedAircraftName = string.Empty;
@@ -394,7 +333,7 @@ public class AircraftCleaningVehicleController : MonoBehaviour
             aircraftStopPoint = null;
             ClearAssignment();
             TryDepositPendingWaste();
-            ProcessCleaningQueue();
+            AirportCleaningVehicleDispatcher.ProcessQueue();
             return;
         }
 
@@ -414,7 +353,7 @@ public class AircraftCleaningVehicleController : MonoBehaviour
             pendingWasteUnits = 0f;
             parkedAtHome = true;
             currentStatus = "Idle";
-            ProcessCleaningQueue();
+            AirportCleaningVehicleDispatcher.ProcessQueue();
             return;
         }
 
@@ -436,7 +375,7 @@ public class AircraftCleaningVehicleController : MonoBehaviour
             pendingWasteUnits = 0f;
             parkedAtHome = true;
             currentStatus = "Idle";
-            ProcessCleaningQueue();
+            AirportCleaningVehicleDispatcher.ProcessQueue();
             Log(
                 $"{name}: Deposited cleaning waste. Total added: "
                 $"{accepted:F1} units.",
