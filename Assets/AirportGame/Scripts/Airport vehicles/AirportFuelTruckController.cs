@@ -132,7 +132,7 @@ public class AirportFuelTruckController : MonoBehaviour
 
     public float TruckFuelCapacityLitres => truckFuelCapacityLitres;
     public float CurrentTruckFuelLitres => currentTruckFuelLitres;
-    public int QueuedJobCount => requestQueue.Count;
+    public int QueuedJobCount => requestQueue.Count + pendingRefuellingRequests.Count;
     public bool IsBusy => state != TruckState.Idle;
 
     private void Awake()
@@ -158,7 +158,7 @@ public class AirportFuelTruckController : MonoBehaviour
 
     private void Update()
     {
-        queuedJobCount = requestQueue.Count;
+        queuedJobCount = requestQueue.Count + pendingRefuellingRequests.Count;
 
         if (groundVehicleMovement == null)
         {
