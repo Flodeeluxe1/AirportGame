@@ -41,6 +41,7 @@ Transform:
   m_LocalScale: {x: 2, y: 2, z: 2}
   m_ConstrainProportionsScale: 1
   m_Children:
+  - {fileID: 5956742081334079491}
   - {fileID: 3906438659846040324}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
@@ -93,6 +94,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b4f8a1c26d934e0e9f7b2a6c5d8130ef, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::AircraftStats
+  operationType: 3
   maxPassengers: 6
   incomingPassengers: 0
   outgoingPassengers: 0
@@ -100,8 +102,9 @@ MonoBehaviour:
   currentTaxiSpeed: 0
   maxCargo: 0
   incomingCommercialCargo: 0
-  incomingPassengerBaggage: 0
   outgoingCommercialCargo: 0
+  incomingPassengerBaggage: 0
+  outgoingPassengerBaggage: 0
 --- !u!114 &8664738503010462070
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -322,13 +325,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::AircraftTaxiTrafficFollowing
   logToConsole: 0
-  trafficLayer:
-    serializedVersion: 2
-    m_Bits: 128
-  trafficDetectionDistance: 8
+  routeMatchTolerance: 2
   safeFollowingDistance: 3
-  rayOriginHeight: 0.5
-  rayOriginForwardOffset: 1
   acceleration: 1.5
   braking: 3
   debugCurrentSpeed: 0
@@ -337,10 +335,9 @@ MonoBehaviour:
   debugTrafficDecision: Not tested
   debugATCClearance: Not requested
   debugCurrentGridCell: {x: 0, y: 0}
-  debugForwardRay: Not scanned
-  debugLeftRay: Not scanned
-  debugRightRay: Not scanned
-  debugRaycastSummary: No raycast performed yet.
+  debugRouteMatch: Not evaluated
+  debugFollowingGap: 0
+  debugFollowingAircraft: None
 --- !u!114 &-7123456789012345677
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -369,6 +366,37 @@ MonoBehaviour:
   turnaroundController: {fileID: 0}
   hobbyVisitController: {fileID: 0}
   hobbyLandingController: {fileID: 0}
+--- !u!1 &8650495944400197889
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 5956742081334079491}
+  m_Layer: 0
+  m_Name: AircraftDoor
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &5956742081334079491
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8650495944400197889}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: 0.7071068, z: -0, w: 0.7071068}
+  m_LocalPosition: {x: -0.402, y: 0, z: -0.125}
+  m_LocalScale: {x: 0.5, y: 0.5, z: 0.5}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 7383888018508700293}
+  m_LocalEulerAnglesHint: {x: 0, y: 90, z: 0}
 --- !u!1001 &3583963974137580783
 PrefabInstance:
   m_ObjectHideFlags: 0

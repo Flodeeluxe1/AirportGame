@@ -43,6 +43,7 @@ Transform:
   m_LocalScale: {x: 2, y: 2, z: 2}
   m_ConstrainProportionsScale: 1
   m_Children:
+  - {fileID: 921322360960962784}
   - {fileID: 6802841674611140485}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
@@ -103,8 +104,9 @@ MonoBehaviour:
   currentTaxiSpeed: 0
   maxCargo: 0
   incomingCommercialCargo: 0
-  incomingPassengerBaggage: 0
   outgoingCommercialCargo: 0
+  incomingPassengerBaggage: 0
+  outgoingPassengerBaggage: 0
 --- !u!114 &741642120645326264
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -257,6 +259,9 @@ MonoBehaviour:
     durationMinutes: 15
     status: 0
     elapsedGameSeconds: 0
+  incomingCommercialCargoTransferTotal: 0
+  incomingCommercialCargoTransferred: 0
+  incomingCommercialCargoTransferControlled: 0
   incomingPassengerBaggageTransferTotal: 0
   incomingPassengerBaggageTransferred: 0
   incomingPassengerBaggageTransferControlled: 0
@@ -273,6 +278,12 @@ MonoBehaviour:
   externalBoardingControlled: 0
   deboardingStartDelayRemaining: 0
   deboardingStartPending: 0
+  departurePreparationStarted: 0
+  departurePreparationRemainingSeconds: 300
+  arrivalPassengerBusRequired: 0
+  arrivalPassengerBusRequestAccepted: 0
+  arrivalPassengerBusReady: 0
+  arrivalPassengerBusRequestRetryTimer: 0
   cleaningVehicleRequestRetryTimer: 0
   baggageVehicleRequestRetryTimer: 0
 --- !u!114 &-2652892901643927754
@@ -453,6 +464,37 @@ MonoBehaviour:
   turnaroundController: {fileID: 0}
   hobbyVisitController: {fileID: 0}
   hobbyLandingController: {fileID: 0}
+--- !u!1 &7261920071183589390
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 921322360960962784}
+  m_Layer: 0
+  m_Name: AircraftDoor
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &921322360960962784
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7261920071183589390}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: 0.7071068, z: -0, w: 0.7071068}
+  m_LocalPosition: {x: -0.469, y: 0, z: 1.201}
+  m_LocalScale: {x: 0.5, y: 0.5, z: 0.5}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 5977615204451694522}
+  m_LocalEulerAnglesHint: {x: 0, y: 90, z: 0}
 --- !u!1001 &8712370441465966709
 PrefabInstance:
   m_ObjectHideFlags: 0
