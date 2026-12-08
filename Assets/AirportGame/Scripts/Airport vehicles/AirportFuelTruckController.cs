@@ -185,7 +185,8 @@ public class AirportFuelTruckController : MonoBehaviour
         (state == TruckState.Idle || state == TruckState.DrivingHome) &&
         activeJob == null &&
         requestQueue.Count == 0 &&
-        groundVehicleMovement != null;
+        groundVehicleMovement != null &&
+        homeSpawnPoint != null;
 
     internal bool TryQueueRefuelling(AircraftTurnaroundController aircraft)
     {
@@ -815,6 +816,7 @@ public class AirportFuelTruckController : MonoBehaviour
         activeJob = null;
         state = TruckState.Idle;
         currentJobStatus = "Job failed";
+        AirportFuelTruckDispatcher.ProcessQueue();
     }
 
     private void AbandonActiveJob()
@@ -829,6 +831,7 @@ public class AirportFuelTruckController : MonoBehaviour
         state = TruckState.Idle;
         currentJobStatus = "Idle";
         StartNextQueuedJob();
+        AirportFuelTruckDispatcher.ProcessQueue();
     }
 
     private float GetDeltaGameSeconds()
@@ -860,6 +863,8 @@ public class AirportFuelTruckController : MonoBehaviour
 
         if (groundVehicleMovement != null && spawnPoint != null)
             groundVehicleMovement.SetHomeArea(spawnPoint);
+
+        AirportFuelTruckDispatcher.ProcessQueue();
     }
 
     private void OnDestroy()
