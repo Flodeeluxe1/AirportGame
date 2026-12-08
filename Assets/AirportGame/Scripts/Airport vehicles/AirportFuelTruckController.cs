@@ -33,17 +33,6 @@ public class AirportFuelTruckController : MonoBehaviour
         public bool PaymentProcessed;
     }
 
-    private static readonly List<AirportFuelTruckController> activeTrucks =
-        new List<AirportFuelTruckController>();
-
-    private static readonly HashSet<AircraftTurnaroundController> globallyRequestedAircraft =
-        new HashSet<AircraftTurnaroundController>();
-
-    private static readonly Queue<AircraftTurnaroundController> pendingRefuellingRequests =
-        new Queue<AircraftTurnaroundController>();
-
-    private static bool processingGlobalQueue;
-
     [Header("Movement")]
     [SerializeField] private AirportGroundVehicleMovement groundVehicleMovement;
 
@@ -93,55 +82,25 @@ public class AirportFuelTruckController : MonoBehaviour
     private bool warnedMissingRefillNetwork;
     private bool warnedEmptyRefillNetwork;
 
-    public static int ActiveTruckCount => activeTrucks.Count;
+    public static int ActiveTruckCount => AirportFuelTruckDispatcher.ActiveTruckCount;
 
-    public static int CurrentlyRefuellingAircraftCount
-    {
-        get
-        {
-            int count = 0;
-            foreach (AirportFuelTruckController truck in activeTrucks)
-            {
-                if (truck != null &&
-                    truck.state == TruckState.RefuellingAircraft &&
-                    truck.activeJob != null &&
-                    truck.activeJob.Aircraft != null)
-                    count++;
-            }
-            return count;
-        }
-    }
+    public static int CurrentlyRefuellingAircraftCount =>
+        AirportFuelTruckDispatcher.CurrentlyRefuellingAircraftCount;
 
     public static bool IsAircraftBeingRefuelled(
         AircraftTurnaroundController aircraft)
     {
-        if (aircraft == null)
-            return false;
-
-        foreach (AirportFuelTruckController truck in activeTrucks)
-        {
-            if (truck != null &&
-                truck.state == TruckState.RefuellingAircraft &&
-                truck.activeJob != null &&
-                truck.activeJob.Aircraft == aircraft)
-                return true;
-        }
-
-        return false;
+        return AirportFuelTruckDispatcher.IsAircraftBeingRefuelled(aircraft);
     }
 
     public float TruckFuelCapacityLitres => truckFuelCapacityLitres;
     public float CurrentTruckFuelLitres => currentTruckFuelLitres;
-    public int QueuedJobCount => requestQueue.Count + pendingRefuellingRequests.Count;
+    public int QueuedJobCount => requestQueue.Count + AirportFuelTruckDispatcher.PendingRequestCount;
     public bool IsBusy => state != TruckState.Idle;
 
     private void Awake()
     {
-        if (!activeTrucks.Contains(this))
-            activeTrucks.Add(this);
-
-
-        if (groundVehicleMovement == null)
+if (groundVehicleMovement == null)
             groundVehicleMovement = GetComponent<AirportGroundVehicleMovement>();
 
         if (gameTimeManager == null)
@@ -153,12 +112,12 @@ public class AirportFuelTruckController : MonoBehaviour
             0f,
             truckFuelCapacityLitres);
 
-        ProcessPendingRefuellingRequests();
+        AirportFuelTruckDispatcher.RegisterTruck(this);
     }
 
     private void Update()
     {
-        queuedJobCount = requestQueue.Count + pendingRefuellingRequests.Count;
+        queuedJobCount = requestQueue.Count + AirportFuelTruckDispatcher.PendingRequestCount;
 
         if (groundVehicleMovement == null)
         {
@@ -207,80 +166,17 @@ public class AirportFuelTruckController : MonoBehaviour
     /// </summary>
     public static bool RequestRefuelling(AircraftTurnaroundController aircraft)
     {
-        if (aircraft == null)
-            return false;
-
-        if (globallyRequestedAircraft.Contains(aircraft))
-            return true;
-
-        globallyRequestedAircraft.Add(aircraft);
-        pendingRefuellingRequests.Enqueue(aircraft);
-        ProcessPendingRefuellingRequests();
-        return true;
+        return AirportFuelTruckDispatcher.RequestRefuelling(aircraft);
     }
 
-    private static void ProcessPendingRefuellingRequests()
-    {
-        if (processingGlobalQueue)
-            return;
+    public bool CanAcceptDispatch =>
+        isActiveAndEnabled &&
+        (state == TruckState.Idle || state == TruckState.DrivingHome) &&
+        activeJob == null &&
+        requestQueue.Count == 0 &&
+        groundVehicleMovement != null;
 
-        processingGlobalQueue = true;
-        try
-        {
-            while (pendingRefuellingRequests.Count > 0)
-            {
-                AircraftTurnaroundController aircraft =
-                    pendingRefuellingRequests.Peek();
-                if (aircraft == null)
-                {
-                    pendingRefuellingRequests.Dequeue();
-                    continue;
-                }
-
-                AirportFuelTruckController selectedTruck = null;
-                float bestDistance = float.PositiveInfinity;
-
-                for (int i = activeTrucks.Count - 1; i >= 0; i--)
-                {
-                    AirportFuelTruckController truck = activeTrucks[i];
-                    if (truck == null || !truck.isActiveAndEnabled)
-                    {
-                        activeTrucks.RemoveAt(i);
-                        continue;
-                    }
-
-                    if (truck.state != TruckState.Idle ||
-                        truck.activeJob != null || truck.requestQueue.Count > 0)
-                        continue;
-
-                    float distance =
-                        (truck.transform.position - aircraft.transform.position).sqrMagnitude;
-                    if (distance < bestDistance)
-                    {
-                        bestDistance = distance;
-                        selectedTruck = truck;
-                    }
-                }
-
-                if (selectedTruck == null)
-                    return;
-
-                pendingRefuellingRequests.Dequeue();
-                if (!selectedTruck.QueueRefuelling(aircraft))
-                {
-                    globallyRequestedAircraft.Remove(aircraft);
-                    aircraft.CancelExternalFueling();
-                    continue;
-                }
-            }
-        }
-        finally
-        {
-            processingGlobalQueue = false;
-        }
-    }
-
-    private bool QueueRefuelling(AircraftTurnaroundController aircraft)
+    internal bool TryQueueRefuelling(AircraftTurnaroundController aircraft)
     {
         if (aircraft == null ||
             aircraft.DeboardingStatus != AircraftTurnaroundTaskStatus.Completed ||
@@ -337,7 +233,7 @@ public class AirportFuelTruckController : MonoBehaviour
 
         if (fuelTank.IsFull)
         {
-            globallyRequestedAircraft.Remove(aircraft);
+            AirportFuelTruckDispatcher.CompleteRequest(aircraft);
             aircraft.CompleteExternalFueling();
             return true;
         }
@@ -350,9 +246,8 @@ public class AirportFuelTruckController : MonoBehaviour
             StopPoint = stopPoint
         };
 
-        globallyRequestedAircraft.Add(aircraft);
-        requestQueue.Enqueue(job);
-        queuedJobCount = requestQueue.Count + pendingRefuellingRequests.Count;
+requestQueue.Enqueue(job);
+        queuedJobCount = requestQueue.Count + AirportFuelTruckDispatcher.PendingRequestCount;
 
         if (showDebugMessages)
         {
@@ -407,7 +302,7 @@ public class AirportFuelTruckController : MonoBehaviour
             {
                 if (next != null && next.Aircraft != null)
                 {
-                    globallyRequestedAircraft.Remove(next.Aircraft);
+                    AirportFuelTruckDispatcher.CompleteRequest(next.Aircraft);
                     next.Aircraft.CancelExternalFueling();
                 }
 
@@ -448,7 +343,7 @@ public class AirportFuelTruckController : MonoBehaviour
 
         activeJob = null;
         queuedJobCount = 0;
-        ProcessPendingRefuellingRequests();
+        AirportFuelTruckDispatcher.ProcessQueue();
     }
 
     private void UpdateDrivingToAircraft()
@@ -532,7 +427,7 @@ public class AirportFuelTruckController : MonoBehaviour
         {
             ChargeAircraftForCompletedFuel(activeJob);
             activeJob.Aircraft.CompleteExternalFueling();
-            globallyRequestedAircraft.Remove(activeJob.Aircraft);
+            AirportFuelTruckDispatcher.CompleteRequest(activeJob.Aircraft);
 
             LogStatus(
                 $"Completed aircraft refuelling for {activeJob.Aircraft.name}");
@@ -547,7 +442,7 @@ public class AirportFuelTruckController : MonoBehaviour
             return;
         }
 
-        ProcessPendingRefuellingRequests();
+        AirportFuelTruckDispatcher.ProcessQueue();
         if (state != TruckState.Idle || activeJob != null)
             return;
 
@@ -830,7 +725,7 @@ public class AirportFuelTruckController : MonoBehaviour
             return;
         }
 
-        ProcessPendingRefuellingRequests();
+        AirportFuelTruckDispatcher.ProcessQueue();
         if (state == TruckState.Idle && activeJob == null)
             BeginReturnHome();
     }
@@ -899,7 +794,7 @@ public class AirportFuelTruckController : MonoBehaviour
         if (activeJob != null && activeJob.Aircraft != null)
         {
             activeJob.Aircraft.CancelExternalFueling();
-            globallyRequestedAircraft.Remove(activeJob.Aircraft);
+            AirportFuelTruckDispatcher.CompleteRequest(activeJob.Aircraft);
         }
 
         LogWarning(
@@ -916,7 +811,7 @@ public class AirportFuelTruckController : MonoBehaviour
         if (activeJob != null && activeJob.Aircraft != null)
         {
             activeJob.Aircraft.CancelExternalFueling();
-            globallyRequestedAircraft.Remove(activeJob.Aircraft);
+            AirportFuelTruckDispatcher.CompleteRequest(activeJob.Aircraft);
         }
 
         activeJob = null;
@@ -958,20 +853,19 @@ public class AirportFuelTruckController : MonoBehaviour
 
     private void OnDestroy()
     {
-        activeTrucks.Remove(this);
-
-        foreach (RefuellingJob job in requestQueue)
+        AirportFuelTruckDispatcher.UnregisterTruck(this);
+foreach (RefuellingJob job in requestQueue)
         {
             if (job != null && job.Aircraft != null)
             {
-                globallyRequestedAircraft.Remove(job.Aircraft);
+                AirportFuelTruckDispatcher.CompleteRequest(job.Aircraft);
                 job.Aircraft.CancelExternalFueling();
             }
         }
 
         if (activeJob != null && activeJob.Aircraft != null)
         {
-            globallyRequestedAircraft.Remove(activeJob.Aircraft);
+            AirportFuelTruckDispatcher.CompleteRequest(activeJob.Aircraft);
             activeJob.Aircraft.CancelExternalFueling();
         }
     }
