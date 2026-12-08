@@ -378,7 +378,7 @@ public class AircraftCleaningVehicleController : MonoBehaviour
             currentStatus = "Idle";
             AirportCleaningVehicleDispatcher.ProcessQueue();
             Log(
-                $"{name}: Deposited cleaning waste. Total added: "
+                $"{name}: Deposited cleaning waste. Total added: " +
                 $"{accepted:F1} units.",
                 this);
         }
