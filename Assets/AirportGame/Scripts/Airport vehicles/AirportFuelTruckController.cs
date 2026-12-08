@@ -100,7 +100,7 @@ public class AirportFuelTruckController : MonoBehaviour
 
     private void Awake()
     {
-if (groundVehicleMovement == null)
+        if (groundVehicleMovement == null)
             groundVehicleMovement = GetComponent<AirportGroundVehicleMovement>();
 
         if (gameTimeManager == null)
@@ -168,6 +168,17 @@ if (groundVehicleMovement == null)
     {
         return AirportFuelTruckDispatcher.RequestRefuelling(aircraft);
     }
+
+    public bool IsCurrentlyRefuelling =>
+        state == TruckState.RefuellingAircraft &&
+        activeJob != null &&
+        activeJob.Aircraft != null;
+
+    public bool IsRefuellingAircraft(AircraftTurnaroundController aircraft) =>
+        aircraft != null &&
+        state == TruckState.RefuellingAircraft &&
+        activeJob != null &&
+        activeJob.Aircraft == aircraft;
 
     public bool CanAcceptDispatch =>
         isActiveAndEnabled &&
@@ -246,7 +257,7 @@ if (groundVehicleMovement == null)
             StopPoint = stopPoint
         };
 
-requestQueue.Enqueue(job);
+        requestQueue.Enqueue(job);
         queuedJobCount = requestQueue.Count + AirportFuelTruckDispatcher.PendingRequestCount;
 
         if (showDebugMessages)
@@ -854,7 +865,7 @@ requestQueue.Enqueue(job);
     private void OnDestroy()
     {
         AirportFuelTruckDispatcher.UnregisterTruck(this);
-foreach (RefuellingJob job in requestQueue)
+        foreach (RefuellingJob job in requestQueue)
         {
             if (job != null && job.Aircraft != null)
             {
