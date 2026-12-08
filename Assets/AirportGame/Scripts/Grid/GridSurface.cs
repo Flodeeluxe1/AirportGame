@@ -35,6 +35,13 @@ public class GridSurface : MonoBehaviour
         dynamicObstacleCellsByOwner =
             new Dictionary<GameObject, HashSet<Vector2Int>>();
 
+    public int DynamicObstacleRevision { get; private set; }
+
+    public bool HasDynamicObstacleAt(Vector2Int position)
+    {
+        return dynamicObstacleOwners.ContainsKey(position);
+    }
+
 
     private readonly Dictionary<Vector2Int, BuildSurface>
         taxiwayUnderlyingSurfaces =
@@ -85,6 +92,7 @@ public class GridSurface : MonoBehaviour
         obstacleOwners.Clear();
         dynamicObstacleOwners.Clear();
         dynamicObstacleCellsByOwner.Clear();
+        DynamicObstacleRevision++;
         taxiwayUnderlyingSurfaces.Clear();
         roadUnderlyingSurfaces.Clear();
         runwayUnderlyingSurfaces.Clear();
@@ -563,7 +571,10 @@ public class GridSurface : MonoBehaviour
         }
 
         if (ownedCells.Count > 0)
+        {
             dynamicObstacleCellsByOwner[owner] = ownedCells;
+            DynamicObstacleRevision++;
+        }
     }
 
     public void ReleaseDynamicObstacleOwner(GameObject owner)
@@ -591,6 +602,7 @@ public class GridSurface : MonoBehaviour
         }
 
         dynamicObstacleCellsByOwner.Remove(owner);
+        DynamicObstacleRevision++;
     }
 
     public void SetObstacleArea(
