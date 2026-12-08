@@ -39,6 +39,11 @@ public class AirportFuelTruckController : MonoBehaviour
     private static readonly HashSet<AircraftTurnaroundController> globallyRequestedAircraft =
         new HashSet<AircraftTurnaroundController>();
 
+    private static readonly Queue<AircraftTurnaroundController> pendingRefuellingRequests =
+        new Queue<AircraftTurnaroundController>();
+
+    private static bool processingGlobalQueue;
+
     [Header("Movement")]
     [SerializeField] private AirportGroundVehicleMovement groundVehicleMovement;
 
@@ -147,6 +152,8 @@ public class AirportFuelTruckController : MonoBehaviour
             currentTruckFuelLitres,
             0f,
             truckFuelCapacityLitres);
+
+        ProcessPendingRefuellingRequests();
     }
 
     private void Update()
@@ -206,29 +213,71 @@ public class AirportFuelTruckController : MonoBehaviour
         if (globallyRequestedAircraft.Contains(aircraft))
             return true;
 
-        AirportFuelTruckController selectedTruck = null;
-        int lowestWorkload = int.MaxValue;
+        globallyRequestedAircraft.Add(aircraft);
+        pendingRefuellingRequests.Enqueue(aircraft);
+        ProcessPendingRefuellingRequests();
+        return true;
+    }
 
-        for (int i = activeTrucks.Count - 1; i >= 0; i--)
+    private static void ProcessPendingRefuellingRequests()
+    {
+        if (processingGlobalQueue)
+            return;
+
+        processingGlobalQueue = true;
+        try
         {
-            AirportFuelTruckController truck = activeTrucks[i];
-            if (truck == null || !truck.isActiveAndEnabled)
+            while (pendingRefuellingRequests.Count > 0)
             {
-                activeTrucks.RemoveAt(i);
-                continue;
-            }
+                AircraftTurnaroundController aircraft =
+                    pendingRefuellingRequests.Peek();
+                if (aircraft == null)
+                {
+                    pendingRefuellingRequests.Dequeue();
+                    continue;
+                }
 
-            int workload = truck.requestQueue.Count +
-                (truck.activeJob != null || truck.state != TruckState.Idle ? 1 : 0);
+                AirportFuelTruckController selectedTruck = null;
+                float bestDistance = float.PositiveInfinity;
 
-            if (workload < lowestWorkload)
-            {
-                lowestWorkload = workload;
-                selectedTruck = truck;
+                for (int i = activeTrucks.Count - 1; i >= 0; i--)
+                {
+                    AirportFuelTruckController truck = activeTrucks[i];
+                    if (truck == null || !truck.isActiveAndEnabled)
+                    {
+                        activeTrucks.RemoveAt(i);
+                        continue;
+                    }
+
+                    if (truck.state != TruckState.Idle ||
+                        truck.activeJob != null || truck.requestQueue.Count > 0)
+                        continue;
+
+                    float distance =
+                        (truck.transform.position - aircraft.transform.position).sqrMagnitude;
+                    if (distance < bestDistance)
+                    {
+                        bestDistance = distance;
+                        selectedTruck = truck;
+                    }
+                }
+
+                if (selectedTruck == null)
+                    return;
+
+                pendingRefuellingRequests.Dequeue();
+                if (!selectedTruck.QueueRefuelling(aircraft))
+                {
+                    globallyRequestedAircraft.Remove(aircraft);
+                    aircraft.CancelExternalFueling();
+                    continue;
+                }
             }
         }
-
-        return selectedTruck != null && selectedTruck.QueueRefuelling(aircraft);
+        finally
+        {
+            processingGlobalQueue = false;
+        }
     }
 
     private bool QueueRefuelling(AircraftTurnaroundController aircraft)
@@ -239,9 +288,6 @@ public class AirportFuelTruckController : MonoBehaviour
         {
             return false;
         }
-
-        if (globallyRequestedAircraft.Contains(aircraft))
-            return true;
 
         AircraftFuelTank fuelTank =
             aircraft.GetComponent<AircraftFuelTank>();
@@ -291,6 +337,7 @@ public class AirportFuelTruckController : MonoBehaviour
 
         if (fuelTank.IsFull)
         {
+            globallyRequestedAircraft.Remove(aircraft);
             aircraft.CompleteExternalFueling();
             return true;
         }
@@ -401,6 +448,7 @@ public class AirportFuelTruckController : MonoBehaviour
 
         activeJob = null;
         queuedJobCount = 0;
+        ProcessPendingRefuellingRequests();
     }
 
     private void UpdateDrivingToAircraft()
@@ -498,6 +546,10 @@ public class AirportFuelTruckController : MonoBehaviour
             StartNextQueuedJob();
             return;
         }
+
+        ProcessPendingRefuellingRequests();
+        if (state != TruckState.Idle || activeJob != null)
+            return;
 
         // After the last job, the truck always visits its refill station
         // before deciding whether to take a newly arrived job or go home.
@@ -770,16 +822,17 @@ public class AirportFuelTruckController : MonoBehaviour
         }
 
         resumeAircraftAfterTruckRefill = false;
+        state = TruckState.Idle;
 
         if (requestQueue.Count > 0)
         {
-            state = TruckState.Idle;
             StartNextQueuedJob();
+            return;
         }
-        else
-        {
+
+        ProcessPendingRefuellingRequests();
+        if (state == TruckState.Idle && activeJob == null)
             BeginReturnHome();
-        }
     }
 
     private void BeginReturnHome()
