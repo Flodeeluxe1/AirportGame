@@ -2238,11 +2238,8 @@ public class AirportGroundVehicleMovement : MonoBehaviour
     {
         failureReason = null;
 
-        if (trailerFollower == null ||
-            trailerFollower.AttachedTrailerCount == 0)
-        {
+        if (trailerFollower == null)
             return true;
-        }
 
         if (!RefreshVehicleFootprintCache(out failureReason))
             return false;
