@@ -190,6 +190,15 @@ public class CargoTugLotSpawner : MonoBehaviour
         if (tugController == null)
             return;
 
+        if (trailersAttached &&
+            !tugController.IsMoving &&
+            tugController.CarriedPackageCount == 0 &&
+            tugController.MovementStatus.StartsWith("Failed:"))
+        {
+            DetachTrailersToParking();
+            returnJourneyObserved = false;
+        }
+
         if (tugController.IsReturningHome)
             returnJourneyObserved = true;
 
@@ -411,6 +420,17 @@ public class CargoTugLotSpawner : MonoBehaviour
         return trailersAttached &&
                trailerFollower != null &&
                trailerFollower.AttachedTrailerCount == PurchasedTrailerCount;
+    }
+
+    public void CancelPreparedTrailers()
+    {
+        if (tugController != null &&
+            tugController.CarriedPackageCount > 0)
+        {
+            return;
+        }
+
+        DetachTrailersToParking();
     }
 
     private void AttachPurchasedTrailers()
