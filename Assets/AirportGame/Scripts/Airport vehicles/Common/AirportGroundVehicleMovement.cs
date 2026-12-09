@@ -2216,7 +2216,244 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         return true;
     }
 
-    public void StopMovement()
+private bool TryRepairSmoothedPath(
+        List<Vector3> smoothedPath,
+        List<Vector3> rawCellPath,
+        out bool routeWasRepaired,
+        out string failureReason)
+    {
+        routeWasRepaired = false;
+        failureReason = null;
+
+        if (smoothedPath == null ||
+            rawCellPath == null ||
+            smoothedPath.Count < 2 ||
+            rawCellPath.Count < 2)
+        {
+            failureReason = "The smoothed or A* route is too short to repair.";
+            return false;
+        }
+
+        List<Vector3> workingPath = new List<Vector3>(smoothedPath);
+        const int maxRepairAttempts = 8;
+
+        for (int attempt = 0; attempt < maxRepairAttempts; attempt++)
+        {
+            movementPath.Clear();
+            movementPath.AddRange(workingPath);
+
+            if (IsMovementPathClear(0, out failureReason, out int failedWaypointIndex))
+            {
+                routeWasRepaired = attempt > 0;
+                if (routeWasRepaired)
+                {
+                    smoothedPath.Clear();
+                    smoothedPath.AddRange(workingPath);
+                }
+                return true;
+            }
+
+            if (failedWaypointIndex < 0 || failedWaypointIndex >= workingPath.Count)
+                return false;
+
+            Vector3 segmentStart = failedWaypointIndex > 0
+                ? workingPath[failedWaypointIndex - 1]
+                : transform.position;
+            Vector3 segmentEnd = workingPath[failedWaypointIndex];
+            Vector3 failurePoint = (segmentStart + segmentEnd) * 0.5f;
+            failurePoint.y = movementHeight;
+
+            int nearestRawIndex = FindNearestPathPointIndex(rawCellPath, failurePoint);
+            int repairRadius = 2 + attempt;
+            int rawStartIndex = Mathf.Max(0, nearestRawIndex - repairRadius);
+            int rawEndIndex = Mathf.Min(rawCellPath.Count - 1, nearestRawIndex + repairRadius);
+
+            int smoothedStartIndex =
+                FindNearestPathPointIndex(workingPath, rawCellPath[rawStartIndex]);
+            int smoothedEndIndex =
+                FindNearestPathPointIndex(workingPath, rawCellPath[rawEndIndex]);
+
+            if (smoothedEndIndex <= smoothedStartIndex)
+            {
+                failureReason =
+                    $"Local repair window was not ordered (raw {rawStartIndex}-{rawEndIndex}, " +
+                    $"smoothed {smoothedStartIndex}-{smoothedEndIndex}); expanding the repair window.";
+                continue;
+            }
+
+            List<Vector3> repairedPath = new List<Vector3>(
+                workingPath.Count + rawEndIndex - rawStartIndex + 1);
+
+            for (int i = 0; i <= smoothedStartIndex; i++)
+                AddPathPointIfDifferent(repairedPath, workingPath[i]);
+
+            for (int i = rawStartIndex; i <= rawEndIndex; i++)
+                AddPathPointIfDifferent(repairedPath, rawCellPath[i]);
+
+            for (int i = smoothedEndIndex + 1; i < workingPath.Count; i++)
+                AddPathPointIfDifferent(repairedPath, workingPath[i]);
+
+            if (repairedPath.Count >= workingPath.Count &&
+                IsPathGeometryUnchanged(workingPath, repairedPath))
+            {
+                failureReason =
+                    "Local repair did not change the route geometry; expanding the repair window.";
+                continue;
+            }
+
+            workingPath = repairedPath;
+
+            Log(
+                $"{name}: Attempting local route repair {attempt + 1}/{maxRepairAttempts}. " +
+                $"A* cells {rawStartIndex}-{rawEndIndex}; smoothed waypoints " +
+                $"{smoothedStartIndex}-{smoothedEndIndex}.",
+                this);
+        }
+
+        movementPath.Clear();
+        movementPath.AddRange(workingPath);
+
+        if (IsMovementPathClear(0, out failureReason))
+        {
+            routeWasRepaired = true;
+            smoothedPath.Clear();
+            smoothedPath.AddRange(workingPath);
+            return true;
+        }
+
+        return false;
+    }
+
+private int FindNearestPathPointIndex(
+        List<Vector3> path,
+        Vector3 point)
+    {
+        int nearestIndex = 0;
+        float nearestDistance = float.MaxValue;
+
+        for (int i = 0; i < path.Count; i++)
+        {
+            float distance = (path[i] - point).sqrMagnitude;
+            if (distance < nearestDistance)
+            {
+                nearestDistance = distance;
+                nearestIndex = i;
+            }
+        }
+
+        return nearestIndex;
+    }
+
+private void AddPathPointIfDifferent(List<Vector3> path, Vector3 point)
+    {
+        point.y = movementHeight;
+
+        if (path.Count > 0 &&
+            HorizontalDistance(path[path.Count - 1], point) < 0.01f)
+        {
+            return;
+        }
+
+        path.Add(point);
+    }
+
+private bool IsPathGeometryUnchanged(
+        List<Vector3> original,
+        List<Vector3> candidate)
+    {
+        if (original.Count != candidate.Count)
+            return false;
+
+        for (int i = 0; i < original.Count; i++)
+        {
+            if (HorizontalDistance(original[i], candidate[i]) > 0.001f)
+                return false;
+        }
+
+        return true;
+    }
+
+private bool IsMovementSegmentClear(
+        Vector3 from,
+        Vector3 to,
+        out string failureReason)
+    {
+        failureReason = null;
+
+        float cellSize = GetGridCellSize();
+        if (cellSize <= 0.001f)
+        {
+            failureReason = $"Invalid grid cell size: {cellSize}.";
+            return false;
+        }
+
+        float distance = HorizontalDistance(from, to);
+        int sampleCount = Mathf.Max(
+            1,
+            Mathf.CeilToInt(distance / (cellSize * 0.25f)));
+
+        Vector2Int previousCell = gridManager.WorldToGrid(from);
+        if (!IsRouteCellClear(previousCell, out failureReason))
+        {
+            failureReason = $"Start sample cell {previousCell}: {failureReason}";
+            return false;
+        }
+
+        for (int i = 1; i <= sampleCount; i++)
+        {
+            Vector3 sample = Vector3.Lerp(from, to, i / (float)sampleCount);
+            Vector2Int cell = gridManager.WorldToGrid(sample);
+
+            if (!IsRouteCellClear(cell, out failureReason))
+            {
+                failureReason = $"Sample {i}/{sampleCount}, cell {cell}: {failureReason}";
+                return false;
+            }
+
+            if (cell != previousCell)
+            {
+                int deltaX = cell.x - previousCell.x;
+                int deltaY = cell.y - previousCell.y;
+
+                // With quarter-cell sampling these should be adjacent. Keep
+                // the guard so unusual grid transforms fail safely.
+                if (Mathf.Abs(deltaX) > 1 || Mathf.Abs(deltaY) > 1)
+                {
+                    failureReason =
+                        $"Non-adjacent sampled cells {previousCell} -> {cell}.";
+                    return false;
+                }
+
+                if (deltaX != 0 && deltaY != 0)
+                {
+                    Vector2Int horizontalSide =
+                        previousCell + new Vector2Int(deltaX, 0);
+                    Vector2Int verticalSide =
+                        previousCell + new Vector2Int(0, deltaY);
+
+                    if (IsBlockedForDiagonal(horizontalSide, pathStart, pathTarget) ||
+                        IsBlockedForDiagonal(verticalSide, pathStart, pathTarget))
+                    {
+                        failureReason =
+                            $"Diagonal corner cut blocked between {previousCell} and {cell}; " +
+                            $"side cells {horizontalSide} / {verticalSide}.";
+                        return false;
+                    }
+                }
+            }
+
+            previousCell = cell;
+        }
+
+        return true;
+    }
+
+private bool IsRouteCellClear(Vector2Int cell)
+    {
+        return IsRouteCellClear(cell, out _);
+    }
+
+        public void StopMovement()
     {
         isMoving = false;
         isCalculatingPath = false;
