@@ -85,6 +85,19 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         new List<Vector3>();
 
     private AirportVehicleTrafficFollowing trafficFollowing;
+    private GuidedCargoTrailerFollower trailerFollower;
+
+    private readonly List<Vector3> trailerSimulationPath =
+        new List<Vector3>(256);
+    private readonly List<TrailerPathPose> predictedVehiclePoses =
+        new List<TrailerPathPose>(1024);
+    private readonly List<VehicleFootprintShape> trailerFootprintShapes =
+        new List<VehicleFootprintShape>(4);
+    private readonly List<Transform> cachedTrailerRoots =
+        new List<Transform>(4);
+    private VehicleFootprintShape tugFootprintShape;
+    private bool tugFootprintShapeValid;
+    private int cachedTrailerSlotCount = -1;
 
     // Reused A* workspace, following the pedestrian pathfinder's allocation-
     // conscious implementation. Searches run sequentially on Unity's main thread.
@@ -165,6 +178,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
     private void Awake()
     {
         trafficFollowing = GetComponent<AirportVehicleTrafficFollowing>();
+        trailerFollower = GetComponent<GuidedCargoTrailerFollower>();
 
         if (gridManager == null)
             gridManager = FindAnyObjectByType<GridManager>();
@@ -1820,6 +1834,287 @@ public class AirportGroundVehicleMovement : MonoBehaviour
             }
 
             previous = next;
+        }
+
+        if (!IsPredictedVehicleFootprintPathClear(
+                firstWaypointIndex,
+                out failureReason))
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    private struct VehicleFootprintShape
+    {
+        public Vector3 LocalCenter;
+        public Quaternion LocalRotation;
+        public float HalfWidth;
+        public float HalfLength;
+    }
+
+    private bool IsPredictedVehicleFootprintPathClear(
+        int firstWaypointIndex,
+        out string failureReason)
+    {
+        failureReason = null;
+
+        if (trailerFollower == null ||
+            trailerFollower.AttachedTrailerCount == 0)
+        {
+            return true;
+        }
+
+        if (!RefreshVehicleFootprintCache(out failureReason))
+            return false;
+
+        trailerSimulationPath.Clear();
+        for (int i = firstWaypointIndex; i < movementPath.Count; i++)
+            trailerSimulationPath.Add(movementPath[i]);
+
+        float cellSize = GetGridCellSize();
+        float simulationStep = Mathf.Min(
+            0.1f,
+            cellSize * 0.25f / Mathf.Max(0.1f, movementSpeed));
+
+        if (!trailerFollower.TrySimulateRoute(
+                trailerSimulationPath,
+                movementSpeed,
+                rotationSpeed,
+                waypointArrivalDistance,
+                simulationStep,
+                predictedVehiclePoses,
+                out failureReason))
+        {
+            return false;
+        }
+
+        for (int i = 0; i < predictedVehiclePoses.Count; i++)
+        {
+            TrailerPathPose pose = predictedVehiclePoses[i];
+            VehicleFootprintShape shape;
+
+            if (pose.TrailerIndex < 0)
+            {
+                if (!tugFootprintShapeValid)
+                {
+                    failureReason = "The cargo tug has no usable BoxCollider footprint.";
+                    return false;
+                }
+
+                shape = tugFootprintShape;
+            }
+            else
+            {
+                if (pose.TrailerIndex >= trailerFootprintShapes.Count)
+                {
+                    failureReason =
+                        $"Trailer footprint cache is missing chain slot {pose.TrailerIndex}.";
+                    return false;
+                }
+
+                shape = trailerFootprintShapes[pose.TrailerIndex];
+            }
+
+            if (!IsOrientedFootprintClear(
+                    pose.Position,
+                    pose.Rotation,
+                    shape,
+                    out failureReason))
+            {
+                failureReason =
+                    $"Vehicle footprint blocked at simulation time {pose.SimulationTime:F2}s " +
+                    $"(chain index {pose.TrailerIndex}): {failureReason}";
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private bool RefreshVehicleFootprintCache(out string failureReason)
+    {
+        failureReason = null;
+
+        if (!TryBuildVehicleFootprintShape(
+                transform,
+                out tugFootprintShape))
+        {
+            tugFootprintShapeValid = false;
+            failureReason = "The cargo tug has no BoxCollider footprint.";
+            return false;
+        }
+
+        tugFootprintShapeValid = true;
+        int slotCount = trailerFollower.TrailerChainSlotCount;
+        bool cacheMatches = cachedTrailerSlotCount == slotCount &&
+            cachedTrailerRoots.Count == slotCount;
+
+        if (cacheMatches)
+        {
+            for (int i = 0; i < slotCount; i++)
+            {
+                if (cachedTrailerRoots[i] != trailerFollower.GetAttachedTrailer(i))
+                {
+                    cacheMatches = false;
+                    break;
+                }
+            }
+        }
+
+        if (cacheMatches)
+            return true;
+
+        cachedTrailerSlotCount = slotCount;
+        cachedTrailerRoots.Clear();
+        trailerFootprintShapes.Clear();
+
+        for (int i = 0; i < slotCount; i++)
+        {
+            Transform trailerRoot = trailerFollower.GetAttachedTrailer(i);
+            cachedTrailerRoots.Add(trailerRoot);
+
+            if (trailerRoot == null)
+            {
+                trailerFootprintShapes.Add(default);
+                continue;
+            }
+
+            if (!TryBuildVehicleFootprintShape(
+                    trailerRoot,
+                    out VehicleFootprintShape shape))
+            {
+                failureReason =
+                    $"Attached cargo trailer at chain slot {i} has no BoxCollider footprint.";
+                return false;
+            }
+
+            trailerFootprintShapes.Add(shape);
+        }
+
+        return true;
+    }
+
+    private static bool TryBuildVehicleFootprintShape(
+        Transform vehicleRoot,
+        out VehicleFootprintShape shape)
+    {
+        shape = default;
+        if (vehicleRoot == null)
+            return false;
+
+        BoxCollider boxCollider =
+            vehicleRoot.GetComponentInChildren<BoxCollider>(true);
+
+        if (boxCollider == null)
+            return false;
+
+        Vector3 worldCenter =
+            boxCollider.transform.TransformPoint(boxCollider.center);
+        Vector3 localCenter =
+            vehicleRoot.InverseTransformPoint(worldCenter);
+        Quaternion localRotation =
+            Quaternion.Inverse(vehicleRoot.rotation) *
+            boxCollider.transform.rotation;
+        Vector3 colliderScale = boxCollider.transform.lossyScale;
+
+        shape.LocalCenter = localCenter;
+        shape.LocalRotation = localRotation;
+        shape.HalfWidth = Mathf.Abs(
+            boxCollider.size.x * colliderScale.x) * 0.5f;
+        shape.HalfLength = Mathf.Abs(
+            boxCollider.size.z * colliderScale.z) * 0.5f;
+
+        return shape.HalfWidth > 0.001f &&
+               shape.HalfLength > 0.001f;
+    }
+
+    private bool IsOrientedFootprintClear(
+        Vector3 rootPosition,
+        Quaternion rootRotation,
+        VehicleFootprintShape shape,
+        out string failureReason)
+    {
+        failureReason = null;
+
+        Vector3 center = rootPosition + rootRotation * shape.LocalCenter;
+        Quaternion footprintRotation = rootRotation * shape.LocalRotation;
+        Vector3 axisX = footprintRotation * Vector3.right;
+        Vector3 axisZ = footprintRotation * Vector3.forward;
+        axisX.y = 0f;
+        axisZ.y = 0f;
+
+        if (axisX.sqrMagnitude < 0.0001f ||
+            axisZ.sqrMagnitude < 0.0001f)
+        {
+            failureReason = "Footprint orientation is degenerate.";
+            return false;
+        }
+
+        axisX.Normalize();
+        axisZ.Normalize();
+
+        float extentX =
+            Mathf.Abs(axisX.x) * shape.HalfWidth +
+            Mathf.Abs(axisZ.x) * shape.HalfLength;
+        float extentZ =
+            Mathf.Abs(axisX.z) * shape.HalfWidth +
+            Mathf.Abs(axisZ.z) * shape.HalfLength;
+
+        float cellSize = GetGridCellSize();
+        Vector3 gridOrigin = gridManager.transform.position;
+        int minX = Mathf.FloorToInt(
+            (center.x - extentX - gridOrigin.x) / cellSize) - 1;
+        int maxX = Mathf.FloorToInt(
+            (center.x + extentX - gridOrigin.x) / cellSize) + 1;
+        int minZ = Mathf.FloorToInt(
+            (center.z - extentZ - gridOrigin.z) / cellSize) - 1;
+        int maxZ = Mathf.FloorToInt(
+            (center.z + extentZ - gridOrigin.z) / cellSize) + 1;
+
+        float halfCell = cellSize * 0.5f;
+        for (int x = minX; x <= maxX; x++)
+        {
+            for (int z = minZ; z <= maxZ; z++)
+            {
+                Vector2Int cell = new Vector2Int(x, z);
+                if (!gridManager.IsInsideGrid(cell))
+                {
+                    failureReason = $"Footprint extends outside the grid at cell {cell}.";
+                    return false;
+                }
+
+                Vector3 cellCenter = gridManager.GridToWorldCenter(cell);
+                float deltaX = cellCenter.x - center.x;
+                float deltaZ = cellCenter.z - center.z;
+
+                bool overlaps =
+                    Mathf.Abs(deltaX) <=
+                        halfCell +
+                        shape.HalfWidth * Mathf.Abs(axisX.x) +
+                        shape.HalfLength * Mathf.Abs(axisZ.x) &&
+                    Mathf.Abs(deltaZ) <=
+                        halfCell +
+                        shape.HalfWidth * Mathf.Abs(axisX.z) +
+                        shape.HalfLength * Mathf.Abs(axisZ.z) &&
+                    Mathf.Abs(deltaX * axisX.x + deltaZ * axisX.z) <=
+                        shape.HalfWidth +
+                        halfCell * (Mathf.Abs(axisX.x) + Mathf.Abs(axisX.z)) &&
+                    Mathf.Abs(deltaX * axisZ.x + deltaZ * axisZ.z) <=
+                        shape.HalfLength +
+                        halfCell * (Mathf.Abs(axisZ.x) + Mathf.Abs(axisZ.z));
+
+                if (!overlaps)
+                    continue;
+
+                if (!IsRouteCellClear(cell, out string cellFailure))
+                {
+                    failureReason =
+                        $"Footprint overlaps blocked grid cell {cell}: {cellFailure}";
+                    return false;
+                }
+            }
         }
 
         return true;
