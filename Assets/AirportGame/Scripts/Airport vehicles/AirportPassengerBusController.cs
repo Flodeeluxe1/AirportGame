@@ -58,6 +58,8 @@ public class AirportPassengerBusController : MonoBehaviour
     private readonly List<Transform> selectedBusDoors = new List<Transform>();
     private readonly List<Transform> aircraftDoors = new List<Transform>();
     private IReadOnlyList<AirlinePassengerAgent> passengerSource;
+    private int passengerSourceSyncedCount;
+    private double nextRuntimeCountsRefreshTime;
     private int expectedPassengerCount;
     private double passengerArrivalDeadline = double.PositiveInfinity;
     private bool isArrivalOperation;
@@ -297,6 +299,8 @@ public class AirportPassengerBusController : MonoBehaviour
         onboardPassengers.Clear();
         deliveredPassengers.Clear();
         passengerSource = passengers;
+        passengerSourceSyncedCount = 0;
+        nextRuntimeCountsRefreshTime = 0d;
         expectedPassengerCount = Mathf.Max(passengers.Count, expectedPassengers);
         passengerArrivalDeadline = double.PositiveInfinity;
         passengerSourceComplete = false;
@@ -471,6 +475,8 @@ public class AirportPassengerBusController : MonoBehaviour
         aircraftGateFootprint =
             assignedGate.GetComponentInParent<PlacedBuilding>();
         passengerSource = passengers;
+        passengerSourceSyncedCount = 0;
+        nextRuntimeCountsRefreshTime = 0d;
         expectedPassengerCount = expectedPassengers;
         passengerArrivalDeadline = double.PositiveInfinity;
         passengerSourceComplete = false;
@@ -894,16 +900,29 @@ public class AirportPassengerBusController : MonoBehaviour
         if (passengerSource == null)
             return;
 
-        for (int i = 0; i < passengerSource.Count; i++)
+        int sourceCount = passengerSource.Count;
+
+        // Both coordinator-owned passenger sources are append-only for the
+        // lifetime of a shuttle request. Process only passengers added since
+        // the previous sync instead of rescanning the complete list every frame.
+        // Reset defensively if a source is ever shortened.
+        if (sourceCount < passengerSourceSyncedCount)
+            passengerSourceSyncedCount = 0;
+
+        for (int i = passengerSourceSyncedCount; i < sourceCount; i++)
         {
             AirlinePassengerAgent passenger = passengerSource[i];
             if (passenger == null ||
                 passenger.FlightOperationId != assignedOperationId ||
                 !assignedPassengerSet.Add(passenger))
+            {
                 continue;
+            }
 
             assignedPassengers.Add(passenger);
         }
+
+        passengerSourceSyncedCount = sourceCount;
     }
 
     private void UpdatePassengerLoading()
@@ -1472,6 +1491,8 @@ public class AirportPassengerBusController : MonoBehaviour
         onboardPassengers.Clear();
         deliveredPassengers.Clear();
         passengerSource = null;
+        passengerSourceSyncedCount = 0;
+        nextRuntimeCountsRefreshTime = 0d;
         expectedPassengerCount = 0;
         passengerArrivalDeadline = double.PositiveInfinity;
         passengerSourceComplete = false;
@@ -1536,6 +1557,15 @@ public class AirportPassengerBusController : MonoBehaviour
 
     private void RefreshRuntimeCounts()
     {
+        double now = GameTimeManager.SimulationTime;
+        if (now < nextRuntimeCountsRefreshTime)
+            return;
+
+        // These values are inspector diagnostics, not simulation inputs.
+        // Refresh twice per simulated second rather than scanning passengers
+        // every rendered frame.
+        nextRuntimeCountsRefreshTime = now + 0.5d;
+
         int waitingOrApproaching = 0;
         for (int i = 0; i < assignedPassengers.Count; i++)
         {
