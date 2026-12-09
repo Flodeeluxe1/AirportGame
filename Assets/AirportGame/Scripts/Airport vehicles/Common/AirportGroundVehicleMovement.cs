@@ -733,6 +733,29 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         float preferredSide = GetPreferredParkingCurveSide(smoothedPath);
         float[] parkingRadiusScales = { 1f, 0.75f, 0.5f, 0.35f };
 
+        Vector3 diagnosticApproach = smoothedPath.Count >= 2
+            ? smoothedPath[smoothedPath.Count - 1] - smoothedPath[smoothedPath.Count - 2]
+            : Vector3.zero;
+        diagnosticApproach.y = 0f;
+        Vector3 diagnosticParking = destinationFacingTransform != null
+            ? destinationFacingTransform.forward
+            : (parkFacingWorldNegativeZ ? Vector3.back : Vector3.forward);
+        diagnosticParking.y = 0f;
+        float approachParkingAngle = diagnosticApproach.sqrMagnitude > 0.0001f &&
+            diagnosticParking.sqrMagnitude > 0.0001f
+                ? Vector3.Angle(diagnosticApproach, diagnosticParking)
+                : -1f;
+        Log(
+            $"{name}: FINAL PARKING START. Destination: {destination}; " +
+            $"path points: {smoothedPath.Count}; approach: {diagnosticApproach.normalized}; " +
+            $"parking direction: {diagnosticParking.normalized}; " +
+            $"angle between approach and parking direction: {approachParkingAngle:F1} degrees; " +
+            $"cell size: {GetGridCellSize():F3}; turn distance: {parkingTurnDistanceInCells:F2} cells; " +
+            $"minimum radius: {minimumParkingTurningRadiusInCells:F2} cells; " +
+            $"straight alignment: {finalParkingAlignmentDistanceInCells:F2} cells; " +
+            $"preferred side: {(preferredSide > 0f ? "A" : "B")}.",
+            this);
+
         // Preserve the original centered parking curve as the first choice.
         // Only introduce lateral alternatives if that exact curve is blocked.
         for (int radiusIndex = 0;
@@ -764,6 +787,15 @@ public class AirportGroundVehicleMovement : MonoBehaviour
                 string radiusFailure = null;
                 bool radiusIsValid = pathIsClear &&
                     IsParkingCurveRadiusValid(out radiusFailure);
+
+                Log(
+                    $"{name}: FINAL PARKING CANDIDATE RESULT. " +
+                    $"Scale: {parkingRadiusScales[radiusIndex]:F2}; side: {side:F0}; " +
+                    $"built: {parkingCurveWasBuilt}; waypoints: {movementPath.Count}; " +
+                    $"clear: {pathIsClear}; radius valid: {radiusIsValid}; " +
+                    $"path failure: {(pathIsClear ? "None" : parkingFailure)}; " +
+                    $"radius failure: {(radiusIsValid ? "None" : radiusFailure ?? "Not evaluated")}.",
+                    this);
 
                 if (pathIsClear && radiusIsValid)
                 {
@@ -1194,11 +1226,17 @@ public class AirportGroundVehicleMovement : MonoBehaviour
     {
         parkingCurveWasBuilt = false;
         if (originalPath == null || originalPath.Count < 2)
+        {
+            Log($"{name}: FINAL PARKING BUILD FAILED: source route is null or has fewer than two points.", this);
             return;
+        }
 
         float cellSize = GetGridCellSize();
         if (cellSize <= 0.001f)
+        {
+            Log($"{name}: FINAL PARKING BUILD FAILED: invalid grid cell size ({cellSize:F4}).", this);
             return;
+        }
 
         Vector3 parkingDirection =
             destinationFacingTransform != null
@@ -1206,7 +1244,10 @@ public class AirportGroundVehicleMovement : MonoBehaviour
                 : (parkFacingWorldNegativeZ ? Vector3.back : Vector3.forward);
         parkingDirection.y = 0f;
         if (parkingDirection.sqrMagnitude < 0.0001f)
+        {
+            Log($"{name}: FINAL PARKING BUILD FAILED: parking direction is zero.", this);
             return;
+        }
         parkingDirection.Normalize();
 
         float alignmentDistance = cellSize * finalParkingAlignmentDistanceInCells;
@@ -1214,13 +1255,24 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         alignmentPoint.y = movementHeight;
 
         float totalDistance = GetPathLength(originalPath);
-        float turnDistance = cellSize * parkingTurnDistanceInCells * radiusScale;
-        turnDistance = Mathf.Min(
-            turnDistance,
+        float requestedTurnDistance = cellSize * parkingTurnDistanceInCells * radiusScale;
+        float turnDistance = Mathf.Min(
+            requestedTurnDistance,
             totalDistance * 0.8f,
             HorizontalDistance(originalPath[0], alignmentPoint) * 0.8f);
+        Log(
+            $"{name}: FINAL PARKING GEOMETRY. Scale: {radiusScale:F2}; side: {lateralSide:F0}; " +
+            $"route length: {totalDistance:F2}; requested turn distance: {requestedTurnDistance:F2}; " +
+            $"effective turn distance: {turnDistance:F2}; alignment point: {alignmentPoint}; " +
+            $"destination: {destination}; parking direction: {parkingDirection}.",
+            this);
         if (turnDistance <= 0.05f)
+        {
+            Log(
+                $"{name}: FINAL PARKING BUILD FAILED: effective turn distance {turnDistance:F3} is too short.",
+                this);
             return;
+        }
 
         float entryDistance = totalDistance - turnDistance;
         Vector3 entryPoint = GetPointAlongMovementPath(entryDistance);
@@ -1235,14 +1287,27 @@ public class AirportGroundVehicleMovement : MonoBehaviour
             approachDirection.y = 0f;
         }
         if (approachDirection.sqrMagnitude < 0.0001f)
+        {
+            Log($"{name}: FINAL PARKING BUILD FAILED: could not determine approach direction at curve entry.", this);
             return;
+        }
         approachDirection.Normalize();
 
         float curveLength = HorizontalDistance(entryPoint, alignmentPoint);
         if (curveLength <= 0.05f)
+        {
+            Log(
+                $"{name}: FINAL PARKING BUILD FAILED: entry point {entryPoint} is too close to alignment point {alignmentPoint} ({curveLength:F3}).",
+                this);
             return;
+        }
 
         float handleLength = Mathf.Min(turnDistance * 0.45f, curveLength * 0.45f);
+        Log(
+            $"{name}: FINAL PARKING CONTROL POINTS. Entry: {entryPoint}; " +
+            $"approach direction: {approachDirection}; angle to parking: {Vector3.Angle(approachDirection, parkingDirection):F1} degrees; " +
+            $"curve length: {curveLength:F2}; handle: {handleLength:F2}.",
+            this);
         Vector3 lateralDirection =
             Vector3.Cross(Vector3.up, approachDirection).normalized;
         Vector3 lateralDisplacement =
@@ -1314,6 +1379,13 @@ public class AirportGroundVehicleMovement : MonoBehaviour
 
         if (HorizontalDistance(alignmentPoint, destination) > 0.01f)
             movementPath.Add(destination);
+
+        Log(
+            $"{name}: FINAL PARKING CURVE BUILT. Entry index: {parkingCurveStartIndex}; " +
+            $"curve samples: {parkingCurveResolution}; alignment point: {alignmentPoint}; " +
+            $"final straight length: {HorizontalDistance(alignmentPoint, destination):F2}; " +
+            $"total waypoints: {movementPath.Count}.",
+            this);
     }
 
     private bool IsParkingCurveRadiusValid(out string failureReason)
@@ -1330,6 +1402,8 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         if (cellSize <= 0.001f || minimumRadius <= 0f)
             return true;
 
+        float smallestMeasuredRadius = float.PositiveInfinity;
+        int measuredCurveTriples = 0;
         for (int i = Mathf.Max(1, parkingCurveStartIndex + 1);
              i < movementPath.Count - 1;
              i++)
@@ -1348,17 +1422,28 @@ public class AirportGroundVehicleMovement : MonoBehaviour
 
             float radius =
                 (ab.magnitude * bc.magnitude * ac.magnitude) / (2f * twiceArea);
+            measuredCurveTriples++;
+            smallestMeasuredRadius = Mathf.Min(smallestMeasuredRadius, radius);
             if (radius + 0.001f < minimumRadius)
             {
                 failureReason =
                     "Sampled curve radius " + radius.ToString("F2") +
                     " is below minimum " + minimumRadius.ToString("F2") +
                     " (" + minimumParkingTurningRadiusInCells.ToString("F2") +
-                    " cells).";
+                    " cells); triple index " + i + ".";
+                Log(
+                    $"{name}: FINAL PARKING RADIUS CHECK FAILED. Measured radius: {radius:F2}; " +
+                    $"required: {minimumRadius:F2}; triple index: {i}; points: {a} / {b} / {c}.",
+                    this);
                 return false;
             }
         }
 
+        Log(
+            $"{name}: FINAL PARKING RADIUS CHECK PASSED. Minimum required: {minimumRadius:F2}; " +
+            $"smallest sampled radius: {(float.IsPositiveInfinity(smallestMeasuredRadius) ? "Straight/no curved triples" : smallestMeasuredRadius.ToString("F2"))}; " +
+            $"measured triples: {measuredCurveTriples}.",
+            this);
         return true;
     }
 
