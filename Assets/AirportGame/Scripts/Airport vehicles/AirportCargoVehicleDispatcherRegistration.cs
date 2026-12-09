@@ -122,6 +122,11 @@ public class AirportCargoVehicleDispatcherRegistration : MonoBehaviour
                trailerAvailabilitySource.PrepareTrailersForMovement();
     }
 
+    public void CancelPreparedTrailerChain()
+    {
+        trailerAvailabilitySource?.CancelPreparedTrailers();
+    }
+
     private void SyncDispatcherAvailability()
     {
         if (vehicle == null)
