@@ -215,6 +215,16 @@ public sealed class ZoneManager : MonoBehaviour
         if (zones == null)
             zones = new List<ZoneData>();
 
+        ResolveGridManager();
+        if (gridManager == null)
+        {
+            Debug.LogWarning(
+                "ZoneManager: GridManager was not found. Existing zone data " +
+                "will be retained until the grid reference is available.",
+                this);
+            return;
+        }
+
         HashSet<string> seenIds = new HashSet<string>();
 
         for (int i = zones.Count - 1; i >= 0; i--)
