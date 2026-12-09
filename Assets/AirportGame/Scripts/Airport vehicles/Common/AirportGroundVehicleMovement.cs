@@ -95,16 +95,6 @@ public class AirportGroundVehicleMovement : MonoBehaviour
     private Vector2Int originalDestinationCell;
 
     private AirportVehicleTrafficFollowing trafficFollowing;
-    private GuidedCargoTrailerFollower trailerFollower;
-
-    private readonly List<Vector3> trailerSimulationPath =
-        new List<Vector3>(256);
-    private readonly List<TrailerPathPose> predictedVehiclePoses =
-        new List<TrailerPathPose>(1024);
-    private VehicleFootprintShape tugFootprintShape;
-    private bool tugFootprintShapeValid;
-    private float clearanceDetourHalfExtentX;
-    private float clearanceDetourHalfExtentZ;
 
     // Reused A* workspace, following the pedestrian pathfinder's allocation-
     // conscious implementation. Searches run sequentially on Unity's main thread.
@@ -150,7 +140,6 @@ public class AirportGroundVehicleMovement : MonoBehaviour
     private bool hasLastRequestedDestination;
     private int lastObservedDynamicObstacleRevision = -1;
     private bool isCalculatingPath;
-    private bool isClearanceDetourSearch;
     private Vector2Int pathStart;
     private Vector2Int pathTarget;
     private int pathInsertionOrder;
@@ -186,7 +175,6 @@ public class AirportGroundVehicleMovement : MonoBehaviour
     private void Awake()
     {
         trafficFollowing = GetComponent<AirportVehicleTrafficFollowing>();
-        trailerFollower = GetComponent<GuidedCargoTrailerFollower>();
 
         if (gridManager == null)
             gridManager = FindAnyObjectByType<GridManager>();
@@ -552,7 +540,6 @@ public class AirportGroundVehicleMovement : MonoBehaviour
     {
         pathStart = start;
         pathTarget = target;
-        isClearanceDetourSearch = false;
         pathSearchFrames = 0;
         pathSearchDequeuedNodes = 0;
         clearanceCache.Clear();
@@ -705,12 +692,10 @@ public class AirportGroundVehicleMovement : MonoBehaviour
                     Vector2Int verticalSideCell =
                         current + new Vector2Int(0, neighbor.y - current.y);
 
-                    bool horizontalBlocked = isClearanceDetourSearch
-                        ? !IsClearanceDetourCellClear(horizontalSideCell)
-                        : IsBlockedForDiagonal(horizontalSideCell, pathStart, pathTarget);
-                    bool verticalBlocked = isClearanceDetourSearch
-                        ? !IsClearanceDetourCellClear(verticalSideCell)
-                        : IsBlockedForDiagonal(verticalSideCell, pathStart, pathTarget);
+                    bool horizontalBlocked =
+                        IsBlockedForDiagonal(horizontalSideCell, pathStart, pathTarget);
+                    bool verticalBlocked =
+                        IsBlockedForDiagonal(verticalSideCell, pathStart, pathTarget);
                     if (horizontalBlocked || verticalBlocked)
                     {
                         rejectedObstacle++;
@@ -718,15 +703,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
                     }
                 }
 
-                if (isClearanceDetourSearch)
-                {
-                    if (!IsClearanceDetourCellClear(neighbor))
-                    {
-                        rejectedClearance++;
-                        continue;
-                    }
-                }
-                else if (neighbor != pathStart &&
+                if (neighbor != pathStart &&
                     neighbor != pathTarget &&
                     !isEndpointOrFootprintCell)
                 {
@@ -787,14 +764,6 @@ public class AirportGroundVehicleMovement : MonoBehaviour
                 $"clearance: {rejectedClearance}; " +
                 $"occupied: {rejectedOccupied}; obstacles: {rejectedObstacle}.";
 
-            if (isClearanceDetourSearch)
-            {
-                diagnostic +=
-                    $" Clearance-aware detour exhausted its search with a " +
-                    $"rectangular tug envelope {clearanceDetourHalfExtentX:F2} x {clearanceDetourHalfExtentZ:F2} half-extents; " +
-                    $"expanded cells: {pathClosedSet.Count}.";
-            }
-
             if (logToConsole)
                 LogWarning($"{name}: PATHFINDING FAILED\n{diagnostic}", this);
 
@@ -807,7 +776,6 @@ public class AirportGroundVehicleMovement : MonoBehaviour
 
     private void CompletePathSearch(List<Vector2Int> cells)
     {
-        bool completedClearanceDetour = isClearanceDetourSearch;
         isClearanceDetourSearch = false;
         isCalculatingPath = false;
         lastPathSearchFrames = pathSearchFrames;
@@ -900,18 +868,28 @@ public class AirportGroundVehicleMovement : MonoBehaviour
                 $"{name}: Local smoothed-route repair could not find a valid transition. Reason: {repairFailure}",
                 this);
 
-            if (!completedClearanceDetour && BeginClearanceDetourSearch())
+            movementPath.Clear();
+            movementPath.AddRange(cellPositions);
+            if (pathTarget == originalDestinationCell &&
+                (movementPath.Count == 0 ||
+                 HorizontalDistance(movementPath[movementPath.Count - 1], destination) > 0.02f))
+                movementPath.Add(destination);
+
+            if (IsMovementPathClear(0, out string rawRouteFailure))
+            {
+                smoothedPath.Clear();
+                smoothedPath.AddRange(movementPath);
+                Log($"{name}: Using the raw A* grid route because smoothing repair failed.", this);
+            }
+            else
+            {
+                string routeFailure =
+                    "The raw A* grid route failed grid-clearance validation: " + rawRouteFailure;
+                if (TryStartNextParkingApproachSearch(routeFailure))
+                    return;
+                Fail(routeFailure);
                 return;
-
-            string routeFailure = completedClearanceDetour
-                ? "Clearance-aware detour still failed swept-footprint validation: " + repairFailure
-                : "Could not construct a clearance-aware detour: " + repairFailure;
-
-            if (TryStartNextParkingApproachSearch(routeFailure))
-                return;
-
-            Fail(routeFailure);
-            return;
+            }
         }
 
         bool validParkingCurve = false;
@@ -1013,7 +991,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
             movementPath.Clear();
             const string parkingFailure =
                 "No valid forward-only parking approach was found. " +
-                "All Dubins candidates failed minimum-radius or swept-footprint validation.";
+                "All Dubins candidates failed minimum-radius or grid-clearance validation.";
 
             if (TryStartNextParkingApproachSearch(parkingFailure))
                 return;
@@ -1059,98 +1037,6 @@ public class AirportGroundVehicleMovement : MonoBehaviour
             $"foundation clearance: {foundationClearance}, " +
             $"parking turn distance: {parkingTurnDistanceInCells} cells.",
             this);
-    }
-
-    private bool BeginClearanceDetourSearch()
-    {
-        float cellSize = GetGridCellSize();
-        if (cellSize <= 0.001f)
-            return false;
-
-        if (!TryBuildVehicleFootprintShape(transform, out VehicleFootprintShape tugShape))
-            return false;
-
-        Quaternion footprintRotation =
-            transform.rotation * tugShape.LocalRotation;
-        Vector3 axisX = footprintRotation * Vector3.right;
-        Vector3 axisZ = footprintRotation * Vector3.forward;
-        Vector3 centerOffset = transform.rotation * tugShape.LocalCenter;
-
-        // Coarse A* clearance uses only the tug's current rectangular
-        // footprint. Candidate routes are subsequently checked against the
-        // tug's complete predicted motion and orientation.
-        clearanceDetourHalfExtentX =
-            Mathf.Abs(centerOffset.x) +
-            Mathf.Abs(axisX.x) * tugShape.HalfWidth +
-            Mathf.Abs(axisZ.x) * tugShape.HalfLength;
-        clearanceDetourHalfExtentZ =
-            Mathf.Abs(centerOffset.z) +
-            Mathf.Abs(axisX.z) * tugShape.HalfWidth +
-            Mathf.Abs(axisZ.z) * tugShape.HalfLength;
-
-        isClearanceDetourSearch = true;
-        pathOpenSet.Clear();
-        pathCameFrom.Clear();
-        pathGScore.Clear();
-        pathClosedSet.Clear();
-        clearanceCache.Clear();
-        pathInsertionOrder = 0;
-        pathSearchFrames = 0;
-        pathSearchDequeuedNodes = 0;
-        rejectedOutOfBounds = 0;
-        rejectedFoundation = 0;
-        rejectedClearance = 0;
-        rejectedOccupied = 0;
-        rejectedObstacle = 0;
-        pathMinimumMovementCost = GetMinimumMovementCost();
-        pathGScore[pathStart] = 0;
-        EnqueuePathNode(new VehicleOpenNode(
-            pathStart,
-            0,
-            OctileDistance(pathStart, pathTarget) * pathMinimumMovementCost,
-            pathInsertionOrder++));
-
-        isMoving = false;
-        isCalculatingPath = true;
-        movementStatus = "Calculating tug clearance detour";
-        Log(
-            $"{name}: Original tug route failed swept-footprint validation. Searching an alternate route with a rectangular tug clearance envelope ({clearanceDetourHalfExtentX:F2} x {clearanceDetourHalfExtentZ:F2} half-extents).",
-            this);
-        return true;
-    }
-
-    private bool IsClearanceDetourCellClear(Vector2Int centerCell)
-    {
-        if (!gridManager.IsInsideGrid(centerCell))
-            return false;
-
-        Vector3 center = gridManager.GridToWorldCenter(centerCell);
-        float cellSize = GetGridCellSize();
-        float halfCell = cellSize * 0.5f;
-        float extentX = clearanceDetourHalfExtentX + halfCell;
-        float extentZ = clearanceDetourHalfExtentZ + halfCell;
-        int cellRadiusX = Mathf.CeilToInt(extentX / cellSize);
-        int cellRadiusZ = Mathf.CeilToInt(extentZ / cellSize);
-
-        for (int x = -cellRadiusX; x <= cellRadiusX; x++)
-        {
-            for (int z = -cellRadiusZ; z <= cellRadiusZ; z++)
-            {
-                Vector2Int checkedCell = centerCell + new Vector2Int(x, z);
-                if (!gridManager.IsInsideGrid(checkedCell))
-                    return false;
-
-                Vector3 checkedCenter = gridManager.GridToWorldCenter(checkedCell);
-                if (Mathf.Abs(checkedCenter.x - center.x) > extentX ||
-                    Mathf.Abs(checkedCenter.z - center.z) > extentZ)
-                    continue;
-
-                if (!IsRouteCellClear(checkedCell))
-                    return false;
-            }
-        }
-
-        return true;
     }
 
     private struct VehicleOpenNode
@@ -1735,7 +1621,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
 
         Log(
             $"{name}: FINAL PARKING BUILD FAILED: no forward-only Dubins candidate " +
-            "satisfied the turning-radius and swept-footprint checks.",
+            "satisfied the turning-radius and grid-clearance checks.",
             this);
     }
 
@@ -2328,538 +2214,8 @@ public class AirportGroundVehicleMovement : MonoBehaviour
             previous = next;
         }
 
-        if (!IsPredictedVehicleFootprintPathClear(
-                firstWaypointIndex,
-                out failureReason))
-        {
-            return false;
-        }
-
         return true;
     }
-
-    private struct VehicleFootprintShape
-    {
-        public Vector3 LocalCenter;
-        public Quaternion LocalRotation;
-        public float HalfWidth;
-        public float HalfLength;
-    }
-
-    private bool IsPredictedVehicleFootprintPathClear(
-        int firstWaypointIndex,
-        out string failureReason)
-    {
-        failureReason = null;
-        if (trailerFollower == null)
-            return true;
-        if (!RefreshVehicleFootprintCache(out failureReason))
-            return false;
-
-        trailerSimulationPath.Clear();
-        for (int i = firstWaypointIndex; i < movementPath.Count; i++)
-            trailerSimulationPath.Add(movementPath[i]);
-
-        float cellSize = GetGridCellSize();
-        float simulationStep = Mathf.Min(
-            0.1f,
-            cellSize * 0.25f / Mathf.Max(0.1f, movementSpeed));
-
-        if (!trailerFollower.TrySimulateRoute(
-                trailerSimulationPath,
-                movementSpeed,
-                rotationSpeed,
-                waypointArrivalDistance,
-                simulationStep,
-                predictedVehiclePoses,
-                false,
-                out failureReason))
-            return false;
-
-        for (int i = 0; i < predictedVehiclePoses.Count; i++)
-        {
-            TrailerPathPose pose = predictedVehiclePoses[i];
-            if (pose.TrailerIndex >= 0)
-            {
-                failureReason =
-                    "A trailer pose was returned during tug-only route validation.";
-                return false;
-            }
-
-            if (!tugFootprintShapeValid)
-            {
-                failureReason = "The cargo tug has no usable BoxCollider footprint.";
-                return false;
-            }
-
-            if (!IsOrientedFootprintClear(
-                    pose.Position,
-                    pose.Rotation,
-                    tugFootprintShape,
-                    out failureReason))
-            {
-                failureReason =
-                    $"Tug footprint blocked at simulation time {pose.SimulationTime:F2}s: {failureReason}";
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private bool RefreshVehicleFootprintCache(out string failureReason)
-    {
-        failureReason = null;
-        if (!TryBuildVehicleFootprintShape(transform, out tugFootprintShape))
-        {
-            tugFootprintShapeValid = false;
-            failureReason = "The cargo tug has no BoxCollider footprint.";
-            return false;
-        }
-
-        tugFootprintShapeValid = true;
-        return true;
-    }
-
-    private static bool TryBuildVehicleFootprintShape(
-        Transform vehicleRoot,
-        out VehicleFootprintShape shape)
-    {
-        shape = default;
-        if (vehicleRoot == null)
-            return false;
-
-        BoxCollider boxCollider =
-            vehicleRoot.GetComponentInChildren<BoxCollider>(true);
-
-        if (boxCollider == null)
-            return false;
-
-        Vector3 worldCenter =
-            boxCollider.transform.TransformPoint(boxCollider.center);
-        Vector3 localCenter =
-            Quaternion.Inverse(vehicleRoot.rotation) *
-            (worldCenter - vehicleRoot.position);
-        Quaternion localRotation =
-            Quaternion.Inverse(vehicleRoot.rotation) *
-            boxCollider.transform.rotation;
-        Vector3 colliderScale = boxCollider.transform.lossyScale;
-
-        shape.LocalCenter = localCenter;
-        shape.LocalRotation = localRotation;
-        shape.HalfWidth = Mathf.Abs(
-            boxCollider.size.x * colliderScale.x) * 0.5f;
-        shape.HalfLength = Mathf.Abs(
-            boxCollider.size.z * colliderScale.z) * 0.5f;
-
-        return shape.HalfWidth > 0.001f &&
-               shape.HalfLength > 0.001f;
-    }
-
-    private bool IsOrientedFootprintClear(
-        Vector3 rootPosition,
-        Quaternion rootRotation,
-        VehicleFootprintShape shape,
-        out string failureReason)
-    {
-        failureReason = null;
-
-        Vector3 center = rootPosition + rootRotation * shape.LocalCenter;
-        Quaternion footprintRotation = rootRotation * shape.LocalRotation;
-        Vector3 axisX = footprintRotation * Vector3.right;
-        Vector3 axisZ = footprintRotation * Vector3.forward;
-        axisX.y = 0f;
-        axisZ.y = 0f;
-
-        if (axisX.sqrMagnitude < 0.0001f ||
-            axisZ.sqrMagnitude < 0.0001f)
-        {
-            failureReason = "Footprint orientation is degenerate.";
-            return false;
-        }
-
-        axisX.Normalize();
-        axisZ.Normalize();
-
-        float extentX =
-            Mathf.Abs(axisX.x) * shape.HalfWidth +
-            Mathf.Abs(axisZ.x) * shape.HalfLength;
-        float extentZ =
-            Mathf.Abs(axisX.z) * shape.HalfWidth +
-            Mathf.Abs(axisZ.z) * shape.HalfLength;
-
-        float cellSize = GetGridCellSize();
-        Vector3 gridOrigin = gridManager.transform.position;
-        float gridMaxX = gridOrigin.x + gridManager.Width * cellSize;
-        float gridMaxZ = gridOrigin.z + gridManager.Height * cellSize;
-
-        if (center.x - extentX < gridOrigin.x - 0.001f ||
-            center.x + extentX > gridMaxX + 0.001f ||
-            center.z - extentZ < gridOrigin.z - 0.001f ||
-            center.z + extentZ > gridMaxZ + 0.001f)
-        {
-            failureReason = "Vehicle footprint extends outside the grid bounds.";
-            return false;
-        }
-
-        int minX = Mathf.Clamp(
-            Mathf.FloorToInt(
-                (center.x - extentX - gridOrigin.x) / cellSize) - 1,
-            0,
-            gridManager.Width - 1);
-        int maxX = Mathf.Clamp(
-            Mathf.FloorToInt(
-                (center.x + extentX - gridOrigin.x) / cellSize) + 1,
-            0,
-            gridManager.Width - 1);
-        int minZ = Mathf.Clamp(
-            Mathf.FloorToInt(
-                (center.z - extentZ - gridOrigin.z) / cellSize) - 1,
-            0,
-            gridManager.Height - 1);
-        int maxZ = Mathf.Clamp(
-            Mathf.FloorToInt(
-                (center.z + extentZ - gridOrigin.z) / cellSize) + 1,
-            0,
-            gridManager.Height - 1);
-
-        float halfCell = cellSize * 0.5f;
-        for (int x = minX; x <= maxX; x++)
-        {
-            for (int z = minZ; z <= maxZ; z++)
-            {
-                Vector2Int cell = new Vector2Int(x, z);
-                Vector3 cellCenter = gridManager.GridToWorldCenter(cell);
-                float deltaX = cellCenter.x - center.x;
-                float deltaZ = cellCenter.z - center.z;
-
-                bool overlaps =
-                    Mathf.Abs(deltaX) <=
-                        halfCell +
-                        shape.HalfWidth * Mathf.Abs(axisX.x) +
-                        shape.HalfLength * Mathf.Abs(axisZ.x) &&
-                    Mathf.Abs(deltaZ) <=
-                        halfCell +
-                        shape.HalfWidth * Mathf.Abs(axisX.z) +
-                        shape.HalfLength * Mathf.Abs(axisZ.z) &&
-                    Mathf.Abs(deltaX * axisX.x + deltaZ * axisX.z) <=
-                        shape.HalfWidth +
-                        halfCell * (Mathf.Abs(axisX.x) + Mathf.Abs(axisX.z)) &&
-                    Mathf.Abs(deltaX * axisZ.x + deltaZ * axisZ.z) <=
-                        shape.HalfLength +
-                        halfCell * (Mathf.Abs(axisZ.x) + Mathf.Abs(axisZ.z));
-
-                if (!overlaps)
-                    continue;
-
-                if (!IsRouteCellClear(cell, out string cellFailure))
-                {
-                    failureReason =
-                        $"Footprint overlaps blocked grid cell {cell}: {cellFailure}";
-                    return false;
-                }
-            }
-        }
-
-        return true;
-    }
-
-    /// <summary>
-    /// Replaces only the portion of a smoothed route surrounding its first
-    /// invalid segment with a short section of the already validated A* path.
-    /// The replacement window grows on subsequent attempts if a connector
-    /// between the raw and smoothed geometry is still blocked.
-    /// </summary>
-    private bool TryRepairSmoothedPath(
-        List<Vector3> smoothedPath,
-        List<Vector3> rawCellPath,
-        out bool routeWasRepaired,
-        out string failureReason)
-    {
-        routeWasRepaired = false;
-        failureReason = null;
-
-        if (smoothedPath == null ||
-            rawCellPath == null ||
-            smoothedPath.Count < 2 ||
-            rawCellPath.Count < 2)
-        {
-            failureReason = "The smoothed or A* route is too short to repair.";
-            return false;
-        }
-
-        List<Vector3> workingPath = new List<Vector3>(smoothedPath);
-        const int maxRepairAttempts = 8;
-
-        for (int attempt = 0; attempt < maxRepairAttempts; attempt++)
-        {
-            movementPath.Clear();
-            movementPath.AddRange(workingPath);
-
-            if (IsMovementPathClear(0, out failureReason, out int failedWaypointIndex))
-            {
-                routeWasRepaired = attempt > 0;
-                if (routeWasRepaired)
-                {
-                    smoothedPath.Clear();
-                    smoothedPath.AddRange(workingPath);
-                }
-                return true;
-            }
-
-            if (failedWaypointIndex < 0 || failedWaypointIndex >= workingPath.Count)
-                return false;
-
-            Vector3 segmentStart = failedWaypointIndex > 0
-                ? workingPath[failedWaypointIndex - 1]
-                : transform.position;
-            Vector3 segmentEnd = workingPath[failedWaypointIndex];
-            Vector3 failurePoint = (segmentStart + segmentEnd) * 0.5f;
-            failurePoint.y = movementHeight;
-
-            int nearestRawIndex = FindNearestPathPointIndex(rawCellPath, failurePoint);
-            int repairRadius = 2 + attempt;
-            int rawStartIndex = Mathf.Max(0, nearestRawIndex - repairRadius);
-            int rawEndIndex = Mathf.Min(rawCellPath.Count - 1, nearestRawIndex + repairRadius);
-
-            int smoothedStartIndex =
-                FindNearestPathPointIndex(workingPath, rawCellPath[rawStartIndex]);
-            int smoothedEndIndex =
-                FindNearestPathPointIndex(workingPath, rawCellPath[rawEndIndex]);
-
-            if (smoothedEndIndex <= smoothedStartIndex)
-            {
-                failureReason =
-                    $"Local repair window was not ordered (raw {rawStartIndex}-{rawEndIndex}, " +
-                    $"smoothed {smoothedStartIndex}-{smoothedEndIndex}); expanding the repair window.";
-                continue;
-            }
-
-            List<Vector3> repairedPath = new List<Vector3>(
-                workingPath.Count + rawEndIndex - rawStartIndex + 1);
-
-            for (int i = 0; i <= smoothedStartIndex; i++)
-                AddPathPointIfDifferent(repairedPath, workingPath[i]);
-
-            for (int i = rawStartIndex; i <= rawEndIndex; i++)
-                AddPathPointIfDifferent(repairedPath, rawCellPath[i]);
-
-            for (int i = smoothedEndIndex + 1; i < workingPath.Count; i++)
-                AddPathPointIfDifferent(repairedPath, workingPath[i]);
-
-            if (repairedPath.Count >= workingPath.Count &&
-                IsPathGeometryUnchanged(workingPath, repairedPath))
-            {
-                failureReason =
-                    "Local repair did not change the route geometry; expanding the repair window.";
-                continue;
-            }
-
-            workingPath = repairedPath;
-
-            Log(
-                $"{name}: Attempting local route repair {attempt + 1}/{maxRepairAttempts}. " +
-                $"A* cells {rawStartIndex}-{rawEndIndex}; smoothed waypoints " +
-                $"{smoothedStartIndex}-{smoothedEndIndex}.",
-                this);
-        }
-
-        movementPath.Clear();
-        movementPath.AddRange(workingPath);
-
-        if (IsMovementPathClear(0, out failureReason))
-        {
-            routeWasRepaired = true;
-            smoothedPath.Clear();
-            smoothedPath.AddRange(workingPath);
-            return true;
-        }
-
-        return false;
-    }
-
-    private int FindNearestPathPointIndex(
-        List<Vector3> path,
-        Vector3 point)
-    {
-        int nearestIndex = 0;
-        float nearestDistance = float.MaxValue;
-
-        for (int i = 0; i < path.Count; i++)
-        {
-            float distance = (path[i] - point).sqrMagnitude;
-            if (distance < nearestDistance)
-            {
-                nearestDistance = distance;
-                nearestIndex = i;
-            }
-        }
-
-        return nearestIndex;
-    }
-
-    private void AddPathPointIfDifferent(List<Vector3> path, Vector3 point)
-    {
-        point.y = movementHeight;
-
-        if (path.Count > 0 &&
-            HorizontalDistance(path[path.Count - 1], point) < 0.01f)
-        {
-            return;
-        }
-
-        path.Add(point);
-    }
-
-    private bool IsPathGeometryUnchanged(
-        List<Vector3> original,
-        List<Vector3> candidate)
-    {
-        if (original.Count != candidate.Count)
-            return false;
-
-        for (int i = 0; i < original.Count; i++)
-        {
-            if (HorizontalDistance(original[i], candidate[i]) > 0.001f)
-                return false;
-        }
-
-        return true;
-    }
-
-    private bool IsMovementSegmentClear(
-        Vector3 from,
-        Vector3 to,
-        out string failureReason)
-    {
-        failureReason = null;
-
-        float cellSize = GetGridCellSize();
-        if (cellSize <= 0.001f)
-        {
-            failureReason = $"Invalid grid cell size: {cellSize}.";
-            return false;
-        }
-
-        float distance = HorizontalDistance(from, to);
-        int sampleCount = Mathf.Max(
-            1,
-            Mathf.CeilToInt(distance / (cellSize * 0.25f)));
-
-        Vector2Int previousCell = gridManager.WorldToGrid(from);
-        if (!IsRouteCellClear(previousCell, out failureReason))
-        {
-            failureReason = $"Start sample cell {previousCell}: {failureReason}";
-            return false;
-        }
-
-        for (int i = 1; i <= sampleCount; i++)
-        {
-            Vector3 sample = Vector3.Lerp(from, to, i / (float)sampleCount);
-            Vector2Int cell = gridManager.WorldToGrid(sample);
-
-            if (!IsRouteCellClear(cell, out failureReason))
-            {
-                failureReason = $"Sample {i}/{sampleCount}, cell {cell}: {failureReason}";
-                return false;
-            }
-
-            if (cell != previousCell)
-            {
-                int deltaX = cell.x - previousCell.x;
-                int deltaY = cell.y - previousCell.y;
-
-                // With quarter-cell sampling these should be adjacent. Keep
-                // the guard so unusual grid transforms fail safely.
-                if (Mathf.Abs(deltaX) > 1 || Mathf.Abs(deltaY) > 1)
-                {
-                    failureReason =
-                        $"Non-adjacent sampled cells {previousCell} -> {cell}.";
-                    return false;
-                }
-
-                if (deltaX != 0 && deltaY != 0)
-                {
-                    Vector2Int horizontalSide =
-                        previousCell + new Vector2Int(deltaX, 0);
-                    Vector2Int verticalSide =
-                        previousCell + new Vector2Int(0, deltaY);
-
-                    if (IsBlockedForDiagonal(horizontalSide, pathStart, pathTarget) ||
-                        IsBlockedForDiagonal(verticalSide, pathStart, pathTarget))
-                    {
-                        failureReason =
-                            $"Diagonal corner cut blocked between {previousCell} and {cell}; " +
-                            $"side cells {horizontalSide} / {verticalSide}.";
-                        return false;
-                    }
-                }
-            }
-
-            previousCell = cell;
-        }
-
-        return true;
-    }
-
-    private bool IsRouteCellClear(Vector2Int cell)
-    {
-        return IsRouteCellClear(cell, out _);
-    }
-
-    private bool IsRouteCellClear(Vector2Int cell, out string failureReason)
-    {
-        failureReason = null;
-
-        if (!gridManager.IsInsideGrid(cell))
-        {
-            failureReason = "Outside grid bounds.";
-            return false;
-        }
-
-        if (gridSurface.HasDynamicObstacleAt(cell))
-        {
-            failureReason = "Dynamic obstacle.";
-            return false;
-        }
-
-        if (cell == pathStart ||
-            cell == pathTarget ||
-            IsSourceOrDestinationFootprintCell(cell))
-        {
-            return true;
-        }
-
-        if (gridSurface.GetSurface(cell) == BuildSurface.Foundation)
-        {
-            failureReason = "Foundation surface.";
-            return false;
-        }
-
-        if (IsWithinFoundationOrRunwayClearance(cell))
-        {
-            failureReason = "Foundation/runway clearance.";
-            return false;
-        }
-
-        if (gridOccupancy.IsOccupied(cell))
-        {
-            failureReason = "Occupied grid cell.";
-            return false;
-        }
-
-        if (gridSurface.IsObstacle(cell))
-        {
-            failureReason = "Static obstacle.";
-            return false;
-        }
-
-        return true;
-    }
-
-    // ---------------------------------------------------------------------
-    // Movement and rotation
-    // ---------------------------------------------------------------------
 
     public void StopMovement()
     {
