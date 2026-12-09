@@ -58,6 +58,10 @@ public class AirportPassengerBusController : MonoBehaviour
         new HashSet<AirlinePassengerAgent>();
     private readonly HashSet<AirlinePassengerAgent> assignedPassengerSet =
         new HashSet<AirlinePassengerAgent>();
+    private readonly Queue<AirlinePassengerAgent> readyPassengers =
+        new Queue<AirlinePassengerAgent>();
+    private readonly HashSet<AirlinePassengerAgent> readyPassengerSet =
+        new HashSet<AirlinePassengerAgent>();
     private readonly List<Transform> leftSideBusDoors = new List<Transform>();
     private readonly List<Transform> rightSideBusDoors = new List<Transform>();
     private readonly List<Transform> selectedBusDoors = new List<Transform>();
@@ -144,6 +148,9 @@ public class AirportPassengerBusController : MonoBehaviour
         if (!activeBuses.Contains(this))
             activeBuses.Add(this);
 
+        for (int i = 0; i < assignedPassengers.Count; i++)
+            SubscribeToPassengerReadiness(assignedPassengers[i]);
+
         if (hasStarted &&
             AirportPassengerBusDispatcher.Instance != null)
             AirportPassengerBusDispatcher.Instance.RegisterBus(this);
@@ -161,6 +168,7 @@ public class AirportPassengerBusController : MonoBehaviour
     private void OnDisable()
     {
         activeBuses.Remove(this);
+        UnsubscribeFromPassengerReadiness();
 
         if (AirportPassengerBusDispatcher.Instance != null)
             AirportPassengerBusDispatcher.Instance.UnregisterBus(this);
@@ -931,9 +939,81 @@ public class AirportPassengerBusController : MonoBehaviour
             assignedPassengers.Add(passenger);
             passengerJourneys[passenger] =
                 passenger.GetComponent<PassengerJourneyController>();
+
+            SubscribeToPassengerReadiness(passenger);
         }
 
         passengerSourceSyncedCount = sourceCount;
+    }
+
+    private void SubscribeToPassengerReadiness(
+        AirlinePassengerAgent passenger)
+    {
+        if (passenger == null)
+            return;
+
+        passenger.ReachedBusStop -= HandlePassengerReachedBusStop;
+        passenger.ReachedBusStop += HandlePassengerReachedBusStop;
+
+        // A passenger can reach the stop before the live source is synced.
+        // Capture that case so the event-driven queue cannot miss them.
+        if (passenger.CanBoardBus)
+            QueueReadyPassenger(passenger);
+    }
+
+    private void HandlePassengerReachedBusStop(
+        AirlinePassengerAgent passenger)
+    {
+        QueueReadyPassenger(passenger);
+    }
+
+    private void QueueReadyPassenger(AirlinePassengerAgent passenger)
+    {
+        if (passenger == null ||
+            !assignedPassengerSet.Contains(passenger) ||
+            deliveredPassengers.Contains(passenger) ||
+            onboardPassengerSet.Contains(passenger) ||
+            !passenger.CanBoardBus ||
+            !readyPassengerSet.Add(passenger))
+            return;
+
+        readyPassengers.Enqueue(passenger);
+    }
+
+    private bool TryGetNextReadyPassenger(
+        out AirlinePassengerAgent passengerToBoard)
+    {
+        while (readyPassengers.Count > 0)
+        {
+            AirlinePassengerAgent candidate = readyPassengers.Dequeue();
+            readyPassengerSet.Remove(candidate);
+
+            if (candidate == null ||
+                !assignedPassengerSet.Contains(candidate) ||
+                deliveredPassengers.Contains(candidate) ||
+                onboardPassengerSet.Contains(candidate) ||
+                !candidate.CanBoardBus)
+                continue;
+
+            passengerToBoard = candidate;
+            return true;
+        }
+
+        passengerToBoard = null;
+        return false;
+    }
+
+    private void UnsubscribeFromPassengerReadiness()
+    {
+        for (int i = 0; i < assignedPassengers.Count; i++)
+        {
+            AirlinePassengerAgent passenger = assignedPassengers[i];
+            if (passenger != null)
+                passenger.ReachedBusStop -= HandlePassengerReachedBusStop;
+        }
+
+        readyPassengers.Clear();
+        readyPassengerSet.Clear();
     }
 
     private void UpdatePassengerLoading()
@@ -948,22 +1028,8 @@ public class AirportPassengerBusController : MonoBehaviour
         if (boardingIntervalRemaining > 0f)
             return;
 
-        AirlinePassengerAgent passengerToBoard = null;
-
-        for (int i = 0; i < assignedPassengers.Count; i++)
-        {
-            AirlinePassengerAgent passenger = assignedPassengers[i];
-            if (passenger != null &&
-                !deliveredPassengers.Contains(passenger) &&
-                !onboardPassengerSet.Contains(passenger) &&
-                passenger.CanBoardBus)
-            {
-                passengerToBoard = passenger;
-                break;
-            }
-        }
-
-        if (passengerToBoard != null)
+        if (TryGetNextReadyPassenger(
+                out AirlinePassengerAgent passengerToBoard))
         {
             passengerToBoard.PauseWaitingForBusNeedsForBoarding();
             passengerToBoard.BeginBoarding();
@@ -1075,21 +1141,8 @@ public class AirportPassengerBusController : MonoBehaviour
         if (boardingIntervalRemaining > 0f)
             return;
 
-        AirlinePassengerAgent passengerToBoard = null;
-        for (int i = 0; i < assignedPassengers.Count; i++)
-        {
-            AirlinePassengerAgent passenger = assignedPassengers[i];
-            if (passenger != null &&
-                !deliveredPassengers.Contains(passenger) &&
-                !onboardPassengerSet.Contains(passenger) &&
-                passenger.CanBoardBus)
-            {
-                passengerToBoard = passenger;
-                break;
-            }
-        }
-
-        if (passengerToBoard != null)
+        if (TryGetNextReadyPassenger(
+                out AirlinePassengerAgent passengerToBoard))
         {
             passengerToBoard.PauseWaitingForBusNeedsForBoarding();
             passengerToBoard.BeginBoarding();
@@ -1504,6 +1557,7 @@ public class AirportPassengerBusController : MonoBehaviour
 
     private void FinishAssignment()
     {
+        UnsubscribeFromPassengerReadiness();
         assignedPassengers.Clear();
         assignedPassengerSet.Clear();
         onboardPassengers.Clear();
