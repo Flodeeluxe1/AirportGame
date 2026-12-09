@@ -55,8 +55,45 @@ public class GuidedCargoTrailerFollower : MonoBehaviour
     private bool hasExplicitTrailerSet;
     private float pendingSimulationTime;
 
-    public int AttachedTrailerCount =>
-        trailers.FindAll(item => item != null).Count;
+    public int AttachedTrailerCount
+    {
+        get
+        {
+            int count = 0;
+            for (int i = 0; i < trailers.Count; i++)
+            {
+                if (trailers[i] != null)
+                    count++;
+            }
+
+            return count;
+        }
+    }
+
+    /// <summary>
+    /// Number of slots in the configured trailer chain, including any
+    /// temporarily missing references. Use GetAttachedTrailer to inspect
+    /// individual entries.
+    /// </summary>
+    public int TrailerChainSlotCount => trailers.Count;
+
+    public Transform TugHitchPoint => tugHitchPoint;
+    public float HitchToTrailerDistance => hitchToTrailerDistance;
+    public float TrailerToTrailerDistance => trailerToTrailerDistance;
+    public float TrailerFollowSpeed => followSpeed;
+    public float TrailerRotationSpeed => rotationSpeed;
+
+    /// <summary>
+    /// Returns the attached trailer at the requested chain index, or null
+    /// when the index is outside the chain or that slot is currently empty.
+    /// </summary>
+    public Transform GetAttachedTrailer(int index)
+    {
+        if (index < 0 || index >= trailers.Count)
+            return null;
+
+        return trailers[index];
+    }
 
     public int CargoCapacityPerTrailer =>
         Mathf.Max(1, cargoCapacityPerTrailer);
