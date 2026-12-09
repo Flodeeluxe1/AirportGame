@@ -2,6 +2,26 @@
 using System.Collections.Generic;
 using UnityEngine;
 
+public struct TrailerPathPose
+{
+    public int TrailerIndex;
+    public float SimulationTime;
+    public Vector3 Position;
+    public Quaternion Rotation;
+
+    public TrailerPathPose(
+        int trailerIndex,
+        float simulationTime,
+        Vector3 position,
+        Quaternion rotation)
+    {
+        TrailerIndex = trailerIndex;
+        SimulationTime = simulationTime;
+        Position = position;
+        Rotation = rotation;
+    }
+}
+
 [DisallowMultipleComponent]
 public class GuidedCargoTrailerFollower : MonoBehaviour
 {
@@ -54,6 +74,11 @@ public class GuidedCargoTrailerFollower : MonoBehaviour
 
     private bool hasExplicitTrailerSet;
     private float pendingSimulationTime;
+
+    // Reused buffers for non-mutating route prediction.
+    private Vector3[] simulatedTrailerPositions = new Vector3[0];
+    private Quaternion[] simulatedTrailerRotations = new Quaternion[0];
+    private float[] simulatedTrailerHeights = new float[0];
 
     public int AttachedTrailerCount
     {
@@ -350,6 +375,231 @@ public class GuidedCargoTrailerFollower : MonoBehaviour
                 targetRotation,
                 rotationLerp
             );
+        }
+    }
+
+    /// <summary>
+    /// Predicts the trailer chain while the tug follows a candidate route.
+    /// The simulation mirrors the current forward-only tug movement and
+    /// GuidedCargoTrailerFollower update equations without moving scene objects.
+    /// Results are appended to the caller's reusable list.
+    /// </summary>
+    public bool TrySimulateRoute(
+        List<Vector3> tugPath,
+        float tugMovementSpeed,
+        float tugRotationSpeed,
+        float waypointArrivalDistance,
+        float simulationStep,
+        List<TrailerPathPose> predictedPoses,
+        out string failureReason)
+    {
+        failureReason = null;
+
+        if (tugPath == null || tugPath.Count == 0)
+        {
+            failureReason = "The tug route is empty.";
+            return false;
+        }
+
+        if (predictedPoses == null)
+        {
+            failureReason = "The predicted-pose output list is null.";
+            return false;
+        }
+
+        if (tugHitchPoint == null)
+        {
+            failureReason = "The tug hitch point is not assigned.";
+            return false;
+        }
+
+        int trailerCount = trailers.Count;
+        if (trailerCount == 0)
+        {
+            predictedPoses.Clear();
+            return true;
+        }
+
+        EnsureSimulationBuffers(trailerCount);
+        predictedPoses.Clear();
+
+        for (int i = 0; i < trailerCount; i++)
+        {
+            Transform currentTrailer = trailers[i];
+            simulatedTrailerPositions[i] = currentTrailer != null
+                ? currentTrailer.position
+                : Vector3.zero;
+            simulatedTrailerRotations[i] = currentTrailer != null
+                ? currentTrailer.rotation
+                : Quaternion.identity;
+            simulatedTrailerHeights[i] = currentTrailer != null
+                ? currentTrailer.position.y
+                : 0f;
+        }
+
+        Vector3 tugPosition = transform.position;
+        Quaternion tugRotation = transform.rotation;
+        Vector3 hitchOffset = Quaternion.Inverse(transform.rotation) *
+            (tugHitchPoint.position - transform.position);
+
+        float stepDuration = Mathf.Clamp(simulationStep, 0.02f, 0.1f);
+        float speed = Mathf.Max(0.1f, tugMovementSpeed);
+        float turnSpeed = Mathf.Max(0.1f, tugRotationSpeed);
+        float arrivalDistance = Mathf.Max(0.001f, waypointArrivalDistance);
+        float simulationTime = 0f;
+        int waypointIndex = 0;
+        const int maximumSimulationSteps = 10000;
+
+        AppendPredictedTrailerPoses(
+            predictedPoses,
+            simulationTime,
+            trailerCount);
+
+        for (int stepIndex = 0;
+             waypointIndex < tugPath.Count && stepIndex < maximumSimulationSteps;
+             stepIndex++)
+        {
+            float remainingTime = stepDuration;
+
+            // Match AirportGroundVehicleMovement's waypoint traversal:
+            // movement is along the current segment while rotation eases
+            // independently toward that segment's direction.
+            while (remainingTime > 0.0001f && waypointIndex < tugPath.Count)
+            {
+                Vector3 waypoint = tugPath[waypointIndex];
+                Vector3 direction = waypoint - tugPosition;
+                direction.y = 0f;
+                float distance = direction.magnitude;
+
+                if (distance <= arrivalDistance)
+                {
+                    tugPosition = new Vector3(
+                        waypoint.x,
+                        tugPosition.y,
+                        waypoint.z);
+                    waypointIndex++;
+                    continue;
+                }
+
+                float timeToWaypoint = distance / speed;
+                float segmentTime = Mathf.Min(remainingTime, timeToWaypoint);
+                Quaternion targetRotation = Quaternion.LookRotation(
+                    direction.normalized,
+                    Vector3.up);
+                tugRotation = Quaternion.Slerp(
+                    tugRotation,
+                    targetRotation,
+                    Mathf.Clamp01(turnSpeed * segmentTime));
+
+                if (segmentTime >= timeToWaypoint)
+                {
+                    tugPosition = new Vector3(
+                        waypoint.x,
+                        tugPosition.y,
+                        waypoint.z);
+                    waypointIndex++;
+                }
+                else
+                {
+                    tugPosition += direction.normalized * (speed * segmentTime);
+                }
+
+                remainingTime -= segmentTime;
+            }
+
+            simulationTime += stepDuration;
+            Vector3 hitchPosition = tugPosition + tugRotation * hitchOffset;
+            UpdateSimulatedTrailerChain(stepDuration, hitchPosition);
+            AppendPredictedTrailerPoses(
+                predictedPoses,
+                simulationTime,
+                trailerCount);
+        }
+
+        if (waypointIndex < tugPath.Count)
+        {
+            predictedPoses.Clear();
+            failureReason =
+                "Trailer route simulation exceeded the 10,000-step safety limit.";
+            return false;
+        }
+
+        return true;
+    }
+
+    private void EnsureSimulationBuffers(int requiredCount)
+    {
+        if (simulatedTrailerPositions.Length == requiredCount)
+            return;
+
+        simulatedTrailerPositions = new Vector3[requiredCount];
+        simulatedTrailerRotations = new Quaternion[requiredCount];
+        simulatedTrailerHeights = new float[requiredCount];
+    }
+
+    private void UpdateSimulatedTrailerChain(
+        float deltaTime,
+        Vector3 hitchPosition)
+    {
+        for (int i = 0; i < trailers.Count; i++)
+        {
+            if (trailers[i] == null)
+                continue;
+
+            Vector3 objectInFrontPosition = i == 0
+                ? hitchPosition
+                : simulatedTrailerPositions[i - 1];
+
+            if (i > 0 && trailers[i - 1] == null)
+                continue;
+
+            Vector3 directionToFront =
+                objectInFrontPosition - simulatedTrailerPositions[i];
+            directionToFront.y = 0f;
+
+            if (directionToFront.sqrMagnitude < 0.0001f)
+                continue;
+
+            directionToFront.Normalize();
+            float spacing = i == 0
+                ? hitchToTrailerDistance
+                : trailerToTrailerDistance;
+
+            Vector3 targetPosition =
+                objectInFrontPosition - directionToFront * spacing;
+            targetPosition.y = simulatedTrailerHeights[i];
+
+            simulatedTrailerPositions[i] = Vector3.MoveTowards(
+                simulatedTrailerPositions[i],
+                targetPosition,
+                followSpeed * deltaTime);
+
+            Quaternion targetRotation = Quaternion.LookRotation(
+                directionToFront,
+                Vector3.up);
+            float rotationLerp = 1f - Mathf.Exp(-rotationSpeed * deltaTime);
+            simulatedTrailerRotations[i] = Quaternion.Slerp(
+                simulatedTrailerRotations[i],
+                targetRotation,
+                rotationLerp);
+        }
+    }
+
+    private void AppendPredictedTrailerPoses(
+        List<TrailerPathPose> output,
+        float simulationTime,
+        int trailerCount)
+    {
+        for (int i = 0; i < trailerCount; i++)
+        {
+            if (trailers[i] == null)
+                continue;
+
+            output.Add(new TrailerPathPose(
+                i,
+                simulationTime,
+                simulatedTrailerPositions[i],
+                simulatedTrailerRotations[i]));
         }
     }
 
