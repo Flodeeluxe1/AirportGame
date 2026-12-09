@@ -833,49 +833,11 @@ public class AirportGroundVehicleMovement : MonoBehaviour
 
         if (!validParkingCurve)
         {
-            // A failed final parking curve must not discard the smoothing of
-            // ordinary route corners. Try the smoothed A* path without the
-            // special final parking curve before using raw grid cell centres.
             movementPath.Clear();
-            movementPath.AddRange(smoothedPath);
-
-            if (IsMovementPathClear(0, out string smoothedFailure))
-            {
-                Log(
-                    $"{name}: No final parking curve passed validation; keeping the smoothed route without the parking curve.",
-                    this);
-            }
-            else
-            {
-                Log(
-                    $"{name}: Smoothed route rejected. Reason: {smoothedFailure}",
-                    this);
-
-                movementPath.Clear();
-                movementPath.AddRange(cellPositions);
-
-                if (movementPath.Count == 0 ||
-                    HorizontalDistance(
-                        movementPath[movementPath.Count - 1],
-                        destination) > 0.02f)
-                {
-                    movementPath.Add(destination);
-                }
-
-                if (!IsMovementPathClear(0, out string rawRouteFailure))
-                {
-                    LogWarning(
-                        $"{name}: Raw A* route also failed validation. Reason: {rawRouteFailure}\n" +
-                        "The completed route became blocked before movement. Recalculating against the current grid.",
-                        this);
-                    BeginPathSearch(pathStart, pathTarget);
-                    return;
-                }
-
-                Log(
-                    $"{name}: Both parking curves and smoothed route were blocked; using the validated grid route instead.",
-                    this);
-            }
+            Fail(
+                "No valid forward-only parking approach was found. " +
+                "All Dubins candidates failed minimum-radius or swept-footprint validation.");
+            return;
         }
 
         // Only a successfully validated route becomes the saved destination.
