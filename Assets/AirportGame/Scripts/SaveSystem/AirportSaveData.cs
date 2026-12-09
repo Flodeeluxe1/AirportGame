@@ -6,7 +6,7 @@ using UnityEngine;
 [Serializable]
 public class AirportSaveData
 {
-    public const int CurrentSchemaVersion = 12;
+    public const int CurrentSchemaVersion = 13;
 
     public int schemaVersion = CurrentSchemaVersion;
     public string saveName = "";
@@ -51,6 +51,9 @@ public class AirportSaveData
 
     public List<RoomPurposeAssignmentSaveData> roomPurposeAssignments =
         new List<RoomPurposeAssignmentSaveData>();
+
+    public List<ZoneSaveData> zones =
+        new List<ZoneSaveData>();
 
     public bool hasCustomAirportFees;
     public AirportManagementController.FeeSettings airportFeeSettings;
@@ -108,6 +111,15 @@ public class AirportSaveData
 
         if (roomPurposeAssignments == null)
             roomPurposeAssignments = new List<RoomPurposeAssignmentSaveData>();
+
+        if (zones == null)
+            zones = new List<ZoneSaveData>();
+
+        foreach (ZoneSaveData zone in zones)
+        {
+            if (zone != null && zone.cells == null)
+                zone.cells = new List<Vector2Int>();
+        }
     }
 }
 
@@ -328,4 +340,12 @@ public class ActiveAirlineContractSaveData
     public string renewedByContractId = "";
     public int renewalBasePaymentPerFlight;
     public int renewalBaseCompletionBonus;
+}
+
+[Serializable]
+public class ZoneSaveData
+{
+    public string id = "";
+    public ZoneType type;
+    public List<Vector2Int> cells = new List<Vector2Int>();
 }
