@@ -560,16 +560,19 @@ public class BuildController : MonoBehaviour
 
     private bool IsPointerOverBuildUI()
     {
-        if (buildWindow == null ||
-            buildWindow.panel == null)
-        {
+        bool hasBuildWindow =
+            buildWindow != null && buildWindow.panel != null;
+        bool hasBottomBar =
+            bottomBar != null && bottomBar.panel != null;
+
+        if (!hasBuildWindow && !hasBottomBar)
             return false;
-        }
 
         Vector2 mousePosition = GetMousePosition();
 
-        return buildWindow.worldBound.Contains(mousePosition) ||
-               (bottomBar != null &&
+        return (hasBuildWindow &&
+                buildWindow.worldBound.Contains(mousePosition)) ||
+               (hasBottomBar &&
                 bottomBar.worldBound.Contains(mousePosition));
     }
 
