@@ -692,6 +692,14 @@ public class AirportGroundVehicleMovement : MonoBehaviour
                 $"clearance: {rejectedClearance}; " +
                 $"occupied: {rejectedOccupied}; obstacles: {rejectedObstacle}.";
 
+            if (isClearanceDetourSearch)
+            {
+                diagnostic +=
+                    $" Clearance-aware detour exhausted its search with a " +
+                    $"{clearanceDetourRadius:F2}-unit tug envelope; " +
+                    $"expanded cells: {pathClosedSet.Count}.";
+            }
+
             if (logToConsole)
                 LogWarning($"{name}: PATHFINDING FAILED\n{diagnostic}", this);
 
@@ -748,11 +756,37 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         // Repair only the section around a rejected smoothed segment. The
         // original A* cells provide a known-clear local transition, while
         // unrelated corners retain their smoothed geometry.
-        if (TryRepairSmoothedPath(
-            smoothedPath,
-            cellPositions,
-            out bool routeWasRepaired,
-            out string repairFailure))
+        bool routeWasRepaired = false;
+        string repairFailure = null;
+        bool routeIsValid;
+
+        // A one-cell route can occur when a tug is already in or very near
+        // its home cell. There is no useful local section to replace, so
+        // validate that short direct route instead of treating it as a repair
+        // failure and launching an unnecessary detour search.
+        if (smoothedPath.Count < 2 || cellPositions.Count < 2)
+        {
+            movementPath.Clear();
+            movementPath.AddRange(smoothedPath);
+            routeIsValid = IsMovementPathClear(0, out repairFailure);
+            if (routeIsValid)
+            {
+                Log(
+                    $"{name}: Short route ({cellPositions.Count} A* cell(s), " +
+                    $"{smoothedPath.Count} waypoint(s)) passed direct path validation.",
+                    this);
+            }
+        }
+        else
+        {
+            routeIsValid = TryRepairSmoothedPath(
+                smoothedPath,
+                cellPositions,
+                out routeWasRepaired,
+                out repairFailure);
+        }
+
+        if (routeIsValid)
         {
             if (routeWasRepaired)
             {
@@ -778,6 +812,18 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         }
 
         bool validParkingCurve = false;
+        bool alreadyAtDestination =
+            HorizontalDistance(transform.position, destination) <= waypointArrivalDistance;
+
+        if (alreadyAtDestination)
+        {
+            movementPath.Clear();
+            movementPath.Add(destination);
+            validParkingCurve = true;
+            Log(
+                $"{name}: Already within arrival distance of the destination; skipping an unnecessary parking manoeuvre.",
+                this);
+        }
         float preferredSide = GetPreferredParkingCurveSide(smoothedPath);
         float[] parkingRadiusScales = { 1f, 1.5f, 2f, 3f, 4f };
 
@@ -922,35 +968,11 @@ public class AirportGroundVehicleMovement : MonoBehaviour
             tugShape.HalfWidth * tugShape.HalfWidth +
             tugShape.HalfLength * tugShape.HalfLength);
 
-        if (trailerFollower != null && trailerFollower.AttachedTrailerCount > 0)
-        {
-            if (!RefreshVehicleFootprintCache(out string cacheFailure))
-            {
-                Log($"{name}: Cannot build clearance-aware detour: {cacheFailure}", this);
-                return false;
-            }
-
-            for (int i = 0; i < cachedTrailerRoots.Count; i++)
-            {
-                Transform trailerRoot = cachedTrailerRoots[i];
-                if (trailerRoot == null || i >= trailerFootprintShapes.Count)
-                    continue;
-
-                VehicleFootprintShape trailerShape = trailerFootprintShapes[i];
-                float trailerRadius = Mathf.Sqrt(
-                    trailerShape.LocalCenter.x * trailerShape.LocalCenter.x +
-                    trailerShape.LocalCenter.z * trailerShape.LocalCenter.z +
-                    trailerShape.HalfWidth * trailerShape.HalfWidth +
-                    trailerShape.HalfLength * trailerShape.HalfLength);
-                float chainExtent = HorizontalDistance(transform.position, trailerRoot.position) + trailerRadius;
-                envelopeRadius = Mathf.Max(envelopeRadius, chainExtent);
-            }
-
-            // Allow a modest additional envelope for trailer swing while the
-            // tug follows a curved route. The detailed follower simulation
-            // remains the final authority for every candidate path.
-            envelopeRadius += cellSize * 0.5f;
-        }
+        // Keep the coarse A* envelope tied to the tug body only. A single
+        // circle around the entire articulated chain becomes excessively
+        // restrictive as trailers are added. Every candidate is still
+        // rejected unless the detailed follower simulation confirms that
+        // each trailer's actual predicted footprint clears the route.
 
         clearanceDetourRadius = envelopeRadius;
         isClearanceDetourSearch = true;
