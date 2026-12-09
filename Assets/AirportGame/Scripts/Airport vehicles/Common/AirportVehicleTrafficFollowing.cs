@@ -309,7 +309,7 @@ public sealed class AirportVehicleTrafficFollowing : MonoBehaviour
             : Mathf.Max(0, currentSegmentIndex - 1);
         int searchEnd = currentSegmentIndex < 0
             ? segmentLengths.Count
-            : Mathf.Min(segmentLengths.Count, currentSegmentIndex + 5);
+            : Mathf.Min(segmentLengths.Count, currentSegmentIndex + 33);
 
         FindClosestSegment(
             position, searchStart, searchEnd,
