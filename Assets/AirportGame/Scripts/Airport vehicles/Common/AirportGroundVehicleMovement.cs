@@ -907,7 +907,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         float preferredSide = GetPreferredParkingCurveSide(smoothedPath);
         // Prefer joining the final parking turn farther back along the incoming route.
         // Smaller lookbacks remain fallbacks when the earlier connection is blocked.
-        float[] parkingLookbackScales = { 2f, 3f, 4f, 1f, 1.5f };
+        float[] parkingLookbackScales = { 6f, 9f, 12f, 1f, 1.5f };
 
         Vector3 diagnosticApproach = smoothedPath.Count >= 2
             ? smoothedPath[smoothedPath.Count - 1] - smoothedPath[smoothedPath.Count - 2]
