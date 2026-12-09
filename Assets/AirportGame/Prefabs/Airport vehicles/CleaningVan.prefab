@@ -525,24 +525,34 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fc69eae5cf9a4ae4688f7ea0e4f5b528, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::AirportGroundVehicleMovement
+  logToConsole: 0
   gridManager: {fileID: 0}
   gridOccupancy: {fileID: 0}
   gridSurface: {fileID: 0}
   roadNetwork: {fileID: 0}
   taxiwayNetwork: {fileID: 0}
+  grassMovementCost: 4
+  foundationMovementCost: 1000
   tarmacMovementCost: 1
-  taxiwayMovementCost: 5
-  grassMovementCost: 10
-  foundationClearance: 1
+  taxiwayMovementCost: 16
+  runwayMovementCost: 100
+  pedestrianTarmacMovementCost: 8
+  roadMovementCost: 32
+  foundationClearance: 2
+  runwayClearance: 2
+  maxPathNodesPerFrame: 50
+  lastPathSearchFrames: 0
+  lastPathSearchExpandedCells: 0
+  lastPathSearchDequeuedNodes: 0
   movementSpeed: 3
   rotationSpeed: 5
-  waypointArrivalDistance: 0.08
+  waypointArrivalDistance: 0.05
   groundHeightOffset: 0.05
   turningRadiusInCells: 2
-  turnCurveResolution: 10
-  parkingTurnDistanceInCells: 2
-  parkingCurveResolution: 16
-  parkFacingWorldNegativeZ: 1
+  turnCurveResolution: 15
+  parkingTurnDistanceInCells: 3
+  parkingCurveResolution: 20
+  parkFacingWorldNegativeZ: 0
   isMoving: 0
   movementStatus: Idle
   routeCellCount: 0
@@ -559,14 +569,33 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8f3c1a6d9b2e4c7f8a5d0e1b6c9f2347, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::AircraftCleaningVehicleController
+  logToConsole: 0
   groundVehicleMovement: {fileID: 0}
   gameTimeManager: {fileID: 0}
+  wasteCollectionManager: {fileID: 0}
   homeParkingPoint: {fileID: 0}
   homeArrivalTolerance: 0.3
   currentStatus: Idle
   assignedAircraftName: 
   passengersToClean: 0
+  pendingWasteUnits: 0
   phaseElapsedGameSeconds: 0
+--- !u!114 &8000000000000000003
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7704799895376171895}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a9c31d7e5b824f06a1d9e3c7b2f84560, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::AirportVehicleTrafficFollowing
+  desiredFollowingDistance: 2.5
+  routeMatchTolerance: 2.5
+  acceleration: 4
+  braking: 8
 --- !u!1 &8759557518540487684
 GameObject:
   m_ObjectHideFlags: 0
@@ -693,19 +722,3 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
---- !u!114 &8000000000000000003
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 7704799895376171895}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: a9c31d7e5b824f06a1d9e3c7b2f84560, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::AirportVehicleTrafficFollowing
-  desiredFollowingDistance: 2.5
-  routeMatchTolerance: 2.5
-  acceleration: 4
-  braking: 8

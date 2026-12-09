@@ -212,6 +212,7 @@ MonoBehaviour:
     m_Bits: 64
   testBuildable: {fileID: 11400000, guid: ddb81ca5e0bcdc64c9a422c62fdb4ceb, type: 2}
   automaticFoundationWall: {fileID: 11400000, guid: b702b4b232d37094e82e8db6233be6b2, type: 2}
+  zonePlacementController: {fileID: 0}
 --- !u!4 &88094026
 Transform:
   m_ObjectHideFlags: 0
@@ -2932,6 +2933,8 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 1026707759}
+  - component: {fileID: 1026707761}
+  - component: {fileID: 1026707760}
   m_Layer: 0
   m_Name: ZoneManager
   m_TagString: Untagged
@@ -2954,6 +2957,37 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1026707760
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1026707758}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8c3f1a6d9b2e47f0a5c8d1e6b3f90472, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ZonePlacementController
+  lineWidth: 0.16
+  heightOffset: 0.08
+  securityZoneColor: {r: 0.65961903, g: 0.35283017, b: 1, a: 0.95}
+  validPreviewColor: {r: 0.2, g: 1, b: 0.35, a: 1}
+  invalidPreviewColor: {r: 1, g: 0.2, b: 0.2, a: 1}
+--- !u!114 &1026707761
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1026707758}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5d2a8c1f7e4b4936a0c5d9f2b8e61473, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ZoneManager
+  gridManager: {fileID: 728659359}
+  zones: []
 --- !u!1 &1048131943
 GameObject:
   m_ObjectHideFlags: 0

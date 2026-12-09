@@ -110,28 +110,28 @@ MonoBehaviour:
   gridSurface: {fileID: 0}
   roadNetwork: {fileID: 0}
   taxiwayNetwork: {fileID: 0}
-  grassMovementCost: 10
-  foundationMovementCost: 1
+  grassMovementCost: 4
+  foundationMovementCost: 1000
   tarmacMovementCost: 1
-  taxiwayMovementCost: 5
-  runwayMovementCost: 5
-  pedestrianTarmacMovementCost: 1
-  roadMovementCost: 5
-  foundationClearance: 1
-  runwayClearance: 1
+  taxiwayMovementCost: 16
+  runwayMovementCost: 100
+  pedestrianTarmacMovementCost: 8
+  roadMovementCost: 32
+  foundationClearance: 2
+  runwayClearance: 2
   maxPathNodesPerFrame: 50
   lastPathSearchFrames: 0
   lastPathSearchExpandedCells: 0
   lastPathSearchDequeuedNodes: 0
   movementSpeed: 3
   rotationSpeed: 5
-  waypointArrivalDistance: 0.08
+  waypointArrivalDistance: 0.05
   groundHeightOffset: 0.05
   turningRadiusInCells: 2
-  turnCurveResolution: 10
-  parkingTurnDistanceInCells: 2
-  parkingCurveResolution: 16
-  parkFacingWorldNegativeZ: 1
+  turnCurveResolution: 15
+  parkingTurnDistanceInCells: 3
+  parkingCurveResolution: 20
+  parkFacingWorldNegativeZ: 0
   isMoving: 0
   movementStatus: Idle
   routeCellCount: 0

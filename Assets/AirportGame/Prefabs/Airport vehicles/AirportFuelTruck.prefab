@@ -107,23 +107,33 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fc69eae5cf9a4ae4688f7ea0e4f5b528, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::AirportGroundVehicleMovement
+  logToConsole: 0
   gridManager: {fileID: 0}
   gridOccupancy: {fileID: 0}
   gridSurface: {fileID: 0}
   roadNetwork: {fileID: 0}
   taxiwayNetwork: {fileID: 0}
+  grassMovementCost: 4
+  foundationMovementCost: 1000
   tarmacMovementCost: 1
-  taxiwayMovementCost: 5
-  grassMovementCost: 10
-  foundationClearance: 1
+  taxiwayMovementCost: 16
+  runwayMovementCost: 100
+  pedestrianTarmacMovementCost: 8
+  roadMovementCost: 32
+  foundationClearance: 2
+  runwayClearance: 2
+  maxPathNodesPerFrame: 50
+  lastPathSearchFrames: 0
+  lastPathSearchExpandedCells: 0
+  lastPathSearchDequeuedNodes: 0
   movementSpeed: 3
   rotationSpeed: 5
-  waypointArrivalDistance: 0.08
+  waypointArrivalDistance: 0.05
   groundHeightOffset: 0.05
   turningRadiusInCells: 2
-  turnCurveResolution: 10
-  parkingTurnDistanceInCells: 2
-  parkingCurveResolution: 16
+  turnCurveResolution: 15
+  parkingTurnDistanceInCells: 3
+  parkingCurveResolution: 20
   parkFacingWorldNegativeZ: 0
   isMoving: 0
   movementStatus: Idle
@@ -141,6 +151,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d9a5c7e31b4f4e3a8c2d6f7091b5e4a7, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::AirportFuelTruckController
+  logToConsole: 0
   groundVehicleMovement: {fileID: 0}
   truckFuelCapacityLitres: 3000
   currentTruckFuelLitres: 3000
