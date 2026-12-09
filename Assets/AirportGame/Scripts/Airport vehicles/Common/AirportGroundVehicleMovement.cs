@@ -960,6 +960,13 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         pathClosedSet.Clear();
         clearanceCache.Clear();
         pathInsertionOrder = 0;
+        pathSearchFrames = 0;
+        pathSearchDequeuedNodes = 0;
+        rejectedOutOfBounds = 0;
+        rejectedFoundation = 0;
+        rejectedClearance = 0;
+        rejectedOccupied = 0;
+        rejectedObstacle = 0;
         pathMinimumMovementCost = GetMinimumMovementCost();
         pathGScore[pathStart] = 0;
         EnqueuePathNode(new VehicleOpenNode(
