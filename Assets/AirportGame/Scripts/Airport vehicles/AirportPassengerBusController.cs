@@ -49,6 +49,11 @@ public class AirportPassengerBusController : MonoBehaviour
         new List<AirlinePassengerAgent>();
     private readonly List<AirlinePassengerAgent> onboardPassengers =
         new List<AirlinePassengerAgent>();
+    private readonly HashSet<AirlinePassengerAgent> onboardPassengerSet =
+        new HashSet<AirlinePassengerAgent>();
+    private readonly Dictionary<AirlinePassengerAgent, PassengerJourneyController>
+        passengerJourneys =
+            new Dictionary<AirlinePassengerAgent, PassengerJourneyController>();
     private readonly HashSet<AirlinePassengerAgent> deliveredPassengers =
         new HashSet<AirlinePassengerAgent>();
     private readonly HashSet<AirlinePassengerAgent> assignedPassengerSet =
@@ -297,7 +302,9 @@ public class AirportPassengerBusController : MonoBehaviour
         nextDisembarkingDoorIndex = 0;
         CacheBusDoors();
         onboardPassengers.Clear();
+        onboardPassengerSet.Clear();
         deliveredPassengers.Clear();
+        passengerJourneys.Clear();
         passengerSource = passengers;
         passengerSourceSyncedCount = 0;
         nextRuntimeCountsRefreshTime = 0d;
@@ -490,7 +497,9 @@ public class AirportPassengerBusController : MonoBehaviour
         nextDisembarkingDoorIndex = 0;
         CacheBusDoors();
         onboardPassengers.Clear();
+        onboardPassengerSet.Clear();
         deliveredPassengers.Clear();
+        passengerJourneys.Clear();
         SyncPassengerSource();
 
         if (!groundVehicleMovement.MoveTo(
@@ -920,6 +929,8 @@ public class AirportPassengerBusController : MonoBehaviour
             }
 
             assignedPassengers.Add(passenger);
+            passengerJourneys[passenger] =
+                passenger.GetComponent<PassengerJourneyController>();
         }
 
         passengerSourceSyncedCount = sourceCount;
@@ -944,7 +955,7 @@ public class AirportPassengerBusController : MonoBehaviour
             AirlinePassengerAgent passenger = assignedPassengers[i];
             if (passenger != null &&
                 !deliveredPassengers.Contains(passenger) &&
-                !onboardPassengers.Contains(passenger) &&
+                !onboardPassengerSet.Contains(passenger) &&
                 passenger.CanBoardBus)
             {
                 passengerToBoard = passenger;
@@ -969,6 +980,7 @@ public class AirportPassengerBusController : MonoBehaviour
             if (passengerToBoard.BoardBus(transform, boardingDoor))
             {
                 onboardPassengers.Add(passengerToBoard);
+                onboardPassengerSet.Add(passengerToBoard);
                 boardingIntervalRemaining = passengerBoardingIntervalSeconds;
             }
             else
@@ -1043,8 +1055,9 @@ public class AirportPassengerBusController : MonoBehaviour
             passenger.State == AirlinePassengerAgent.JourneyState.Abandoned)
             return false;
 
-        PassengerJourneyController journey =
-            passenger.GetComponent<PassengerJourneyController>();
+        if (!passengerJourneys.TryGetValue(
+                passenger, out PassengerJourneyController journey))
+            return false;
 
         return journey != null &&
                journey.Direction == PassengerJourneyController.JourneyDirection.Departure;
@@ -1201,6 +1214,7 @@ public class AirportPassengerBusController : MonoBehaviour
         AirlinePassengerAgent passenger = onboardPassengers[0];
         if (passenger == null)
         {
+            onboardPassengerSet.Remove(passenger);
             onboardPassengers.RemoveAt(0);
             disembarkingIntervalRemaining = 0f;
             return;
@@ -1215,6 +1229,7 @@ public class AirportPassengerBusController : MonoBehaviour
                 disembarkPosition, terminalPickupBuilding))
         {
             onboardPassengers.RemoveAt(0);
+            onboardPassengerSet.Remove(passenger);
             deliveredPassengers.Add(passenger);
             passengersDelivered++;
             PassengerDeliveredToTerminal?.Invoke(this, passenger);
@@ -1489,7 +1504,9 @@ public class AirportPassengerBusController : MonoBehaviour
         assignedPassengers.Clear();
         assignedPassengerSet.Clear();
         onboardPassengers.Clear();
+        onboardPassengerSet.Clear();
         deliveredPassengers.Clear();
+        passengerJourneys.Clear();
         passengerSource = null;
         passengerSourceSyncedCount = 0;
         nextRuntimeCountsRefreshTime = 0d;
@@ -1540,6 +1557,7 @@ public class AirportPassengerBusController : MonoBehaviour
         }
 
         onboardPassengers.Clear();
+        onboardPassengerSet.Clear();
         deliveredPassengers.Clear();
         passengersDelivered = 0;
         AirportPassengerBusDispatcher.Instance?.NotifyBusJobFailed(this);
