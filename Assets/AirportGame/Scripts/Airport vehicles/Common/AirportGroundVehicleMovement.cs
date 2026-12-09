@@ -363,6 +363,9 @@ public class AirportGroundVehicleMovement : MonoBehaviour
                 : ResolveFootprintOwner(targetCell);
 
         BeginPathSearch(startCell, targetCell);
+        if (movementStatus.StartsWith("Failed:"))
+            TryStartNextParkingApproachSearch(movementStatus);
+
         return !movementStatus.StartsWith("Failed:");
     }
 
