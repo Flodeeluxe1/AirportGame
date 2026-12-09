@@ -1520,21 +1520,26 @@ public class AirportGroundVehicleMovement : MonoBehaviour
             this);
 
         const int maximumCandidateAttempts = 6;
+        const float turnChangePenaltyInRadii = 1.5f;
         for (int attempt = 0; attempt < maximumCandidateAttempts; attempt++)
         {
             int bestCandidateIndex = -1;
-            float bestLength = float.PositiveInfinity;
+            float bestScore = float.PositiveInfinity;
 
             for (int i = 0; i < dubinsCandidates.Length; i++)
             {
-                if (!dubinsCandidateValid[i] ||
-                    dubinsCandidateTried[i] ||
-                    dubinsCandidates[i].TotalLength >= bestLength)
-                {
+                if (!dubinsCandidateValid[i] || dubinsCandidateTried[i])
                     continue;
-                }
 
-                bestLength = dubinsCandidates[i].TotalLength;
+                DubinsCandidate option = dubinsCandidates[i];
+                int turnChanges = GetDubinsTurnChangeCount(option);
+                float candidateScore =
+                    option.TotalLength + turnChanges * turnChangePenaltyInRadii;
+
+                if (candidateScore >= bestScore)
+                    continue;
+
+                bestScore = candidateScore;
                 bestCandidateIndex = i;
             }
 
@@ -1599,6 +1604,8 @@ public class AirportGroundVehicleMovement : MonoBehaviour
                 $"{name}: DUBINS CANDIDATE {attempt + 1}. Type: " +
                 $"{candidate.First}{candidate.Second}{candidate.Third}; " +
                 $"length: {candidate.TotalLength * radius:F2}; " +
+                $"turn changes: {GetDubinsTurnChangeCount(candidate)}; " +
+                $"score: {bestScore:F2}; " +
                 $"radius valid: {radiusValid}; path clear: {pathClear}; " +
                 $"radius failure: {(radiusValid ? "None" : radiusFailure)}; " +
                 $"path failure: {(pathClear ? "None" : pathFailure)}.",
@@ -1622,6 +1629,40 @@ public class AirportGroundVehicleMovement : MonoBehaviour
             $"{name}: FINAL PARKING BUILD FAILED: no forward-only Dubins candidate " +
             "satisfied the turning-radius and grid-clearance checks.",
             this);
+    }
+
+    private static int GetDubinsTurnChangeCount(DubinsCandidate candidate)
+    {
+        int changes = 0;
+        char previousTurn = '\0';
+
+        if (candidate.FirstLength > 0.0001f)
+            previousTurn = candidate.First;
+
+        if (candidate.SecondLength > 0.0001f)
+        {
+            if (previousTurn != '\0' &&
+                candidate.Second != 'S' &&
+                candidate.Second != previousTurn)
+            {
+                changes++;
+            }
+
+            if (candidate.Second != 'S')
+                previousTurn = candidate.Second;
+        }
+
+        if (candidate.ThirdLength > 0.0001f)
+        {
+            if (previousTurn != '\0' &&
+                candidate.Third != 'S' &&
+                candidate.Third != previousTurn)
+            {
+                changes++;
+            }
+        }
+
+        return changes;
     }
 
     private static float Mod2Pi(float angle)
