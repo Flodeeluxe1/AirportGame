@@ -1267,6 +1267,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         float requiredCurveSpan = 0f;
         float approachAngle = 0f;
         bool foundEnoughCurveSpace = false;
+        float minimumRadius = cellSize * minimumParkingTurningRadiusInCells;
 
         // Walk the curve entry farther back along the existing route until
         // the entry-to-alignment span is large enough for the requested
@@ -1293,7 +1294,6 @@ public class AirportGroundVehicleMovement : MonoBehaviour
             curveLength = HorizontalDistance(entryPoint, alignmentPoint);
             approachAngle = Vector3.Angle(approachDirection, parkingDirection);
 
-            float minimumRadius = cellSize * minimumParkingTurningRadiusInCells;
             float halfAngleSin = Mathf.Sin(approachAngle * 0.5f * Mathf.Deg2Rad);
             requiredCurveSpan = minimumRadius * Mathf.Max(1.5f, 3f * halfAngleSin);
 
