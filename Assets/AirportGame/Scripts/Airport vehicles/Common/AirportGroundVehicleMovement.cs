@@ -1699,7 +1699,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
             else
             {
                 float sampleHeading =
-                    startHeading - normalizedizedLength(normalizedLength, fraction);
+                    startHeading - normalizedLength * fraction;
                 sample = segmentStart + new Vector3(
                     radius * (Mathf.Sin(startHeading) - Mathf.Sin(sampleHeading)),
                     0f,
