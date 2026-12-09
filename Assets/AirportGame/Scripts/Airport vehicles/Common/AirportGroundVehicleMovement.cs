@@ -2064,14 +2064,38 @@ public class AirportGroundVehicleMovement : MonoBehaviour
 
         float cellSize = GetGridCellSize();
         Vector3 gridOrigin = gridManager.transform.position;
-        int minX = Mathf.FloorToInt(
-            (center.x - extentX - gridOrigin.x) / cellSize) - 1;
-        int maxX = Mathf.FloorToInt(
-            (center.x + extentX - gridOrigin.x) / cellSize) + 1;
-        int minZ = Mathf.FloorToInt(
-            (center.z - extentZ - gridOrigin.z) / cellSize) - 1;
-        int maxZ = Mathf.FloorToInt(
-            (center.z + extentZ - gridOrigin.z) / cellSize) + 1;
+        float gridMaxX = gridOrigin.x + gridManager.Width * cellSize;
+        float gridMaxZ = gridOrigin.z + gridManager.Height * cellSize;
+
+        if (center.x - extentX < gridOrigin.x - 0.001f ||
+            center.x + extentX > gridMaxX + 0.001f ||
+            center.z - extentZ < gridOrigin.z - 0.001f ||
+            center.z + extentZ > gridMaxZ + 0.001f)
+        {
+            failureReason = "Vehicle footprint extends outside the grid bounds.";
+            return false;
+        }
+
+        int minX = Mathf.Clamp(
+            Mathf.FloorToInt(
+                (center.x - extentX - gridOrigin.x) / cellSize) - 1,
+            0,
+            gridManager.Width - 1);
+        int maxX = Mathf.Clamp(
+            Mathf.FloorToInt(
+                (center.x + extentX - gridOrigin.x) / cellSize) + 1,
+            0,
+            gridManager.Width - 1);
+        int minZ = Mathf.Clamp(
+            Mathf.FloorToInt(
+                (center.z - extentZ - gridOrigin.z) / cellSize) - 1,
+            0,
+            gridManager.Height - 1);
+        int maxZ = Mathf.Clamp(
+            Mathf.FloorToInt(
+                (center.z + extentZ - gridOrigin.z) / cellSize) + 1,
+            0,
+            gridManager.Height - 1);
 
         float halfCell = cellSize * 0.5f;
         for (int x = minX; x <= maxX; x++)
@@ -2079,12 +2103,6 @@ public class AirportGroundVehicleMovement : MonoBehaviour
             for (int z = minZ; z <= maxZ; z++)
             {
                 Vector2Int cell = new Vector2Int(x, z);
-                if (!gridManager.IsInsideGrid(cell))
-                {
-                    failureReason = $"Footprint extends outside the grid at cell {cell}.";
-                    return false;
-                }
-
                 Vector3 cellCenter = gridManager.GridToWorldCenter(cell);
                 float deltaX = cellCenter.x - center.x;
                 float deltaZ = cellCenter.z - center.z;
