@@ -1333,7 +1333,6 @@ public class AirportGroundVehicleMovement : MonoBehaviour
             return;
         }
 
-        float entryDistance = totalDistance - turnDistance;
         Log(
             $"{name}: FINAL PARKING CONTROL POINTS. Entry: {entryPoint}; " +
             $"approach direction: {approachDirection}; angle to parking: {approachAngle:F1} degrees; " +
