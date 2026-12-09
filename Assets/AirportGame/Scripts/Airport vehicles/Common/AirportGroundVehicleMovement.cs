@@ -74,6 +74,12 @@ public class AirportGroundVehicleMovement : MonoBehaviour
 
     private int parkingCurveStartIndex;
     private bool parkingCurveWasBuilt;
+    private readonly List<Vector3> parkingPathPrefix =
+        new List<Vector3>(256);
+    private readonly DubinsCandidate[] dubinsCandidates =
+        new DubinsCandidate[6];
+    private readonly bool[] dubinsCandidateValid = new bool[6];
+    private readonly bool[] dubinsCandidateTried = new bool[6];
 
     [Header("Runtime Status")]
     [SerializeField] private bool isMoving;
@@ -1227,22 +1233,34 @@ public class AirportGroundVehicleMovement : MonoBehaviour
             : Mathf.Sign(turnSign);
     }
 
+    private struct DubinsCandidate
+    {
+        public char First;
+        public char Second;
+        public char Third;
+        public float FirstLength;
+        public float SecondLength;
+        public float ThirdLength;
+        public float TotalLength;
+    }
+
     private void BuildFinalParkingCurve(
         List<Vector3> originalPath,
         float radiusScale,
         float lateralSide)
     {
         parkingCurveWasBuilt = false;
+
         if (originalPath == null || originalPath.Count < 2)
         {
-            Log($"{name}: FINAL PARKING BUILD FAILED: source route is null or has fewer than two points.", this);
+            Log($"{name}: FINAL PARKING BUILD FAILED: source route is too short.", this);
             return;
         }
 
         float cellSize = GetGridCellSize();
         if (cellSize <= 0.001f)
         {
-            Log($"{name}: FINAL PARKING BUILD FAILED: invalid grid cell size ({cellSize:F4}).", this);
+            Log($"{name}: FINAL PARKING BUILD FAILED: invalid grid cell size.", this);
             return;
         }
 
@@ -1251,214 +1269,458 @@ public class AirportGroundVehicleMovement : MonoBehaviour
                 ? destinationFacingTransform.forward
                 : (parkFacingWorldNegativeZ ? Vector3.back : Vector3.forward);
         parkingDirection.y = 0f;
+
         if (parkingDirection.sqrMagnitude < 0.0001f)
         {
             Log($"{name}: FINAL PARKING BUILD FAILED: parking direction is zero.", this);
             return;
         }
+
         parkingDirection.Normalize();
 
-        float alignmentDistance = cellSize * finalParkingAlignmentDistanceInCells;
-        Vector3 alignmentPoint = destination - parkingDirection * alignmentDistance;
+        float radius = cellSize * minimumParkingTurningRadiusInCells;
+        float alignmentDistance =
+            cellSize * finalParkingAlignmentDistanceInCells;
+        Vector3 alignmentPoint =
+            destination - parkingDirection * alignmentDistance;
         alignmentPoint.y = movementHeight;
 
         float totalDistance = GetPathLength(originalPath);
-        float requestedTurnDistance = cellSize * parkingTurnDistanceInCells * radiusScale;
-        float maximumTurnDistance = Mathf.Min(
+        float requestedLookback =
+            cellSize * parkingTurnDistanceInCells * radiusScale;
+        float maximumLookback = Mathf.Min(
             totalDistance * 0.8f,
             HorizontalDistance(originalPath[0], alignmentPoint) * 0.8f);
-        float turnDistance = Mathf.Min(requestedTurnDistance, maximumTurnDistance);
+        float lookback = Mathf.Min(requestedLookback, maximumLookback);
+        float entryDistance = Mathf.Max(0f, totalDistance - lookback);
 
-        Vector3 entryPoint = Vector3.zero;
-        Vector3 approachDirection = Vector3.zero;
-        float curveLength = 0f;
-        float requiredCurveSpan = 0f;
-        float approachAngle = 0f;
-        bool foundEnoughCurveSpace = false;
-        float minimumRadius = cellSize * minimumParkingTurningRadiusInCells;
+        Vector3 entryPoint = GetPointAlongMovementPath(entryDistance);
+        Vector3 pointAhead = GetPointAlongMovementPath(
+            Mathf.Min(totalDistance, entryDistance + Mathf.Max(0.1f, cellSize * 0.1f)));
+        Vector3 approachDirection = pointAhead - entryPoint;
+        approachDirection.y = 0f;
 
-        // Walk the curve entry farther back along the existing route until
-        // the entry-to-alignment span is large enough for the requested
-        // minimum radius and the actual approach angle.
-        const int maximumEntrySearchIterations = 16;
-        for (int attempt = 0; attempt < maximumEntrySearchIterations; attempt++)
+        if (approachDirection.sqrMagnitude < 0.0001f)
         {
-            entryPoint = GetPointAlongMovementPath(totalDistance - turnDistance);
-            Vector3 pointAhead = GetPointAlongMovementPath(
-                Mathf.Min(totalDistance, totalDistance - turnDistance + 0.1f));
-            approachDirection = pointAhead - entryPoint;
+            approachDirection = alignmentPoint - entryPoint;
             approachDirection.y = 0f;
-
-            if (approachDirection.sqrMagnitude < 0.0001f)
-            {
-                approachDirection = alignmentPoint - entryPoint;
-                approachDirection.y = 0f;
-            }
-
-            if (approachDirection.sqrMagnitude < 0.0001f)
-                break;
-
-            approachDirection.Normalize();
-            curveLength = HorizontalDistance(entryPoint, alignmentPoint);
-            approachAngle = Vector3.Angle(approachDirection, parkingDirection);
-
-            float halfAngleSin = Mathf.Sin(approachAngle * 0.5f * Mathf.Deg2Rad);
-            requiredCurveSpan = minimumRadius * Mathf.Max(1.5f, 3f * halfAngleSin);
-
-            if (curveLength >= requiredCurveSpan)
-            {
-                foundEnoughCurveSpace = true;
-                break;
-            }
-
-            float additionalLookback = Mathf.Max(
-                cellSize * 0.5f,
-                requiredCurveSpan - curveLength);
-            float nextTurnDistance = Mathf.Min(
-                maximumTurnDistance,
-                turnDistance + additionalLookback);
-
-            if (nextTurnDistance <= turnDistance + 0.001f)
-                break;
-
-            turnDistance = nextTurnDistance;
         }
 
-        Log(
-            $"{name}: FINAL PARKING ENTRY SEARCH. Scale: {radiusScale:F2}; side: {lateralSide:F0}; " +
-            $"route length: {totalDistance:F2}; requested initial lookback: {requestedTurnDistance:F2}; " +
-            $"selected lookback: {turnDistance:F2}; maximum lookback: {maximumTurnDistance:F2}; " +
-            $"entry: {entryPoint}; alignment: {alignmentPoint}; span: {curveLength:F2}; " +
-            $"required span: {requiredCurveSpan:F2}; approach angle: {approachAngle:F1}; " +
-            $"enough space: {foundEnoughCurveSpace}.",
-            this);
-
-        if (!foundEnoughCurveSpace)
+        if (approachDirection.sqrMagnitude < 0.0001f)
         {
-            Log(
-                $"{name}: FINAL PARKING BUILD FAILED: could not find enough entry-to-alignment space for the minimum turning radius.",
-                this);
+            Log($"{name}: FINAL PARKING BUILD FAILED: entry heading is undefined.", this);
             return;
         }
 
-        Log(
-            $"{name}: FINAL PARKING CONTROL POINTS. Entry: {entryPoint}; " +
-            $"approach direction: {approachDirection}; angle to parking: {approachAngle:F1} degrees; " +
-            $"curve length: {curveLength:F2}; required curve span: {requiredCurveSpan:F2}.",
-            this);
-        float entryDistance = totalDistance - turnDistance;
-        float distanceAlongPath = 0f;
-        movementPath.Clear();
-        movementPath.Add(originalPath[0]);
+        approachDirection.Normalize();
 
+        // Preserve the original A* route up to the exact entry pose. All
+        // candidate parking paths begin from this same preferred corridor.
+        parkingPathPrefix.Clear();
+        parkingPathPrefix.Add(originalPath[0]);
+
+        float distanceAlongPath = 0f;
         for (int i = 1; i < originalPath.Count; i++)
         {
             Vector3 previous = originalPath[i - 1];
             Vector3 current = originalPath[i];
             float segmentLength = HorizontalDistance(previous, current);
+
             if (segmentLength <= 0.0001f)
                 continue;
 
             if (distanceAlongPath + segmentLength < entryDistance)
             {
-                movementPath.Add(current);
+                AddPathPointIfDifferent(parkingPathPrefix, current);
                 distanceAlongPath += segmentLength;
                 continue;
             }
 
             float distanceIntoSegment = Mathf.Clamp(
-                entryDistance - distanceAlongPath, 0f, segmentLength);
+                entryDistance - distanceAlongPath,
+                0f,
+                segmentLength);
             Vector3 exactEntryPoint = Vector3.Lerp(
-                previous, current, distanceIntoSegment / segmentLength);
+                previous,
+                current,
+                distanceIntoSegment / segmentLength);
             exactEntryPoint.y = movementHeight;
-            if (HorizontalDistance(
-                    movementPath[movementPath.Count - 1], exactEntryPoint) > 0.01f)
-                movementPath.Add(exactEntryPoint);
+            AddPathPointIfDifferent(parkingPathPrefix, exactEntryPoint);
             break;
         }
 
-        if (movementPath.Count == 0)
-            movementPath.Add(entryPoint);
+        if (parkingPathPrefix.Count == 0)
+            parkingPathPrefix.Add(entryPoint);
         else if (HorizontalDistance(
-                     movementPath[movementPath.Count - 1], entryPoint) > 0.02f)
-            movementPath.Add(entryPoint);
+                     parkingPathPrefix[parkingPathPrefix.Count - 1],
+                     entryPoint) > 0.02f)
+            parkingPathPrefix.Add(entryPoint);
 
-        parkingCurveStartIndex = movementPath.Count - 1;
-        int prefixCount = movementPath.Count;
-        parkingCurveWasBuilt = true;
+        float startHeading = Mathf.Atan2(
+            approachDirection.z,
+            approachDirection.x);
+        float goalHeading = Mathf.Atan2(
+            parkingDirection.z,
+            parkingDirection.x);
 
-        // A fixed Bezier handle produced too much curvature on some approach
-        // angles. Search tangent-aligned handles and accept only geometry whose
-        // sampled turning radius meets the configured minimum.
-        float minimumHandle = Mathf.Max(cellSize * 0.25f, minimumRadius * 0.5f);
-        float maximumHandle = Mathf.Max(minimumHandle, curveLength * 1.25f);
-        const int handleCandidates = 24;
-        bool foundRadiusValidHandle = false;
-        float selectedHandle = 0f;
+        Vector2 normalizedDelta = new Vector2(
+            (alignmentPoint.x - entryPoint.x) / radius,
+            (alignmentPoint.z - entryPoint.z) / radius);
+        float normalizedDistance = normalizedDelta.magnitude;
+        float lineHeading = Mathf.Atan2(
+            normalizedDelta.y,
+            normalizedDelta.x);
+        float alpha = Mod2Pi(startHeading - lineHeading);
+        float beta = Mod2Pi(goalHeading - lineHeading);
 
-        for (int candidate = 0; candidate <= handleCandidates; candidate++)
+        for (int i = 0; i < dubinsCandidateValid.Length; i++)
         {
-            float fraction = candidate / (float)handleCandidates;
-            float handleLength = Mathf.Lerp(
-                minimumHandle, maximumHandle, fraction);
-            Vector3 controlPoint1 =
-                entryPoint + approachDirection * handleLength;
-            Vector3 controlPoint2 =
-                alignmentPoint - parkingDirection * handleLength;
-
-            movementPath.RemoveRange(
-                prefixCount,
-                movementPath.Count - prefixCount);
-
-            for (int i = 1; i <= parkingCurveResolution; i++)
-            {
-                float t = i / (float)parkingCurveResolution;
-                float oneMinusT = 1f - t;
-                Vector3 curvePoint =
-                    oneMinusT * oneMinusT * oneMinusT * entryPoint +
-                    3f * oneMinusT * oneMinusT * t * controlPoint1 +
-                    3f * oneMinusT * t * t * controlPoint2 +
-                    t * t * t * alignmentPoint;
-                curvePoint.y = movementHeight;
-
-                if (HorizontalDistance(
-                        movementPath[movementPath.Count - 1], curvePoint) > 0.005f)
-                    movementPath.Add(curvePoint);
-            }
-
-            if (movementPath.Count == prefixCount)
-                movementPath.Add(alignmentPoint);
-            else
-                movementPath[movementPath.Count - 1] = alignmentPoint;
-
-            if (HorizontalDistance(alignmentPoint, destination) > 0.01f)
-                movementPath.Add(destination);
-
-            if (IsParkingCurveRadiusValid(out _))
-            {
-                foundRadiusValidHandle = true;
-                selectedHandle = handleLength;
-                break;
-            }
+            dubinsCandidateValid[i] = TryCalculateDubinsCandidate(
+                i,
+                alpha,
+                beta,
+                normalizedDistance,
+                out dubinsCandidates[i]);
+            dubinsCandidateTried[i] = false;
         }
 
-        if (!foundRadiusValidHandle)
+        int validCandidateCount = 0;
+        for (int i = 0; i < dubinsCandidateValid.Length; i++)
         {
-            Log(
-                $"{name}: FINAL PARKING BUILD FAILED: no tangent-aligned curve handle " +
-                $"satisfied the {minimumRadius:F2} minimum radius.",
-                this);
-            parkingCurveWasBuilt = false;
-            return;
+            if (dubinsCandidateValid[i])
+                validCandidateCount++;
         }
 
         Log(
-            $"{name}: FINAL PARKING CURVE BUILT. Entry index: {parkingCurveStartIndex}; " +
-            $"curve samples: {parkingCurveResolution}; handle: {selectedHandle:F2}; " +
-            $"alignment point: {alignmentPoint}; " +
-            $"final straight length: {HorizontalDistance(alignmentPoint, destination):F2}; " +
-            $"total waypoints: {movementPath.Count}.",
+            $"{name}: DUBINS PARKING SEARCH. Entry: {entryPoint}; " +
+            $"approach: {approachDirection}; target: {alignmentPoint}; " +
+            $"parking direction: {parkingDirection}; radius: {radius:F2}; " +
+            $"lookback: {lookback:F2}; candidate types: {validCandidateCount}.",
             this);
+
+        const int maximumCandidateAttempts = 6;
+        for (int attempt = 0; attempt < maximumCandidateAttempts; attempt++)
+        {
+            int bestCandidateIndex = -1;
+            float bestLength = float.PositiveInfinity;
+
+            for (int i = 0; i < dubinsCandidates.Length; i++)
+            {
+                if (!dubinsCandidateValid[i] ||
+                    dubinsCandidateTried[i] ||
+                    dubinsCandidates[i].TotalLength >= bestLength)
+                {
+                    continue;
+                }
+
+                bestLength = dubinsCandidates[i].TotalLength;
+                bestCandidateIndex = i;
+            }
+
+            if (bestCandidateIndex < 0)
+                break;
+
+            dubinsCandidateTried[bestCandidateIndex] = true;
+            DubinsCandidate candidate = dubinsCandidates[bestCandidateIndex];
+
+            movementPath.Clear();
+            movementPath.AddRange(parkingPathPrefix);
+            parkingCurveStartIndex = movementPath.Count - 1;
+
+            Vector3 currentPosition = entryPoint;
+            float currentHeading = startHeading;
+            float maximumSampleSpacing = cellSize * 0.25f;
+
+            AppendDubinsSegment(
+                candidate.First,
+                candidate.FirstLength,
+                radius,
+                maximumSampleSpacing,
+                ref currentPosition,
+                ref currentHeading);
+            AppendDubinsSegment(
+                candidate.Second,
+                candidate.SecondLength,
+                radius,
+                maximumSampleSpacing,
+                ref currentPosition,
+                ref currentHeading);
+            AppendDubinsSegment(
+                candidate.Third,
+                candidate.ThirdLength,
+                radius,
+                maximumSampleSpacing,
+                ref currentPosition,
+                ref currentHeading);
+
+            if (HorizontalDistance(
+                    movementPath[movementPath.Count - 1],
+                    alignmentPoint) > 0.01f)
+            {
+                AddWaypointIfDifferent(alignmentPoint);
+            }
+            else
+            {
+                movementPath[movementPath.Count - 1] = alignmentPoint;
+            }
+
+            if (HorizontalDistance(alignmentPoint, destination) > 0.01f)
+                AddWaypointIfDifferent(destination);
+
+            parkingCurveWasBuilt = true;
+
+            bool radiusValid = IsParkingCurveRadiusValid(out string radiusFailure);
+            bool pathClear = radiusValid &&
+                IsMovementPathClear(0, out string pathFailure);
+
+            Log(
+                $"{name}: DUBINS CANDIDATE {attempt + 1}. Type: " +
+                $"{candidate.First}{candidate.Second}{candidate.Third}; " +
+                $"length: {candidate.TotalLength * radius:F2}; " +
+                $"radius valid: {radiusValid}; path clear: {pathClear}; " +
+                $"radius failure: {(radiusValid ? "None" : radiusFailure)}; " +
+                $"path failure: {(pathClear ? "None" : pathFailure)}.",
+                this);
+
+            if (radiusValid && pathClear)
+            {
+                Log(
+                    $"{name}: DUBINS PARKING PATH ACCEPTED. " +
+                    $"Type: {candidate.First}{candidate.Second}{candidate.Third}; " +
+                    $"minimum radius: {radius:F2}; alignment distance: {alignmentDistance:F2}.",
+                    this);
+                return;
+            }
+        }
+
+        parkingCurveWasBuilt = false;
+        movementPath.Clear();
+
+        Log(
+            $"{name}: FINAL PARKING BUILD FAILED: no forward-only Dubins candidate " +
+            "satisfied the turning-radius and swept-footprint checks.",
+            this);
+    }
+
+    private static float Mod2Pi(float angle)
+    {
+        return Mathf.Repeat(angle, Mathf.PI * 2f);
+    }
+
+    private static bool TryCalculateDubinsCandidate(
+        int candidateIndex,
+        float alpha,
+        float beta,
+        float distance,
+        out DubinsCandidate candidate)
+    {
+        candidate = default;
+
+        float sinAlpha = Mathf.Sin(alpha);
+        float sinBeta = Mathf.Sin(beta);
+        float cosAlpha = Mathf.Cos(alpha);
+        float cosBeta = Mathf.Cos(beta);
+        float cosAlphaBeta = Mathf.Cos(alpha - beta);
+        float t;
+        float p;
+        float q;
+        float temporary;
+        float pSquared;
+
+        switch (candidateIndex)
+        {
+            case 0: // LSL
+                pSquared = 2f + distance * distance -
+                    2f * cosAlphaBeta +
+                    2f * distance * (sinAlpha - sinBeta);
+                if (pSquared < 0f) return false;
+                temporary = Mathf.Atan2(
+                    cosBeta - cosAlpha,
+                    distance + sinAlpha - sinBeta);
+                t = Mod2Pi(-alpha + temporary);
+                p = Mathf.Sqrt(pSquared);
+                q = Mod2Pi(beta - temporary);
+                candidate = new DubinsCandidate
+                {
+                    First = 'L', Second = 'S', Third = 'L',
+                    FirstLength = t, SecondLength = p, ThirdLength = q
+                };
+                break;
+
+            case 1: // RSR
+                pSquared = 2f + distance * distance -
+                    2f * cosAlphaBeta +
+                    2f * distance * (-sinAlpha + sinBeta);
+                if (pSquared < 0f) return false;
+                temporary = Mathf.Atan2(
+                    cosAlpha - cosBeta,
+                    distance - sinAlpha + sinBeta);
+                t = Mod2Pi(alpha - temporary);
+                p = Mathf.Sqrt(pSquared);
+                q = Mod2Pi(-beta + temporary);
+                candidate = new DubinsCandidate
+                {
+                    First = 'R', Second = 'S', Third = 'R',
+                    FirstLength = t, SecondLength = p, ThirdLength = q
+                };
+                break;
+
+            case 2: // LSR
+                pSquared = -2f + distance * distance +
+                    2f * cosAlphaBeta +
+                    2f * distance * (sinAlpha + sinBeta);
+                if (pSquared < 0f) return false;
+                p = Mathf.Sqrt(pSquared);
+                temporary =
+                    Mathf.Atan2(-cosAlpha - cosBeta,
+                        distance + sinAlpha + sinBeta) -
+                    Mathf.Atan2(-2f, p);
+                t = Mod2Pi(-alpha + temporary);
+                q = Mod2Pi(-Mod2Pi(beta) + temporary);
+                candidate = new DubinsCandidate
+                {
+                    First = 'L', Second = 'S', Third = 'R',
+                    FirstLength = t, SecondLength = p, ThirdLength = q
+                };
+                break;
+
+            case 3: // RSL
+                pSquared = distance * distance - 2f +
+                    2f * cosAlphaBeta -
+                    2f * distance * (sinAlpha + sinBeta);
+                if (pSquared < 0f) return false;
+                p = Mathf.Sqrt(pSquared);
+                temporary =
+                    Mathf.Atan2(cosAlpha + cosBeta,
+                        distance - sinAlpha - sinBeta) -
+                    Mathf.Atan2(2f, p);
+                t = Mod2Pi(alpha - temporary);
+                q = Mod2Pi(beta - temporary);
+                candidate = new DubinsCandidate
+                {
+                    First = 'R', Second = 'S', Third = 'L',
+                    FirstLength = t, SecondLength = p, ThirdLength = q
+                };
+                break;
+
+            case 4: // RLR
+                temporary = (6f - distance * distance +
+                    2f * cosAlphaBeta +
+                    2f * distance * (sinAlpha - sinBeta)) / 8f;
+                if (Mathf.Abs(temporary) > 1f) return false;
+                p = Mod2Pi(2f * Mathf.PI - Mathf.Acos(temporary));
+                t = Mod2Pi(
+                    alpha -
+                    Mathf.Atan2(
+                        cosAlpha - cosBeta,
+                        distance - sinAlpha + sinBeta) +
+                    p * 0.5f);
+                q = Mod2Pi(alpha - beta - t + p);
+                candidate = new DubinsCandidate
+                {
+                    First = 'R', Second = 'L', Third = 'R',
+                    FirstLength = t, SecondLength = p, ThirdLength = q
+                };
+                break;
+
+            case 5: // LRL
+                temporary = (6f - distance * distance +
+                    2f * cosAlphaBeta +
+                    2f * distance * (-sinAlpha + sinBeta)) / 8f;
+                if (Mathf.Abs(temporary) > 1f) return false;
+                p = Mod2Pi(2f * Mathf.PI - Mathf.Acos(temporary));
+                t = Mod2Pi(
+                    -alpha -
+                    Mathf.Atan2(
+                        cosAlpha - cosBeta,
+                        distance + sinAlpha - sinBeta) +
+                    p * 0.5f);
+                q = Mod2Pi(Mod2Pi(beta) - alpha - t + Mod2Pi(p));
+                candidate = new DubinsCandidate
+                {
+                    First = 'L', Second = 'R', Third = 'L',
+                    FirstLength = t, SecondLength = p, ThirdLength = q
+                };
+                break;
+
+            default:
+                return false;
+        }
+
+        candidate.TotalLength =
+            candidate.FirstLength +
+            candidate.SecondLength +
+            candidate.ThirdLength;
+        return true;
+    }
+
+    private void AppendDubinsSegment(
+        char segmentType,
+        float normalizedLength,
+        float radius,
+        float maximumSampleSpacing,
+        ref Vector3 position,
+        ref float heading)
+    {
+        if (normalizedLength <= 0.0001f)
+            return;
+
+        float segmentDistance = segmentType == 'S'
+            ? radius * normalizedLength
+            : radius * normalizedLength;
+        int sampleCount = Mathf.Max(
+            1,
+            Mathf.CeilToInt(segmentDistance / maximumSampleSpacing));
+
+        Vector3 segmentStart = position;
+        float startHeading = heading;
+
+        for (int i = 1; i <= sampleCount; i++)
+        {
+            float fraction = i / (float)sampleCount;
+            Vector3 sample;
+
+            if (segmentType == 'S')
+            {
+                float distance = radius * normalizedLength * fraction;
+                sample = segmentStart + new Vector3(
+                    Mathf.Cos(startHeading) * distance,
+                    0f,
+                    Mathf.Sin(startHeading) * distance);
+            }
+            else if (segmentType == 'L')
+            {
+                float sampleHeading =
+                    startHeading + normalizedizedLength(normalizedLength, fraction);
+                sample = segmentStart + new Vector3(
+                    radius * (Mathf.Sin(sampleHeading) - Mathf.Sin(startHeading)),
+                    0f,
+                    radius * (-Mathf.Cos(sampleHeading) + Mathf.Cos(startHeading)));
+            }
+            else
+            {
+                float sampleHeading =
+                    startHeading - normalizedizedLength(normalizedLength, fraction);
+                sample = segmentStart + new Vector3(
+                    radius * (Mathf.Sin(startHeading) - Mathf.Sin(sampleHeading)),
+                    0f,
+                    radius * (Mathf.Cos(sampleHeading) - Mathf.Cos(startHeading)));
+            }
+
+            sample.y = movementHeight;
+            AddWaypointIfDifferent(sample);
+            position = sample;
+        }
+
+        if (segmentType == 'L')
+            heading = startHeading + normalizedLength;
+        else if (segmentType == 'R')
+            heading = startHeading - normalizedLength;
+    }
+
+    private static float normalizedizedLength(float length, float fraction)
+    {
+        return length * fraction;
     }
 
     private bool IsParkingCurveRadiusValid(out string failureReason)
