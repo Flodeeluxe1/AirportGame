@@ -68,8 +68,16 @@ public sealed class ZoneManager : MonoBehaviour
             for (int i = 0; i < zones.Count; i++)
             {
                 ZoneData existing = zones[i];
-                if (existing == null || existing.Type != type)
+                if (existing == null ||
+                    existing.Type != type ||
+                    (retainedId != null &&
+                     string.Equals(
+                         existing.Id,
+                         retainedId,
+                         StringComparison.Ordinal)))
+                {
                     continue;
+                }
 
                 if (!TryGetRectangularUnion(
                     mergedOrigin,
@@ -103,7 +111,12 @@ public sealed class ZoneManager : MonoBehaviour
                 {
                     zones.RemoveAt(i);
                     i--;
-                    zones[FindZoneIndex(retainedId)] = new ZoneData(
+
+                    int retainedIndex = FindZoneIndex(retainedId);
+                    if (retainedIndex < 0)
+                        return false;
+
+                    zones[retainedIndex] = new ZoneData(
                         retainedId,
                         type,
                         mergedOrigin,
