@@ -241,7 +241,9 @@ MonoBehaviour:
   groundHeightOffset: 0.05
   turningRadiusInCells: 2
   turnCurveResolution: 15
-  parkingTurnDistanceInCells: 3
+  parkingTurnDistanceInCells: 2
+  minimumParkingTurningRadiusInCells: 1
+  finalParkingAlignmentDistanceInCells: 2
   parkingCurveResolution: 20
   parkFacingWorldNegativeZ: 0
   isMoving: 0
