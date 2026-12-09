@@ -109,13 +109,16 @@ public class AirportGroundVehicleMovement : MonoBehaviour
 
     private Vector3 destination;
     private Vector3 lastRequestedDestination;
+    private Vector3 pendingDestination;
 
     private Transform destinationFacingTransform;
     private Transform lastRequestedFacingTransform;
+    private Transform pendingFacingTransform;
 
     private GameObject currentDestinationFootprintOwner;
     private GameObject currentSourceFootprintOwner;
     private GameObject lastRequestedDestinationFootprintOwner;
+    private GameObject pendingDestinationFootprintOwner;
 
     private bool hasLastRequestedDestination;
     private int lastObservedDynamicObstacleRevision = -1;
@@ -288,15 +291,12 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         Transform facingTransform,
         GameObject destinationFootprintOwner)
     {
-        destinationFacingTransform = facingTransform;
+        pendingDestination = worldDestination;
+        pendingFacingTransform = facingTransform;
+        pendingDestinationFootprintOwner = destinationFootprintOwner;
 
         currentDestinationFootprintOwner = null;
         currentSourceFootprintOwner = null;
-
-        lastRequestedFacingTransform = facingTransform;
-        lastRequestedDestinationFootprintOwner = destinationFootprintOwner;
-        lastRequestedDestination = worldDestination;
-        hasLastRequestedDestination = true;
 
         isMoving = false;
         isCalculatingPath = false;
@@ -326,8 +326,8 @@ public class AirportGroundVehicleMovement : MonoBehaviour
 
         currentSourceFootprintOwner = ResolveFootprintOwner(startCell);
         currentDestinationFootprintOwner =
-            destinationFootprintOwner != null
-                ? destinationFootprintOwner
+            pendingDestinationFootprintOwner != null
+                ? pendingDestinationFootprintOwner
                 : ResolveFootprintOwner(targetCell);
 
         BeginPathSearch(startCell, targetCell);
@@ -680,11 +680,12 @@ public class AirportGroundVehicleMovement : MonoBehaviour
             cellPositions.Add(point);
         }
 
+        destination = pendingDestination;
+        destination.y = movementHeight;
+        destinationFacingTransform = pendingFacingTransform;
+
         movementPath.Clear();
         BuildSmoothedMovementPath(cellPositions);
-
-        destination = lastRequestedDestination;
-        destination.y = movementHeight;
 
         if (movementPath.Count == 0 ||
             HorizontalDistance(
@@ -695,6 +696,42 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         }
 
         BuildFinalParkingCurve();
+
+        // Curves are only an optimisation of the A* route. Never let a
+        // geometrically smoothed path drive through cells A* would reject.
+        if (!IsMovementPathClear(0))
+        {
+            movementPath.Clear();
+            movementPath.AddRange(cellPositions);
+
+            if (movementPath.Count == 0 ||
+                HorizontalDistance(
+                    movementPath[movementPath.Count - 1],
+                    destination) > 0.02f)
+            {
+                movementPath.Add(destination);
+            }
+
+            if (!IsMovementPathClear(0))
+            {
+                LogWarning(
+                    $"{name}: The completed route became blocked before movement. Recalculating against the current grid.",
+                    this);
+                BeginPathSearch(pathStart, pathTarget);
+                return;
+            }
+
+            Log(
+                $"{name}: Smoothed route intersected a blocked cell; using the validated grid route instead.",
+                this);
+        }
+
+        // Only a successfully validated route becomes the saved destination.
+        lastRequestedDestination = pendingDestination;
+        lastRequestedFacingTransform = pendingFacingTransform;
+        lastRequestedDestinationFootprintOwner = pendingDestinationFootprintOwner;
+        hasLastRequestedDestination = true;
+
         trafficFollowing?.SetPlannedRoute(cells, gridManager);
 
         currentWaypointIndex = 0;
@@ -1428,6 +1465,112 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         movementPath.Add(point);
     }
 
+    /// <summary>
+    /// Validates the actual polyline the vehicle will drive, rather than only
+    /// checking its A* waypoints. Sampling is deliberately finer than a grid
+    /// cell, and diagonal cell transitions retain A*'s corner-cutting rule.
+    /// </summary>
+    private bool IsMovementPathClear(int firstWaypointIndex)
+    {
+        if (movementPath.Count == 0 ||
+            firstWaypointIndex < 0 ||
+            firstWaypointIndex >= movementPath.Count)
+        {
+            return false;
+        }
+
+        Vector3 previous = transform.position;
+        previous.y = movementHeight;
+
+        for (int i = firstWaypointIndex; i < movementPath.Count; i++)
+        {
+            Vector3 next = movementPath[i];
+            next.y = movementHeight;
+
+            if (!IsMovementSegmentClear(previous, next))
+                return false;
+
+            previous = next;
+        }
+
+        return true;
+    }
+
+    private bool IsMovementSegmentClear(Vector3 from, Vector3 to)
+    {
+        float cellSize = GetGridCellSize();
+        if (cellSize <= 0.001f)
+            return false;
+
+        float distance = HorizontalDistance(from, to);
+        int sampleCount = Mathf.Max(
+            1,
+            Mathf.CeilToInt(distance / (cellSize * 0.25f)));
+
+        Vector2Int previousCell = gridManager.WorldToGrid(from);
+        if (!IsRouteCellClear(previousCell))
+            return false;
+
+        for (int i = 1; i <= sampleCount; i++)
+        {
+            Vector3 sample = Vector3.Lerp(from, to, i / (float)sampleCount);
+            Vector2Int cell = gridManager.WorldToGrid(sample);
+
+            if (!IsRouteCellClear(cell))
+                return false;
+
+            if (cell != previousCell)
+            {
+                int deltaX = cell.x - previousCell.x;
+                int deltaY = cell.y - previousCell.y;
+
+                // With quarter-cell sampling these should be adjacent. Keep
+                // the guard so unusual grid transforms fail safely.
+                if (Mathf.Abs(deltaX) > 1 || Mathf.Abs(deltaY) > 1)
+                    return false;
+
+                if (deltaX != 0 && deltaY != 0)
+                {
+                    Vector2Int horizontalSide =
+                        previousCell + new Vector2Int(deltaX, 0);
+                    Vector2Int verticalSide =
+                        previousCell + new Vector2Int(0, deltaY);
+
+                    if (IsBlockedForDiagonal(horizontalSide, pathStart, pathTarget) ||
+                        IsBlockedForDiagonal(verticalSide, pathStart, pathTarget))
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            previousCell = cell;
+        }
+
+        return true;
+    }
+
+    private bool IsRouteCellClear(Vector2Int cell)
+    {
+        if (!gridManager.IsInsideGrid(cell) ||
+            gridSurface.HasDynamicObstacleAt(cell))
+        {
+            return false;
+        }
+
+        if (cell == pathStart ||
+            cell == pathTarget ||
+            IsSourceOrDestinationFootprintCell(cell))
+        {
+            return true;
+        }
+
+        return gridSurface.GetSurface(cell) != BuildSurface.Foundation &&
+               !IsWithinFoundationOrRunwayClearance(cell) &&
+               !gridOccupancy.IsOccupied(cell) &&
+               !gridSurface.IsObstacle(cell);
+    }
+
     // ---------------------------------------------------------------------
     // Movement and rotation
     // ---------------------------------------------------------------------
@@ -1536,28 +1679,19 @@ public class AirportGroundVehicleMovement : MonoBehaviour
 
         lastObservedDynamicObstacleRevision = currentRevision;
 
-        for (int i = currentWaypointIndex; i < movementPath.Count; i++)
-        {
-            Vector2Int waypointCell =
-                gridManager.WorldToGrid(movementPath[i]);
+        if (IsMovementPathClear(currentWaypointIndex))
+            return false;
 
-            if (!gridSurface.HasDynamicObstacleAt(waypointCell))
-                continue;
+        Log(
+            $"{name}: Remaining route intersects a newly registered dynamic obstacle. Recalculating route.",
+            this);
 
-            Log(
-                $"{name}: Remaining route intersects a newly registered " +
-                "dynamic obstacle. Recalculating route.",
-                this);
+        MoveToInternal(
+            lastRequestedDestination,
+            lastRequestedFacingTransform,
+            lastRequestedDestinationFootprintOwner);
 
-            MoveToInternal(
-                lastRequestedDestination,
-                lastRequestedFacingTransform,
-                lastRequestedDestinationFootprintOwner);
-
-            return true;
-        }
-
-        return false;
+        return true;
     }
 
     private void FaceDirection(Vector3 direction)
