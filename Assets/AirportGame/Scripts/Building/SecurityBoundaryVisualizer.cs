@@ -1,4 +1,4 @@
-using UnityEngine;
+using System.Collections.Generic;\nusing UnityEngine;
 
 /// <summary>
 /// Editor-only visualization of the virtual security boundary generated
@@ -31,6 +31,26 @@ public class SecurityBoundaryVisualizer : MonoBehaviour
         ResolveReferences();
         if (gridManager == null || edgeOccupancy == null)
             return;
+
+        // Scanners inside a Security Zone contribute to the zone's shared
+        // perimeter boundary, so do not draw the legacy individual scanner line.
+        ZoneManager zoneManager = FindAnyObjectByType<ZoneManager>();
+        if (zoneManager != null)
+        {
+            Vector2Int scannerCell =
+                gridManager.WorldToGrid(transform.position);
+            IReadOnlyList<ZoneData> zones = zoneManager.Zones;
+            for (int i = 0; i < zones.Count; i++)
+            {
+                ZoneData zone = zones[i];
+                if (zone != null &&
+                    zone.Type == ZoneType.Security &&
+                    zone.ContainsCell(scannerCell))
+                {
+                    return;
+                }
+            }
+        }
 
         Vector3 localX = transform.right;
         bool alongGridX = Mathf.Abs(localX.x) >= Mathf.Abs(localX.z);
