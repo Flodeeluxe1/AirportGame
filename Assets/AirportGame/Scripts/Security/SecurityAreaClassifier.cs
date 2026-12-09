@@ -487,7 +487,7 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
         }
 
         long zoneBoundaryStartTicks = Stopwatch.GetTimestamp();
-        AddSecurityZoneBoundaries(buildings);
+        AddSecurityZoneBoundaries();
         scannerBoundaryTicks += Stopwatch.GetTimestamp() - zoneBoundaryStartTicks;
 
         // Scanners that have not been placed inside a Security Zone retain
@@ -508,8 +508,7 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
         scannerBoundaryMs = TicksToMilliseconds(scannerBoundaryTicks);
     }
 
-    private void AddSecurityZoneBoundaries(
-        IReadOnlyList<PlacedBuilding> buildings)
+    private void AddSecurityZoneBoundaries()
     {
         ZoneManager zoneManager = FindAnyObjectByType<ZoneManager>();
         if (zoneManager == null || zoneManager.Zones.Count == 0)
@@ -622,12 +621,20 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
             return false;
 
         Vector2Int cell = gridManager.WorldToGrid(scanner.transform.position);
-        List<ZoneData> containingZones = new List<ZoneData>();
-        zoneManager.GetZonesContainingCell(
-            cell,
-            containingZones,
-            ZoneType.Security);
-        return containingZones.Count > 0;
+        IReadOnlyList<ZoneData> zones = zoneManager.Zones;
+
+        for (int i = 0; i < zones.Count; i++)
+        {
+            ZoneData zone = zones[i];
+            if (zone != null &&
+                zone.Type == ZoneType.Security &&
+                zone.ContainsCell(cell))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private bool TryGetSecurityDirection(out Vector2Int direction)
