@@ -1353,6 +1353,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         Vector3 controlPoint2 =
             alignmentPoint - parkingDirection * handleLength;
 
+        float entryDistance = totalDistance - turnDistance;
         float distanceAlongPath = 0f;
         movementPath.Clear();
         movementPath.Add(originalPath[0]);
