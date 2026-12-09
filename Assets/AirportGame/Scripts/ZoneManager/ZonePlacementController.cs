@@ -18,8 +18,8 @@ public sealed class ZonePlacementController : MonoBehaviour
     private Material lineMaterial;
     private LineRenderer previewLine;
 
-    private readonly Dictionary<string, LineRenderer> zoneVisuals =
-        new Dictionary<string, LineRenderer>();
+    private readonly Dictionary<string, List<LineRenderer>> zoneVisuals =
+        new Dictionary<string, List<LineRenderer>>();
 
     private ZoneType placementType;
     private Vector2Int startCell;
@@ -51,10 +51,13 @@ public sealed class ZonePlacementController : MonoBehaviour
         if (zoneManager != null)
             zoneManager.ZonesChanged -= RefreshZoneVisuals;
 
-        foreach (LineRenderer visual in zoneVisuals.Values)
+        foreach (List<LineRenderer> visuals in zoneVisuals.Values)
         {
-            if (visual != null)
-                Destroy(visual.gameObject);
+            for (int i = 0; i < visuals.Count; i++)
+            {
+                if (visuals[i] != null)
+                    Destroy(visuals[i].gameObject);
+            }
         }
 
         zoneVisuals.Clear();
@@ -236,13 +239,15 @@ public sealed class ZonePlacementController : MonoBehaviour
         previewLine.enabled = false;
     }
 
-    private LineRenderer CreateZoneVisual(string id)
+    private LineRenderer CreateZoneVisual(string id, int edgeIndex)
     {
-        GameObject visualObject = new GameObject("ZoneVisual_" + id);
+        GameObject visualObject = new GameObject(
+            "ZoneVisual_" + id + "_Edge_" + edgeIndex);
         visualObject.transform.SetParent(transform, false);
 
         LineRenderer line = visualObject.AddComponent<LineRenderer>();
         ConfigureLine(line);
+        line.positionCount = 2;
         line.startColor = securityZoneColor;
         line.endColor = securityZoneColor;
         return line;
@@ -326,23 +331,19 @@ public sealed class ZonePlacementController : MonoBehaviour
 
             activeIds.Add(zone.Id);
 
-            if (!zoneVisuals.TryGetValue(zone.Id, out LineRenderer line) ||
-                line == null)
+            if (!zoneVisuals.TryGetValue(
+                zone.Id,
+                out List<LineRenderer> visuals) || visuals == null)
             {
-                line = CreateZoneVisual(zone.Id);
-                zoneVisuals[zone.Id] = line;
+                visuals = new List<LineRenderer>();
+                zoneVisuals[zone.Id] = visuals;
             }
 
-            UpdateRectangleLine(
-                line,
-                zone.Origin,
-                zone.Origin + new Vector2Int(
-                    zone.Width - 1,
-                    zone.Depth - 1));
+            UpdateZoneOutline(zone, visuals);
         }
 
         List<string> removedIds = null;
-        foreach (KeyValuePair<string, LineRenderer> pair in zoneVisuals)
+        foreach (KeyValuePair<string, List<LineRenderer>> pair in zoneVisuals)
         {
             if (activeIds.Contains(pair.Key))
                 continue;
@@ -352,8 +353,11 @@ public sealed class ZonePlacementController : MonoBehaviour
 
             removedIds.Add(pair.Key);
 
-            if (pair.Value != null)
-                Destroy(pair.Value.gameObject);
+            for (int i = 0; i < pair.Value.Count; i++)
+            {
+                if (pair.Value[i] != null)
+                    Destroy(pair.Value[i].gameObject);
+            }
         }
 
         if (removedIds == null)
@@ -361,5 +365,75 @@ public sealed class ZonePlacementController : MonoBehaviour
 
         for (int i = 0; i < removedIds.Count; i++)
             zoneVisuals.Remove(removedIds[i]);
+    }
+
+    private void UpdateZoneOutline(
+        ZoneData zone,
+        List<LineRenderer> visuals)
+    {
+        List<Vector2Int> cells = new List<Vector2Int>();
+        zone.CopyOccupiedCellsTo(cells);
+        HashSet<Vector2Int> occupied = new HashSet<Vector2Int>(cells);
+        int edgeIndex = 0;
+
+        for (int i = 0; i < cells.Count; i++)
+        {
+            Vector2Int cell = cells[i];
+
+            Vector3 bottomLeft = gridManager.GridToWorld(cell);
+            Vector3 bottomRight = gridManager.GridToWorld(
+                cell + Vector2Int.right);
+            Vector3 topLeft = gridManager.GridToWorld(
+                cell + Vector2Int.up);
+            Vector3 topRight = gridManager.GridToWorld(
+                cell + Vector2Int.one);
+
+            float y = gridManager.transform.position.y + heightOffset;
+            bottomLeft.y = y;
+            bottomRight.y = y;
+            topLeft.y = y;
+            topRight.y = y;
+
+            if (!occupied.Contains(cell + Vector2Int.down))
+                SetBoundaryEdge(visuals, edgeIndex++, bottomLeft, bottomRight);
+
+            if (!occupied.Contains(cell + Vector2Int.right))
+                SetBoundaryEdge(visuals, edgeIndex++, bottomRight, topRight);
+
+            if (!occupied.Contains(cell + Vector2Int.up))
+                SetBoundaryEdge(visuals, edgeIndex++, topRight, topLeft);
+
+            if (!occupied.Contains(cell + Vector2Int.left))
+                SetBoundaryEdge(visuals, edgeIndex++, topLeft, bottomLeft);
+        }
+
+        for (int i = visuals.Count - 1; i >= edgeIndex; i--)
+        {
+            if (visuals[i] != null)
+                Destroy(visuals[i].gameObject);
+            visuals.RemoveAt(i);
+        }
+    }
+
+    private void SetBoundaryEdge(
+        List<LineRenderer> visuals,
+        int edgeIndex,
+        Vector3 start,
+        Vector3 end)
+    {
+        while (visuals.Count <= edgeIndex)
+            visuals.Add(CreateZoneVisual("Boundary", visuals.Count));
+
+        LineRenderer line = visuals[edgeIndex];
+        if (line == null)
+        {
+            line = CreateZoneVisual("Boundary", edgeIndex);
+            visuals[edgeIndex] = line;
+        }
+
+        line.SetPosition(0, start);
+        line.SetPosition(1, end);
+        line.startColor = securityZoneColor;
+        line.endColor = securityZoneColor;
     }
 }
