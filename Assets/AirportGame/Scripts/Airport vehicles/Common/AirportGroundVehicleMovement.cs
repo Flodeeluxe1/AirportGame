@@ -97,13 +97,10 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         new List<Vector3>(256);
     private readonly List<TrailerPathPose> predictedVehiclePoses =
         new List<TrailerPathPose>(1024);
-    private readonly List<VehicleFootprintShape> trailerFootprintShapes =
-        new List<VehicleFootprintShape>(4);
-    private readonly List<Transform> cachedTrailerRoots =
-        new List<Transform>(4);
     private VehicleFootprintShape tugFootprintShape;
     private bool tugFootprintShapeValid;
-    private int cachedTrailerSlotCount = -1;
+    private float clearanceDetourHalfExtentX;
+    private float clearanceDetourHalfExtentZ;
 
     // Reused A* workspace, following the pedestrian pathfinder's allocation-
     // conscious implementation. Searches run sequentially on Unity's main thread.
@@ -150,7 +147,6 @@ public class AirportGroundVehicleMovement : MonoBehaviour
     private int lastObservedDynamicObstacleRevision = -1;
     private bool isCalculatingPath;
     private bool isClearanceDetourSearch;
-    private float clearanceDetourRadius;
     private Vector2Int pathStart;
     private Vector2Int pathTarget;
     private int pathInsertionOrder;
@@ -457,7 +453,6 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         pathStart = start;
         pathTarget = target;
         isClearanceDetourSearch = false;
-        clearanceDetourRadius = 0f;
         pathSearchFrames = 0;
         pathSearchDequeuedNodes = 0;
         clearanceCache.Clear();
@@ -696,7 +691,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
             {
                 diagnostic +=
                     $" Clearance-aware detour exhausted its search with a " +
-                    $"{clearanceDetourRadius:F2}-unit tug envelope; " +
+                    $"rectangular tug envelope {clearanceDetourHalfExtentX:F2} x {clearanceDetourHalfExtentZ:F2} half-extents; " +
                     $"expanded cells: {pathClosedSet.Count}.";
             }
 
@@ -962,19 +957,24 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         if (!TryBuildVehicleFootprintShape(transform, out VehicleFootprintShape tugShape))
             return false;
 
-        float envelopeRadius = Mathf.Sqrt(
-            tugShape.LocalCenter.x * tugShape.LocalCenter.x +
-            tugShape.LocalCenter.z * tugShape.LocalCenter.z +
-            tugShape.HalfWidth * tugShape.HalfWidth +
-            tugShape.HalfLength * tugShape.HalfLength);
+        Quaternion footprintRotation =
+            transform.rotation * tugShape.LocalRotation;
+        Vector3 axisX = footprintRotation * Vector3.right;
+        Vector3 axisZ = footprintRotation * Vector3.forward;
+        Vector3 centerOffset = transform.rotation * tugShape.LocalCenter;
 
-        // Keep the coarse A* envelope tied to the tug body only. A single
-        // circle around the entire articulated chain becomes excessively
-        // restrictive as trailers are added. Every candidate is still
-        // rejected unless the detailed follower simulation confirms that
-        // each trailer's actual predicted footprint clears the route.
+        // Coarse A* clearance uses only the tug's current rectangular
+        // footprint. Candidate routes are subsequently checked against the
+        // tug's complete predicted motion and orientation.
+        clearanceDetourHalfExtentX =
+            Mathf.Abs(centerOffset.x) +
+            Mathf.Abs(axisX.x) * tugShape.HalfWidth +
+            Mathf.Abs(axisZ.x) * tugShape.HalfLength;
+        clearanceDetourHalfExtentZ =
+            Mathf.Abs(centerOffset.z) +
+            Mathf.Abs(axisX.z) * tugShape.HalfWidth +
+            Mathf.Abs(axisZ.z) * tugShape.HalfLength;
 
-        clearanceDetourRadius = envelopeRadius;
         isClearanceDetourSearch = true;
         pathOpenSet.Clear();
         pathCameFrom.Clear();
@@ -999,9 +999,9 @@ public class AirportGroundVehicleMovement : MonoBehaviour
 
         isMoving = false;
         isCalculatingPath = true;
-        movementStatus = "Calculating clearance-aware detour";
+        movementStatus = "Calculating tug clearance detour";
         Log(
-            $"{name}: Original route failed swept-footprint validation. Searching an alternate route with a conservative {clearanceDetourRadius:F2}-unit vehicle-chain clearance envelope.",
+            $"{name}: Original tug route failed swept-footprint validation. Searching an alternate route with a rectangular tug clearance envelope ({clearanceDetourHalfExtentX:F2} x {clearanceDetourHalfExtentZ:F2} half-extents).",
             this);
         return true;
     }
@@ -1013,22 +1013,23 @@ public class AirportGroundVehicleMovement : MonoBehaviour
 
         Vector3 center = gridManager.GridToWorldCenter(centerCell);
         float cellSize = GetGridCellSize();
-        float searchRadius = clearanceDetourRadius + cellSize * 0.7072f;
-        int cellRadius = Mathf.CeilToInt(searchRadius / cellSize);
-        float searchRadiusSquared = searchRadius * searchRadius;
+        float halfCell = cellSize * 0.5f;
+        float extentX = clearanceDetourHalfExtentX + halfCell;
+        float extentZ = clearanceDetourHalfExtentZ + halfCell;
+        int cellRadiusX = Mathf.CeilToInt(extentX / cellSize);
+        int cellRadiusZ = Mathf.CeilToInt(extentZ / cellSize);
 
-        for (int x = -cellRadius; x <= cellRadius; x++)
+        for (int x = -cellRadiusX; x <= cellRadiusX; x++)
         {
-            for (int z = -cellRadius; z <= cellRadius; z++)
+            for (int z = -cellRadiusZ; z <= cellRadiusZ; z++)
             {
                 Vector2Int checkedCell = centerCell + new Vector2Int(x, z);
                 if (!gridManager.IsInsideGrid(checkedCell))
                     return false;
 
                 Vector3 checkedCenter = gridManager.GridToWorldCenter(checkedCell);
-                float dx = checkedCenter.x - center.x;
-                float dz = checkedCenter.z - center.z;
-                if (dx * dx + dz * dz > searchRadiusSquared)
+                if (Mathf.Abs(checkedCenter.x - center.x) > extentX ||
+                    Mathf.Abs(checkedCenter.z - center.z) > extentZ)
                     continue;
 
                 if (!IsRouteCellClear(checkedCell))
@@ -2237,10 +2238,8 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         out string failureReason)
     {
         failureReason = null;
-
         if (trailerFollower == null)
             return true;
-
         if (!RefreshVehicleFootprintCache(out failureReason))
             return false;
 
@@ -2260,47 +2259,34 @@ public class AirportGroundVehicleMovement : MonoBehaviour
                 waypointArrivalDistance,
                 simulationStep,
                 predictedVehiclePoses,
+                false,
                 out failureReason))
-        {
             return false;
-        }
 
         for (int i = 0; i < predictedVehiclePoses.Count; i++)
         {
             TrailerPathPose pose = predictedVehiclePoses[i];
-            VehicleFootprintShape shape;
-
-            if (pose.TrailerIndex < 0)
+            if (pose.TrailerIndex >= 0)
             {
-                if (!tugFootprintShapeValid)
-                {
-                    failureReason = "The cargo tug has no usable BoxCollider footprint.";
-                    return false;
-                }
-
-                shape = tugFootprintShape;
+                failureReason =
+                    "A trailer pose was returned during tug-only route validation.";
+                return false;
             }
-            else
-            {
-                if (pose.TrailerIndex >= trailerFootprintShapes.Count)
-                {
-                    failureReason =
-                        $"Trailer footprint cache is missing chain slot {pose.TrailerIndex}.";
-                    return false;
-                }
 
-                shape = trailerFootprintShapes[pose.TrailerIndex];
+            if (!tugFootprintShapeValid)
+            {
+                failureReason = "The cargo tug has no usable BoxCollider footprint.";
+                return false;
             }
 
             if (!IsOrientedFootprintClear(
                     pose.Position,
                     pose.Rotation,
-                    shape,
+                    tugFootprintShape,
                     out failureReason))
             {
                 failureReason =
-                    $"Vehicle footprint blocked at simulation time {pose.SimulationTime:F2}s " +
-                    $"(chain index {pose.TrailerIndex}): {failureReason}";
+                    $"Tug footprint blocked at simulation time {pose.SimulationTime:F2}s: {failureReason}";
                 return false;
             }
         }
@@ -2311,10 +2297,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
     private bool RefreshVehicleFootprintCache(out string failureReason)
     {
         failureReason = null;
-
-        if (!TryBuildVehicleFootprintShape(
-                transform,
-                out tugFootprintShape))
+        if (!TryBuildVehicleFootprintShape(transform, out tugFootprintShape))
         {
             tugFootprintShapeValid = false;
             failureReason = "The cargo tug has no BoxCollider footprint.";
@@ -2322,52 +2305,6 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         }
 
         tugFootprintShapeValid = true;
-        int slotCount = trailerFollower.TrailerChainSlotCount;
-        bool cacheMatches = cachedTrailerSlotCount == slotCount &&
-            cachedTrailerRoots.Count == slotCount;
-
-        if (cacheMatches)
-        {
-            for (int i = 0; i < slotCount; i++)
-            {
-                if (cachedTrailerRoots[i] != trailerFollower.GetAttachedTrailer(i))
-                {
-                    cacheMatches = false;
-                    break;
-                }
-            }
-        }
-
-        if (cacheMatches)
-            return true;
-
-        cachedTrailerSlotCount = slotCount;
-        cachedTrailerRoots.Clear();
-        trailerFootprintShapes.Clear();
-
-        for (int i = 0; i < slotCount; i++)
-        {
-            Transform trailerRoot = trailerFollower.GetAttachedTrailer(i);
-            cachedTrailerRoots.Add(trailerRoot);
-
-            if (trailerRoot == null)
-            {
-                trailerFootprintShapes.Add(default);
-                continue;
-            }
-
-            if (!TryBuildVehicleFootprintShape(
-                    trailerRoot,
-                    out VehicleFootprintShape shape))
-            {
-                failureReason =
-                    $"Attached cargo trailer at chain slot {i} has no BoxCollider footprint.";
-                return false;
-            }
-
-            trailerFootprintShapes.Add(shape);
-        }
-
         return true;
     }
 
