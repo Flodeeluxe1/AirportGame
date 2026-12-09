@@ -698,6 +698,23 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         // Keep one copy of the smoothed A* route so every parking-curve
         // candidate starts from identical geometry.
         List<Vector3> smoothedPath = new List<Vector3>(movementPath);
+
+        // Repair only the section around a rejected smoothed segment. The
+        // original A* cells provide a known-clear local transition, while
+        // unrelated corners retain their smoothed geometry.
+        if (TryRepairSmoothedPath(smoothedPath, cellPositions, out string repairFailure))
+        {
+            Log(
+                $"{name}: Repaired blocked section of the smoothed route locally; preserving smoothing elsewhere.",
+                this);
+        }
+        else if (!string.IsNullOrEmpty(repairFailure))
+        {
+            Log(
+                $"{name}: Local smoothed-route repair could not find a valid transition. Reason: {repairFailure}",
+                this);
+        }
+
         bool validParkingCurve = false;
         float preferredSide = GetPreferredParkingCurveSide(smoothedPath);
         float[] parkingRadiusScales = { 1f, 0.75f, 0.5f, 0.35f };
@@ -1585,7 +1602,16 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         int firstWaypointIndex,
         out string failureReason)
     {
+        return IsMovementPathClear(firstWaypointIndex, out failureReason, out _);
+    }
+
+    private bool IsMovementPathClear(
+        int firstWaypointIndex,
+        out string failureReason,
+        out int failedWaypointIndex)
+    {
         failureReason = null;
+        failedWaypointIndex = -1;
 
         if (movementPath.Count == 0 ||
             firstWaypointIndex < 0 ||
@@ -1606,12 +1632,168 @@ public class AirportGroundVehicleMovement : MonoBehaviour
 
             if (!IsMovementSegmentClear(previous, next, out failureReason))
             {
+                failedWaypointIndex = i;
                 failureReason =
                     $"Segment {i} ({previous} -> {next}) rejected: {failureReason}";
                 return false;
             }
 
             previous = next;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Replaces only the portion of a smoothed route surrounding its first
+    /// invalid segment with a short section of the already validated A* path.
+    /// The replacement window grows on subsequent attempts if a connector
+    /// between the raw and smoothed geometry is still blocked.
+    /// </summary>
+    private bool TryRepairSmoothedPath(
+        List<Vector3> smoothedPath,
+        List<Vector3> rawCellPath,
+        out string failureReason)
+    {
+        failureReason = null;
+
+        if (smoothedPath == null ||
+            rawCellPath == null ||
+            smoothedPath.Count < 2 ||
+            rawCellPath.Count < 2)
+        {
+            failureReason = "The smoothed or A* route is too short to repair.";
+            return false;
+        }
+
+        List<Vector3> workingPath = new List<Vector3>(smoothedPath);
+        const int maxRepairAttempts = 8;
+
+        for (int attempt = 0; attempt < maxRepairAttempts; attempt++)
+        {
+            movementPath.Clear();
+            movementPath.AddRange(workingPath);
+
+            if (IsMovementPathClear(0, out failureReason, out int failedWaypointIndex))
+            {
+                smoothedPath.Clear();
+                smoothedPath.AddRange(workingPath);
+                return true;
+            }
+
+            if (failedWaypointIndex < 0 || failedWaypointIndex >= workingPath.Count)
+                return false;
+
+            Vector3 segmentStart = failedWaypointIndex > 0
+                ? workingPath[failedWaypointIndex - 1]
+                : transform.position;
+            Vector3 segmentEnd = workingPath[failedWaypointIndex];
+            Vector3 failurePoint = (segmentStart + segmentEnd) * 0.5f;
+            failurePoint.y = movementHeight;
+
+            int nearestRawIndex = FindNearestPathPointIndex(rawCellPath, failurePoint);
+            int repairRadius = 2 + attempt;
+            int rawStartIndex = Mathf.Max(0, nearestRawIndex - repairRadius);
+            int rawEndIndex = Mathf.Min(rawCellPath.Count - 1, nearestRawIndex + repairRadius);
+
+            int smoothedStartIndex =
+                FindNearestPathPointIndex(workingPath, rawCellPath[rawStartIndex]);
+            int smoothedEndIndex =
+                FindNearestPathPointIndex(workingPath, rawCellPath[rawEndIndex]);
+
+            if (smoothedEndIndex <= smoothedStartIndex)
+            {
+                failureReason +=
+                    $" Local repair window was not ordered (raw {rawStartIndex}-{rawEndIndex}, " +
+                    $"smoothed {smoothedStartIndex}-{smoothedEndIndex}).";
+                return false;
+            }
+
+            List<Vector3> repairedPath = new List<Vector3>(
+                workingPath.Count + rawEndIndex - rawStartIndex + 1);
+
+            for (int i = 0; i <= smoothedStartIndex; i++)
+                AddPathPointIfDifferent(repairedPath, workingPath[i]);
+
+            for (int i = rawStartIndex; i <= rawEndIndex; i++)
+                AddPathPointIfDifferent(repairedPath, rawCellPath[i]);
+
+            for (int i = smoothedEndIndex + 1; i < workingPath.Count; i++)
+                AddPathPointIfDifferent(repairedPath, workingPath[i]);
+
+            if (repairedPath.Count >= workingPath.Count &&
+                IsPathGeometryUnchanged(workingPath, repairedPath))
+            {
+                failureReason += " Local repair did not change the route geometry.";
+                return false;
+            }
+
+            workingPath = repairedPath;
+
+            Log(
+                $"{name}: Attempting local route repair {attempt + 1}/{maxRepairAttempts}. " +
+                $"A* cells {rawStartIndex}-{rawEndIndex}; smoothed waypoints " +
+                $"{smoothedStartIndex}-{smoothedEndIndex}.",
+                this);
+        }
+
+        movementPath.Clear();
+        movementPath.AddRange(workingPath);
+
+        if (IsMovementPathClear(0, out failureReason))
+        {
+            smoothedPath.Clear();
+            smoothedPath.AddRange(workingPath);
+            return true;
+        }
+
+        return false;
+    }
+
+    private int FindNearestPathPointIndex(
+        List<Vector3> path,
+        Vector3 point)
+    {
+        int nearestIndex = 0;
+        float nearestDistance = float.MaxValue;
+
+        for (int i = 0; i < path.Count; i++)
+        {
+            float distance = (path[i] - point).sqrMagnitude;
+            if (distance < nearestDistance)
+            {
+                nearestDistance = distance;
+                nearestIndex = i;
+            }
+        }
+
+        return nearestIndex;
+    }
+
+    private void AddPathPointIfDifferent(List<Vector3> path, Vector3 point)
+    {
+        point.y = movementHeight;
+
+        if (path.Count > 0 &&
+            HorizontalDistance(path[path.Count - 1], point) < 0.01f)
+        {
+            return;
+        }
+
+        path.Add(point);
+    }
+
+    private bool IsPathGeometryUnchanged(
+        List<Vector3> original,
+        List<Vector3> candidate)
+    {
+        if (original.Count != candidate.Count)
+            return false;
+
+        for (int i = 0; i < original.Count; i++)
+        {
+            if (HorizontalDistance(original[i], candidate[i]) > 0.001f)
+                return false;
         }
 
         return true;
