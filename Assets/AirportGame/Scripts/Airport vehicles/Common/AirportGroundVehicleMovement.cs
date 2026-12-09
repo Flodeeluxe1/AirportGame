@@ -783,8 +783,8 @@ public class AirportGroundVehicleMovement : MonoBehaviour
                 if (!IsMovementPathClear(0, out string rawRouteFailure))
                 {
                     LogWarning(
-                        $"{name}: Raw A* route also failed validation. Reason: {rawRouteFailure}",
-                        $"{name}: The completed route became blocked before movement. Recalculating against the current grid.",
+                        $"{name}: Raw A* route also failed validation. Reason: {rawRouteFailure}\n" +
+                        "The completed route became blocked before movement. Recalculating against the current grid.",
                         this);
                     BeginPathSearch(pathStart, pathTarget);
                     return;
