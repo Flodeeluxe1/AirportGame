@@ -26,6 +26,7 @@ public sealed class ZonePlacementController : MonoBehaviour
     private Vector2Int currentCell;
     private bool isActive;
     private bool isDragging;
+    private bool hasCurrentCell;
     private bool currentFootprintValid;
 
     public bool IsActive => isActive;
@@ -82,6 +83,7 @@ public sealed class ZonePlacementController : MonoBehaviour
         placementType = type;
         isActive = true;
         isDragging = false;
+        hasCurrentCell = false;
         currentFootprintValid = false;
         previewLine.enabled = false;
         return true;
@@ -93,6 +95,7 @@ public sealed class ZonePlacementController : MonoBehaviour
             return;
 
         currentCell = gridManager.WorldToGrid(hitPoint);
+        hasCurrentCell = true;
 
         if (!isDragging)
         {
@@ -110,7 +113,8 @@ public sealed class ZonePlacementController : MonoBehaviour
 
     public void BeginArea()
     {
-        if (!isActive || !gridManager.IsInsideGrid(currentCell))
+        if (!isActive || !hasCurrentCell ||
+            !gridManager.IsInsideGrid(currentCell))
             return;
 
         startCell = currentCell;
@@ -142,10 +146,26 @@ public sealed class ZonePlacementController : MonoBehaviour
         return created;
     }
 
+    public void ClearPointerPosition()
+    {
+        hasCurrentCell = false;
+
+        if (!isDragging)
+        {
+            if (previewLine != null)
+                previewLine.enabled = false;
+            return;
+        }
+
+        currentCell = new Vector2Int(-1, -1);
+        UpdatePreviewLine(startCell, currentCell, false);
+    }
+
     public void Cancel()
     {
         isActive = false;
         isDragging = false;
+        hasCurrentCell = false;
         placementType = ZoneType.None;
 
         if (previewLine != null)
