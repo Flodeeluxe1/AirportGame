@@ -732,7 +732,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         lastRequestedDestinationFootprintOwner = pendingDestinationFootprintOwner;
         hasLastRequestedDestination = true;
 
-        trafficFollowing?.SetPlannedRoute(cells, gridManager);
+        trafficFollowing?.SetPlannedRoute(movementPath, gridManager);
 
         currentWaypointIndex = 0;
         while (currentWaypointIndex < movementPath.Count &&
