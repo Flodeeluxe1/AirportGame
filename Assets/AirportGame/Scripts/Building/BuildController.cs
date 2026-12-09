@@ -53,6 +53,7 @@ public class BuildController : MonoBehaviour
     [SerializeField] private ZonePlacementController zonePlacementController;
 
     private VisualElement buildWindow;
+    private VisualElement bottomBar;
 
     private void Awake()
     {
@@ -67,6 +68,11 @@ public class BuildController : MonoBehaviour
             buildWindow =
                 uiDocument.rootVisualElement.Q<VisualElement>(
                     "build-window"
+                );
+
+            bottomBar =
+                uiDocument.rootVisualElement.Q<VisualElement>(
+                    "bottom-bar"
                 );
         }
 
@@ -562,7 +568,9 @@ public class BuildController : MonoBehaviour
 
         Vector2 mousePosition = GetMousePosition();
 
-        return buildWindow.worldBound.Contains(mousePosition);
+        return buildWindow.worldBound.Contains(mousePosition) ||
+               (bottomBar != null &&
+                bottomBar.worldBound.Contains(mousePosition));
     }
 
     public void CancelBuilding()
