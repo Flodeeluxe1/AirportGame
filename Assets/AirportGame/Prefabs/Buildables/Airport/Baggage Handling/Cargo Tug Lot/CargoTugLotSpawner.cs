@@ -396,6 +396,23 @@ public class CargoTugLotSpawner : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Attaches purchased trailers before a route is planned so the movement
+    /// component can include their swept footprints in route validation.
+    /// </summary>
+    public bool PrepareTrailersForMovement()
+    {
+        if (PurchasedTrailerCount == 0)
+            return true;
+
+        if (!trailersAttached)
+            AttachPurchasedTrailers();
+
+        return trailersAttached &&
+               trailerFollower != null &&
+               trailerFollower.AttachedTrailerCount == PurchasedTrailerCount;
+    }
+
     private void AttachPurchasedTrailers()
     {
         if (trailerFollower == null)
