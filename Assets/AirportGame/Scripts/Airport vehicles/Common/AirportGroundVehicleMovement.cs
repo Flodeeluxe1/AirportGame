@@ -2013,7 +2013,8 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         Vector3 worldCenter =
             boxCollider.transform.TransformPoint(boxCollider.center);
         Vector3 localCenter =
-            vehicleRoot.InverseTransformPoint(worldCenter);
+            Quaternion.Inverse(vehicleRoot.rotation) *
+            (worldCenter - vehicleRoot.position);
         Quaternion localRotation =
             Quaternion.Inverse(vehicleRoot.rotation) *
             boxCollider.transform.rotation;
