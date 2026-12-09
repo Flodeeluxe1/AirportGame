@@ -112,6 +112,82 @@ public sealed class AirportVehicleTrafficFollowing : MonoBehaviour
     }
 
     /// <summary>
+    /// Supplies the actual smoothed driving polyline. Sampling it into short
+    /// route segments keeps traffic progress aligned with the path the vehicle
+    /// follows, rather than the unsmoothed A* cell-centre route.
+    /// </summary>
+    public void SetPlannedRoute(
+        IReadOnlyList<Vector3> plannedPath,
+        GridManager grid)
+    {
+        ResetRoute();
+        if (plannedPath == null || plannedPath.Count < 2 || grid == null)
+            return;
+
+        Vector3 cellA = grid.GridToWorldCenter(Vector2Int.zero);
+        Vector3 cellB = grid.GridToWorldCenter(Vector2Int.right);
+        cellA.y = 0f;
+        cellB.y = 0f;
+        float cellSize = Vector3.Distance(cellA, cellB);
+        if (cellSize <= 0.001f)
+            return;
+
+        Vector3 firstPoint = plannedPath[0];
+        firstPoint.y = 0f;
+        routeWorldPoints.Add(firstPoint);
+        routeCells.Add(grid.WorldToGrid(plannedPath[0]));
+
+        float sampleSpacing = cellSize * 0.25f;
+        for (int i = 1; i < plannedPath.Count; i++)
+        {
+            Vector3 from = plannedPath[i - 1];
+            Vector3 to = plannedPath[i];
+            from.y = 0f;
+            to.y = 0f;
+
+            float distance = Vector3.Distance(from, to);
+            int sampleCount = Mathf.Max(
+                1,
+                Mathf.CeilToInt(distance / sampleSpacing));
+
+            for (int sampleIndex = 1; sampleIndex <= sampleCount; sampleIndex++)
+            {
+                Vector3 point = Vector3.Lerp(
+                    from,
+                    to,
+                    sampleIndex / (float)sampleCount);
+
+                routeWorldPoints.Add(point);
+                routeCells.Add(grid.WorldToGrid(point));
+            }
+        }
+
+        cumulativeDistances.Add(0f);
+        float totalDistance = 0f;
+
+        for (int i = 0; i < routeWorldPoints.Count - 1; i++)
+        {
+            Vector3 segment = routeWorldPoints[i + 1] - routeWorldPoints[i];
+            float length = segment.magnitude;
+            segmentLengths.Add(length);
+            segmentDirections.Add(
+                length > 0.001f ? segment / length : Vector3.zero);
+
+            totalDistance += length;
+            cumulativeDistances.Add(totalDistance);
+
+            DirectedEdgeKey key = new DirectedEdgeKey(
+                routeCells[i],
+                routeCells[i + 1]);
+
+            if (!directedEdgeIndices.ContainsKey(key))
+                directedEdgeIndices.Add(key, i);
+        }
+
+        hasRoute = segmentLengths.Count > 0;
+    }
+
+    /// <summary>
     /// Returns the speed the movement controller should use this frame.
     /// The caller remains responsible for moving and rotating the vehicle.
     /// </summary>
