@@ -2453,7 +2453,57 @@ private bool IsRouteCellClear(Vector2Int cell)
         return IsRouteCellClear(cell, out _);
     }
 
-        public void StopMovement()
+    private bool IsRouteCellClear(Vector2Int cell, out string failureReason)
+    {
+        failureReason = null;
+
+        if (!gridManager.IsInsideGrid(cell))
+        {
+            failureReason = "Outside grid bounds.";
+            return false;
+        }
+
+        if (gridSurface.HasDynamicObstacleAt(cell))
+        {
+            failureReason = "Dynamic obstacle.";
+            return false;
+        }
+
+        if (cell == pathStart ||
+            cell == pathTarget ||
+            IsSourceOrDestinationFootprintCell(cell))
+        {
+            return true;
+        }
+
+        if (gridSurface.GetSurface(cell) == BuildSurface.Foundation)
+        {
+            failureReason = "Foundation surface.";
+            return false;
+        }
+
+        if (IsWithinFoundationOrRunwayClearance(cell))
+        {
+            failureReason = "Foundation/runway clearance.";
+            return false;
+        }
+
+        if (gridOccupancy.IsOccupied(cell))
+        {
+            failureReason = "Occupied grid cell.";
+            return false;
+        }
+
+        if (gridSurface.IsObstacle(cell))
+        {
+            failureReason = "Static obstacle.";
+            return false;
+        }
+
+        return true;
+    }
+
+    public void StopMovement()
     {
         isMoving = false;
         isCalculatingPath = false;
