@@ -588,7 +588,19 @@ public class AirportUIController : MonoBehaviour
 
     private void OnZoneButtonClicked()
     {
-        Log("Zones UI will be implemented later.");
+        if (buildController == null)
+        {
+            buildController = FindAnyObjectByType<BuildController>();
+        }
+
+        if (buildController == null)
+        {
+            LogError("AirportUIController: BuildController could not be found.");
+            return;
+        }
+
+        if (buildController.StartZonePlacement(ZoneType.Security))
+            HideBuildWindow();
     }
 
     private void OnDeleteAllButtonClicked()
