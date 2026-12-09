@@ -762,19 +762,13 @@ public class AirportGroundVehicleMovement : MonoBehaviour
              radiusIndex < parkingRadiusScales.Length && !validParkingCurve;
              radiusIndex++)
         {
-            int sideAttempts = radiusIndex == 0 ? 3 : 2;
+            // The radius-constrained curve is tangent-defined; lateral side
+            // alternatives no longer change its geometry.
+            const int sideAttempts = 1;
 
             for (int sideIndex = 0; sideIndex < sideAttempts; sideIndex++)
             {
-                float side = sideIndex == 0 && radiusIndex == 0
-                    ? 0f
-                    : sideIndex == 1 && radiusIndex == 0
-                        ? preferredSide
-                        : sideIndex == 2 && radiusIndex == 0
-                            ? -preferredSide
-                            : sideIndex == 0
-                                ? preferredSide
-                                : -preferredSide;
+                const float side = 0f;
 
                 movementPath.Clear();
                 movementPath.AddRange(smoothedPath);
