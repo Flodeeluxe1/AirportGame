@@ -731,7 +731,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
 
         bool validParkingCurve = false;
         float preferredSide = GetPreferredParkingCurveSide(smoothedPath);
-        float[] parkingRadiusScales = { 1f, 0.75f, 0.5f, 0.35f };
+        float[] parkingRadiusScales = { 1f, 1.5f, 2f, 3f, 4f };
 
         Vector3 diagnosticApproach = smoothedPath.Count >= 2
             ? smoothedPath[smoothedPath.Count - 1] - smoothedPath[smoothedPath.Count - 2]
@@ -1256,52 +1256,89 @@ public class AirportGroundVehicleMovement : MonoBehaviour
 
         float totalDistance = GetPathLength(originalPath);
         float requestedTurnDistance = cellSize * parkingTurnDistanceInCells * radiusScale;
-        float turnDistance = Mathf.Min(
-            requestedTurnDistance,
+        float maximumTurnDistance = Mathf.Min(
             totalDistance * 0.8f,
             HorizontalDistance(originalPath[0], alignmentPoint) * 0.8f);
+        float turnDistance = Mathf.Min(requestedTurnDistance, maximumTurnDistance);
+
+        Vector3 entryPoint = Vector3.zero;
+        Vector3 approachDirection = Vector3.zero;
+        float curveLength = 0f;
+        float requiredCurveSpan = 0f;
+        float approachAngle = 0f;
+        bool foundEnoughCurveSpace = false;
+
+        // Walk the curve entry farther back along the existing route until
+        // the entry-to-alignment span is large enough for the requested
+        // minimum radius and the actual approach angle.
+        const int maximumEntrySearchIterations = 16;
+        for (int attempt = 0; attempt < maximumEntrySearchIterations; attempt++)
+        {
+            entryPoint = GetPointAlongMovementPath(totalDistance - turnDistance);
+            Vector3 pointAhead = GetPointAlongMovementPath(
+                Mathf.Min(totalDistance, totalDistance - turnDistance + 0.1f));
+            approachDirection = pointAhead - entryPoint;
+            approachDirection.y = 0f;
+
+            if (approachDirection.sqrMagnitude < 0.0001f)
+            {
+                approachDirection = alignmentPoint - entryPoint;
+                approachDirection.y = 0f;
+            }
+
+            if (approachDirection.sqrMagnitude < 0.0001f)
+                break;
+
+            approachDirection.Normalize();
+            curveLength = HorizontalDistance(entryPoint, alignmentPoint);
+            approachAngle = Vector3.Angle(approachDirection, parkingDirection);
+
+            float minimumRadius = cellSize * minimumParkingTurningRadiusInCells;
+            float halfAngleSin = Mathf.Sin(approachAngle * 0.5f * Mathf.Deg2Rad);
+            requiredCurveSpan = minimumRadius * Mathf.Max(1.5f, 3f * halfAngleSin);
+
+            if (curveLength >= requiredCurveSpan)
+            {
+                foundEnoughCurveSpace = true;
+                break;
+            }
+
+            float additionalLookback = Mathf.Max(
+                cellSize * 0.5f,
+                requiredCurveSpan - curveLength);
+            float nextTurnDistance = Mathf.Min(
+                maximumTurnDistance,
+                turnDistance + additionalLookback);
+
+            if (nextTurnDistance <= turnDistance + 0.001f)
+                break;
+
+            turnDistance = nextTurnDistance;
+        }
+
         Log(
-            $"{name}: FINAL PARKING GEOMETRY. Scale: {radiusScale:F2}; side: {lateralSide:F0}; " +
-            $"route length: {totalDistance:F2}; requested turn distance: {requestedTurnDistance:F2}; " +
-            $"effective turn distance: {turnDistance:F2}; alignment point: {alignmentPoint}; " +
-            $"destination: {destination}; parking direction: {parkingDirection}.",
+            $"{name}: FINAL PARKING ENTRY SEARCH. Scale: {radiusScale:F2}; side: {lateralSide:F0}; " +
+            $"route length: {totalDistance:F2}; requested initial lookback: {requestedTurnDistance:F2}; " +
+            $"selected lookback: {turnDistance:F2}; maximum lookback: {maximumTurnDistance:F2}; " +
+            $"entry: {entryPoint}; alignment: {alignmentPoint}; span: {curveLength:F2}; " +
+            $"required span: {requiredCurveSpan:F2}; approach angle: {approachAngle:F1}; " +
+            $"enough space: {foundEnoughCurveSpace}.",
             this);
-        if (turnDistance <= 0.05f)
+
+        if (!foundEnoughCurveSpace)
         {
             Log(
-                $"{name}: FINAL PARKING BUILD FAILED: effective turn distance {turnDistance:F3} is too short.",
+                $"{name}: FINAL PARKING BUILD FAILED: could not find enough entry-to-alignment space for the minimum turning radius.",
                 this);
             return;
         }
 
         float entryDistance = totalDistance - turnDistance;
-        Vector3 entryPoint = GetPointAlongMovementPath(entryDistance);
-        Vector3 pointAhead = GetPointAlongMovementPath(
-            Mathf.Min(totalDistance, entryDistance + 0.1f));
-        Vector3 approachDirection = pointAhead - entryPoint;
-        approachDirection.y = 0f;
-
-        if (approachDirection.sqrMagnitude < 0.0001f)
-        {
-            approachDirection = alignmentPoint - entryPoint;
-            approachDirection.y = 0f;
-        }
-        if (approachDirection.sqrMagnitude < 0.0001f)
-        {
-            Log($"{name}: FINAL PARKING BUILD FAILED: could not determine approach direction at curve entry.", this);
-            return;
-        }
-        approachDirection.Normalize();
-
-        float curveLength = HorizontalDistance(entryPoint, alignmentPoint);
-        if (curveLength <= 0.05f)
-        {
-            Log(
-                $"{name}: FINAL PARKING BUILD FAILED: entry point {entryPoint} is too close to alignment point {alignmentPoint} ({curveLength:F3}).",
-                this);
-            return;
-        }
-
+        Log(
+            $"{name}: FINAL PARKING CONTROL POINTS. Entry: {entryPoint}; " +
+            $"approach direction: {approachDirection}; angle to parking: {approachAngle:F1} degrees; " +
+            $"curve length: {curveLength:F2}; required curve span: {requiredCurveSpan:F2}.",
+            this);
         float handleLength = Mathf.Min(turnDistance * 0.45f, curveLength * 0.45f);
         Log(
             $"{name}: FINAL PARKING CONTROL POINTS. Entry: {entryPoint}; " +
