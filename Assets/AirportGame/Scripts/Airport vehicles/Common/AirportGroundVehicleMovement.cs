@@ -695,12 +695,49 @@ public class AirportGroundVehicleMovement : MonoBehaviour
             movementPath.Add(destination);
         }
 
-        BuildFinalParkingCurve();
+        // Keep one copy of the smoothed A* route so every parking-curve
+        // candidate starts from identical geometry.
+        List<Vector3> smoothedPath = new List<Vector3>(movementPath);
+        bool validParkingCurve = false;
+        float preferredSide = GetPreferredParkingCurveSide(smoothedPath);
+        float[] parkingRadiusScales = { 1f, 0.75f, 0.5f, 0.35f };
 
-        // Curves are only an optimisation of the A* route. Never let a
-        // geometrically smoothed path drive through cells A* would reject.
-        if (!IsMovementPathClear(0))
+        // First try the normal radius on both sides, then progressively
+        // tighten the curve while continuing to test both sides.
+        for (int radiusIndex = 0;
+             radiusIndex < parkingRadiusScales.Length && !validParkingCurve;
+             radiusIndex++)
         {
+            for (int sideIndex = 0; sideIndex < 2; sideIndex++)
+            {
+                float side = sideIndex == 0
+                    ? preferredSide
+                    : -preferredSide;
+
+                movementPath.Clear();
+                movementPath.AddRange(smoothedPath);
+                BuildFinalParkingCurve(
+                    smoothedPath,
+                    parkingRadiusScales[radiusIndex],
+                    side);
+
+                if (IsMovementPathClear(0))
+                {
+                    validParkingCurve = true;
+                    Log(
+                        $"{name}: Validated final parking curve. " +
+                        $"Radius scale: {parkingRadiusScales[radiusIndex]:F2}, " +
+                        $"side: {(side > 0f ? "A" : "B")}.",
+                        this);
+                    break;
+                }
+            }
+        }
+
+        if (!validParkingCurve)
+        {
+            // Curves are only an optimisation of the A* route. If no parking
+            // curve is clear, retain the original grid route as the fallback.
             movementPath.Clear();
             movementPath.AddRange(cellPositions);
 
@@ -722,7 +759,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
             }
 
             Log(
-                $"{name}: Smoothed route intersected a blocked cell; using the validated grid route instead.",
+                $"{name}: No parking curve passed validation; using the validated grid route instead.",
                 this);
         }
 
@@ -1049,9 +1086,44 @@ public class AirportGroundVehicleMovement : MonoBehaviour
     // Path construction and final parking curve
     // ---------------------------------------------------------------------
 
-    private void BuildFinalParkingCurve()
+    private float GetPreferredParkingCurveSide(List<Vector3> sourcePath)
     {
-        if (movementPath.Count < 2)
+        if (sourcePath == null || sourcePath.Count < 2)
+            return 1f;
+
+        Vector3 approachDirection =
+            sourcePath[sourcePath.Count - 1] - sourcePath[sourcePath.Count - 2];
+        approachDirection.y = 0f;
+
+        Vector3 parkingDirection =
+            destinationFacingTransform != null
+                ? destinationFacingTransform.forward
+                : (parkFacingWorldNegativeZ
+                    ? Vector3.back
+                    : Vector3.forward);
+        parkingDirection.y = 0f;
+
+        if (approachDirection.sqrMagnitude < 0.0001f ||
+            parkingDirection.sqrMagnitude < 0.0001f)
+        {
+            return 1f;
+        }
+
+        float turnSign = Vector3.Cross(
+            approachDirection.normalized,
+            parkingDirection.normalized).y;
+
+        return Mathf.Abs(turnSign) < 0.001f
+            ? 1f
+            : Mathf.Sign(turnSign);
+    }
+
+    private void BuildFinalParkingCurve(
+        List<Vector3> originalPath,
+        float radiusScale,
+        float lateralSide)
+    {
+        if (originalPath == null || originalPath.Count < 2)
             return;
 
         float cellSize = GetGridCellSize();
@@ -1059,13 +1131,13 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         if (cellSize <= 0.001f)
             return;
 
-        float totalDistance = GetPathLength(movementPath);
+        float totalDistance = GetPathLength(originalPath);
 
         if (totalDistance <= 0.05f)
             return;
 
         float turnDistance =
-            cellSize * parkingTurnDistanceInCells;
+            cellSize * parkingTurnDistanceInCells * radiusScale;
 
         turnDistance = Mathf.Min(turnDistance, totalDistance * 0.8f);
 
@@ -1108,14 +1180,20 @@ public class AirportGroundVehicleMovement : MonoBehaviour
             turnDistance * 0.45f,
             curveLength * 0.45f);
 
+        Vector3 lateralDirection =
+            Vector3.Cross(Vector3.up, approachDirection).normalized;
+
+        float lateralOffset = handleLength * 0.45f * lateralSide;
+        Vector3 lateralDisplacement =
+            lateralDirection * lateralOffset;
+
         Vector3 controlPoint1 =
-            entryPoint + approachDirection * handleLength;
+            entryPoint + approachDirection * handleLength +
+            lateralDisplacement;
 
         Vector3 controlPoint2 =
-            destination - parkingDirection * handleLength;
-
-        List<Vector3> originalPath =
-            new List<Vector3>(movementPath);
+            destination - parkingDirection * handleLength +
+            lateralDisplacement;
 
         float distanceAlongPath = 0f;
         movementPath.Clear();
@@ -1195,11 +1273,6 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         else
             movementPath[movementPath.Count - 1] = destination;
 
-        Log(
-            $"{name}: Built final parking curve. " +
-            $"Approach distance: {turnDistance:F2} world units, " +
-            $"direction: {parkingDirection}.",
-            this);
     }
 
     private float GetGridCellSize()
