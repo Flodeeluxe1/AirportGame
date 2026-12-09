@@ -4,6 +4,7 @@ using UnityEngine;
 
 public struct TrailerPathPose
 {
+    // -1 identifies the tug; zero and above identify trailer-chain slots.
     public int TrailerIndex;
     public float SimulationTime;
     public Vector3 Position;
@@ -450,9 +451,11 @@ public class GuidedCargoTrailerFollower : MonoBehaviour
         int waypointIndex = 0;
         const int maximumSimulationSteps = 10000;
 
-        AppendPredictedTrailerPoses(
+        AppendPredictedPoses(
             predictedPoses,
             simulationTime,
+            tugPosition,
+            tugRotation,
             trailerCount);
 
         for (int stepIndex = 0;
@@ -510,9 +513,11 @@ public class GuidedCargoTrailerFollower : MonoBehaviour
             simulationTime += stepDuration;
             Vector3 hitchPosition = tugPosition + tugRotation * hitchOffset;
             UpdateSimulatedTrailerChain(stepDuration, hitchPosition);
-            AppendPredictedTrailerPoses(
+            AppendPredictedPoses(
                 predictedPoses,
                 simulationTime,
+                tugPosition,
+                tugRotation,
                 trailerCount);
         }
 
@@ -585,11 +590,19 @@ public class GuidedCargoTrailerFollower : MonoBehaviour
         }
     }
 
-    private void AppendPredictedTrailerPoses(
+    private void AppendPredictedPoses(
         List<TrailerPathPose> output,
         float simulationTime,
+        Vector3 tugPosition,
+        Quaternion tugRotation,
         int trailerCount)
     {
+        output.Add(new TrailerPathPose(
+            -1,
+            simulationTime,
+            tugPosition,
+            tugRotation));
+
         for (int i = 0; i < trailerCount; i++)
         {
             if (trailers[i] == null)
