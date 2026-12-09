@@ -1575,6 +1575,7 @@ MonoBehaviour:
   roadNetwork: {fileID: 401526682}
   gateRegistry: {fileID: 335832197}
   pedestrianPathfinder: {fileID: 0}
+  terminalCentralPoint: {fileID: 0}
 --- !u!1 &728659357
 GameObject:
   m_ObjectHideFlags: 0
@@ -2918,6 +2919,37 @@ Transform:
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 91.82, y: 15, z: -70.18}
   m_LocalScale: {x: 1, y: 0.01, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1026707758
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1026707759}
+  m_Layer: 0
+  m_Name: ZoneManager
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1026707759
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1026707758}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 61.38842, y: -0, z: 83.64292}
+  m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
@@ -6284,6 +6316,7 @@ SceneRoots:
   - {fileID: 555229056}
   - {fileID: 1681732909}
   - {fileID: 88094026}
+  - {fileID: 1026707759}
   - {fileID: 1399790237}
   - {fileID: 449210933}
   - {fileID: 2136825552}
