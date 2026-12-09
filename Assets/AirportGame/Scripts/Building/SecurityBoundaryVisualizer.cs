@@ -1,4 +1,5 @@
-using System.Collections.Generic;\nusing UnityEngine;
+using System.Collections.Generic;
+using UnityEngine;
 
 /// <summary>
 /// Editor-only visualization of the virtual security boundary generated
