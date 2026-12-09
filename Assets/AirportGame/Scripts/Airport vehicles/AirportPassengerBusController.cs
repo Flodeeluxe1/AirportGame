@@ -1105,6 +1105,7 @@ public class AirportPassengerBusController : MonoBehaviour
             if (passengerToBoard.BoardBus(transform, boardingDoor))
             {
                 onboardPassengers.Add(passengerToBoard);
+                onboardPassengerSet.Add(passengerToBoard);
                 boardingIntervalRemaining = passengerBoardingIntervalSeconds;
             }
             else
@@ -1359,6 +1360,7 @@ public class AirportPassengerBusController : MonoBehaviour
         AirlinePassengerAgent passenger = onboardPassengers[0];
         if (passenger == null)
         {
+            onboardPassengerSet.Remove(passenger);
             onboardPassengers.RemoveAt(0);
             disembarkingIntervalRemaining = 0f;
             return;
@@ -1379,6 +1381,7 @@ public class AirportPassengerBusController : MonoBehaviour
                 aircraftGateFootprint))
         {
             onboardPassengers.RemoveAt(0);
+            onboardPassengerSet.Remove(passenger);
             deliveredPassengers.Add(passenger);
             passengersDelivered++;
             disembarkingIntervalRemaining = passengerDisembarkingIntervalSeconds;
