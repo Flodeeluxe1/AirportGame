@@ -53,6 +53,80 @@ public sealed class ZoneManager : MonoBehaviour
             return false;
         }
 
+        Vector2Int mergedOrigin = origin;
+        int mergedWidth = width;
+        int mergedDepth = depth;
+        string retainedId = null;
+        bool mergedExistingZone;
+
+        // Repeat because expanding the new footprint may make it touch
+        // another zone that could not be merged before the expansion.
+        do
+        {
+            mergedExistingZone = false;
+
+            for (int i = 0; i < zones.Count; i++)
+            {
+                ZoneData existing = zones[i];
+                if (existing == null || existing.Type != type)
+                    continue;
+
+                if (!TryGetRectangularUnion(
+                    mergedOrigin,
+                    mergedWidth,
+                    mergedDepth,
+                    existing.Origin,
+                    existing.Width,
+                    existing.Depth,
+                    out Vector2Int unionOrigin,
+                    out int unionWidth,
+                    out int unionDepth))
+                {
+                    continue;
+                }
+
+                mergedOrigin = unionOrigin;
+                mergedWidth = unionWidth;
+                mergedDepth = unionDepth;
+
+                if (retainedId == null)
+                {
+                    retainedId = existing.Id;
+                    zones[i] = new ZoneData(
+                        retainedId,
+                        type,
+                        mergedOrigin,
+                        mergedWidth,
+                        mergedDepth);
+                }
+                else
+                {
+                    zones.RemoveAt(i);
+                    i--;
+                    zones[FindZoneIndex(retainedId)] = new ZoneData(
+                        retainedId,
+                        type,
+                        mergedOrigin,
+                        mergedWidth,
+                        mergedDepth);
+                }
+
+                mergedExistingZone = true;
+            }
+        }
+        while (mergedExistingZone);
+
+        if (retainedId != null)
+        {
+            int retainedIndex = FindZoneIndex(retainedId);
+            if (retainedIndex >= 0)
+            {
+                createdZone = zones[retainedIndex];
+                ZonesChanged?.Invoke();
+                return true;
+            }
+        }
+
         string id;
         do
         {
@@ -60,7 +134,12 @@ public sealed class ZoneManager : MonoBehaviour
         }
         while (ContainsZoneId(id));
 
-        createdZone = new ZoneData(id, type, origin, width, depth);
+        createdZone = new ZoneData(
+            id,
+            type,
+            mergedOrigin,
+            mergedWidth,
+            mergedDepth);
         zones.Add(createdZone);
         ZonesChanged?.Invoke();
         return true;
@@ -194,6 +273,67 @@ public sealed class ZoneManager : MonoBehaviour
 
         return origin.x + width <= gridManager.Width &&
                origin.y + depth <= gridManager.Height;
+    }
+
+    private static bool TryGetRectangularUnion(
+        Vector2Int firstOrigin,
+        int firstWidth,
+        int firstDepth,
+        Vector2Int secondOrigin,
+        int secondWidth,
+        int secondDepth,
+        out Vector2Int unionOrigin,
+        out int unionWidth,
+        out int unionDepth)
+    {
+        int minX = Mathf.Min(firstOrigin.x, secondOrigin.x);
+        int minY = Mathf.Min(firstOrigin.y, secondOrigin.y);
+        int maxX = Mathf.Max(
+            firstOrigin.x + firstWidth,
+            secondOrigin.x + secondWidth);
+        int maxY = Mathf.Max(
+            firstOrigin.y + firstDepth,
+            secondOrigin.y + secondDepth);
+
+        unionOrigin = new Vector2Int(minX, minY);
+        unionWidth = maxX - minX;
+        unionDepth = maxY - minY;
+
+        long firstArea = (long)firstWidth * firstDepth;
+        long secondArea = (long)secondWidth * secondDepth;
+
+        int overlapWidth = Mathf.Max(
+            0,
+            Mathf.Min(firstOrigin.x + firstWidth,
+                secondOrigin.x + secondWidth) -
+            Mathf.Max(firstOrigin.x, secondOrigin.x));
+        int overlapDepth = Mathf.Max(
+            0,
+            Mathf.Min(firstOrigin.y + firstDepth,
+                secondOrigin.y + secondDepth) -
+            Mathf.Max(firstOrigin.y, secondOrigin.y));
+
+        long overlapArea = (long)overlapWidth * overlapDepth;
+        long unionArea = firstArea + secondArea - overlapArea;
+        long boundingArea = (long)unionWidth * unionDepth;
+
+        // Only merge when the combined cells form a true rectangle.
+        // This avoids silently filling gaps in L-shaped or corner-touching areas.
+        return unionArea == boundingArea;
+    }
+
+    private int FindZoneIndex(string id)
+    {
+        for (int i = 0; i < zones.Count; i++)
+        {
+            if (zones[i] != null &&
+                string.Equals(zones[i].Id, id, StringComparison.Ordinal))
+            {
+                return i;
+            }
+        }
+
+        return -1;
     }
 
     private bool ContainsZoneId(string id)
