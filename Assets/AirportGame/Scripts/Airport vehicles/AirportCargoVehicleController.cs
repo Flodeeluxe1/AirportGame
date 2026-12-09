@@ -216,11 +216,18 @@ public class AirportCargoVehicleController : MonoBehaviour
 
         isReturningHome = true;
 
+        if (!PrepareTrailerChainForMovement())
+        {
+            isReturningHome = false;
+            return false;
+        }
+
         bool routeStarted = groundVehicleMovement.MoveTo(target);
 
         if (!routeStarted)
         {
             isReturningHome = false;
+            CancelPreparedTrailerChain();
             return false;
         }
 
@@ -354,9 +361,17 @@ public class AirportCargoVehicleController : MonoBehaviour
 
         isReturningHome = false;
 
-        return groundVehicleMovement.MoveTo(
+        if (!PrepareTrailerChainForMovement())
+            return false;
+
+        bool routeStarted = groundVehicleMovement.MoveTo(
             worldDestination,
             facingTransform);
+
+        if (!routeStarted)
+            CancelPreparedTrailerChain();
+
+        return routeStarted;
     }
 
     /// <summary>
@@ -372,9 +387,17 @@ public class AirportCargoVehicleController : MonoBehaviour
 
         isReturningHome = false;
 
-        return groundVehicleMovement.MoveTo(
+        if (!PrepareTrailerChainForMovement())
+            return false;
+
+        bool routeStarted = groundVehicleMovement.MoveTo(
             worldDestination,
             destinationGate);
+
+        if (!routeStarted)
+            CancelPreparedTrailerChain();
+
+        return routeStarted;
     }
 
     /// <summary>
@@ -390,10 +413,18 @@ public class AirportCargoVehicleController : MonoBehaviour
 
         isReturningHome = false;
 
-        return groundVehicleMovement.MoveTo(
+        if (!PrepareTrailerChainForMovement())
+            return false;
+
+        bool routeStarted = groundVehicleMovement.MoveTo(
             worldDestination,
             facingTransform,
             destinationGate);
+
+        if (!routeStarted)
+            CancelPreparedTrailerChain();
+
+        return routeStarted;
     }
 
     public void StopMovement()
@@ -402,6 +433,23 @@ public class AirportCargoVehicleController : MonoBehaviour
             groundVehicleMovement.StopMovement();
 
         isReturningHome = false;
+    }
+
+    private bool PrepareTrailerChainForMovement()
+    {
+        AirportCargoVehicleDispatcherRegistration registration =
+            GetComponent<AirportCargoVehicleDispatcherRegistration>();
+
+        return registration == null ||
+               registration.PrepareTrailerChainForMovement();
+    }
+
+    private void CancelPreparedTrailerChain()
+    {
+        AirportCargoVehicleDispatcherRegistration registration =
+            GetComponent<AirportCargoVehicleDispatcherRegistration>();
+
+        registration?.CancelPreparedTrailerChain();
     }
 
     private bool ReportMissingMovementComponent()
