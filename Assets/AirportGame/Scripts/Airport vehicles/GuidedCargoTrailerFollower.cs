@@ -392,6 +392,7 @@ public class GuidedCargoTrailerFollower : MonoBehaviour
         float waypointArrivalDistance,
         float simulationStep,
         List<TrailerPathPose> predictedPoses,
+        bool includeTrailerChain,
         out string failureReason)
     {
         failureReason = null;
@@ -408,13 +409,12 @@ public class GuidedCargoTrailerFollower : MonoBehaviour
             return false;
         }
 
-        if (tugHitchPoint == null)
+        int trailerCount = includeTrailerChain ? trailers.Count : 0;
+        if (includeTrailerChain && trailerCount > 0 && tugHitchPoint == null)
         {
             failureReason = "The tug hitch point is not assigned.";
             return false;
         }
-
-        int trailerCount = trailers.Count;
 
         // The simulator also predicts the tug itself when no trailers are
         // attached, allowing the movement planner to validate its footprint
@@ -438,8 +438,10 @@ public class GuidedCargoTrailerFollower : MonoBehaviour
 
         Vector3 tugPosition = transform.position;
         Quaternion tugRotation = transform.rotation;
-        Vector3 hitchOffset = Quaternion.Inverse(transform.rotation) *
-            (tugHitchPoint.position - transform.position);
+        Vector3 hitchOffset = includeTrailerChain && tugHitchPoint != null
+            ? Quaternion.Inverse(transform.rotation) *
+                (tugHitchPoint.position - transform.position)
+            : Vector3.zero;
 
         float stepDuration = Mathf.Clamp(simulationStep, 0.02f, 0.1f);
         float speed = Mathf.Max(0.1f, tugMovementSpeed);
@@ -509,8 +511,11 @@ public class GuidedCargoTrailerFollower : MonoBehaviour
             }
 
             simulationTime += stepDuration;
-            Vector3 hitchPosition = tugPosition + tugRotation * hitchOffset;
-            UpdateSimulatedTrailerChain(stepDuration, hitchPosition);
+            if (includeTrailerChain && trailerCount > 0)
+            {
+                Vector3 hitchPosition = tugPosition + tugRotation * hitchOffset;
+                UpdateSimulatedTrailerChain(stepDuration, hitchPosition);
+            }
             AppendPredictedPoses(
                 predictedPoses,
                 simulationTime,
@@ -523,7 +528,7 @@ public class GuidedCargoTrailerFollower : MonoBehaviour
         {
             predictedPoses.Clear();
             failureReason =
-                "Trailer route simulation exceeded the 10,000-step safety limit.";
+                "Tug route simulation exceeded the 10,000-step safety limit.";
             return false;
         }
 
