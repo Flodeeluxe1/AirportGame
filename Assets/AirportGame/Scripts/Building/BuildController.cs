@@ -32,7 +32,9 @@ public class BuildController : MonoBehaviour
 
     private bool isBuilding;
 
-    public bool IsBuilding => isBuilding;
+    public bool IsBuilding =>
+        isBuilding ||
+        (zonePlacementController != null && zonePlacementController.IsActive);
 
     private IPlacementHandler currentHandler;
 
@@ -46,6 +48,9 @@ public class BuildController : MonoBehaviour
     private RoadPlacementHandler roadHandler;
     private TaxiwayPlacementHandler taxiwayHandler;
     private PipelinePlacementHandler pipelineHandler;
+
+    [Header("Zones")]
+    [SerializeField] private ZonePlacementController zonePlacementController;
 
     private VisualElement buildWindow;
 
@@ -128,6 +133,15 @@ public class BuildController : MonoBehaviour
         pipelineHandler.Initialize(
             this, gridManager, gridOccupancy, edgeOccupancy
         );
+
+        if (zonePlacementController == null)
+            zonePlacementController = FindAnyObjectByType<ZonePlacementController>();
+
+        if (zonePlacementController != null)
+        {
+            ZoneManager zoneManager = FindAnyObjectByType<ZoneManager>();
+            zonePlacementController.Initialize(zoneManager, gridManager);
+        }
     }
 
     private void Update()
@@ -140,6 +154,30 @@ public class BuildController : MonoBehaviour
 
         if (keyboard == null || mouse == null)
             return;
+
+        if (zonePlacementController != null && zonePlacementController.IsActive)
+        {
+            if (mouse.rightButton.wasPressedThisFrame ||
+                keyboard.escapeKey.wasPressedThisFrame)
+            {
+                CancelBuilding();
+                return;
+            }
+
+            UpdateZonePlacementPosition();
+
+            if (mouse.leftButton.wasPressedThisFrame &&
+                !IsPointerOverBuildUI())
+            {
+                zonePlacementController.BeginArea();
+            }
+
+            // Always complete a drag, even if the pointer moved over the UI.
+            if (mouse.leftButton.wasReleasedThisFrame)
+                zonePlacementController.EndArea();
+
+            return;
+        }
 
         if (keyboard.digit1Key.wasPressedThisFrame)
         {
@@ -275,6 +313,36 @@ public class BuildController : MonoBehaviour
             mainCamera.ScreenPointToRay(GetMousePosition());
 
         doorHandler.UpdatePlacement(mouseRay);
+    }
+
+    public bool StartZonePlacement(ZoneType type)
+    {
+        if (zonePlacementController == null)
+            zonePlacementController = FindAnyObjectByType<ZonePlacementController>();
+
+        if (zonePlacementController == null)
+        {
+            LogWarning("BuildController: ZonePlacementController is missing.");
+            return false;
+        }
+
+        CancelBuilding();
+
+        ZoneManager zoneManager = FindAnyObjectByType<ZoneManager>();
+        zonePlacementController.Initialize(zoneManager, gridManager);
+        return zonePlacementController.BeginPlacement(type);
+    }
+
+    private void UpdateZonePlacementPosition()
+    {
+        if (zonePlacementController == null || mainCamera == null)
+            return;
+
+        Ray ray = mainCamera.ScreenPointToRay(GetMousePosition());
+        if (!Physics.Raycast(ray, out RaycastHit hit, 1000f, groundLayer))
+            return;
+
+        zonePlacementController.UpdatePlacement(hit.point);
     }
 
     public void StartBuilding(
@@ -499,6 +567,9 @@ public class BuildController : MonoBehaviour
 
     public void CancelBuilding()
     {
+        if (zonePlacementController != null)
+            zonePlacementController.Cancel();
+
         if (currentHandler != null)
         {
             currentHandler.Cancel();
