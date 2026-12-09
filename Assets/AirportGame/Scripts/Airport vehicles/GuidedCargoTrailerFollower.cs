@@ -415,12 +415,10 @@ public class GuidedCargoTrailerFollower : MonoBehaviour
         }
 
         int trailerCount = trailers.Count;
-        if (trailerCount == 0)
-        {
-            predictedPoses.Clear();
-            return true;
-        }
 
+        // The simulator also predicts the tug itself when no trailers are
+        // attached, allowing the movement planner to validate its footprint
+        // consistently for empty and loaded trips.
         EnsureSimulationBuffers(trailerCount);
         predictedPoses.Clear();
 
