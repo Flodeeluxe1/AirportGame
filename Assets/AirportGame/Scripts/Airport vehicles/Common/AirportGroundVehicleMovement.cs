@@ -1338,21 +1338,6 @@ public class AirportGroundVehicleMovement : MonoBehaviour
             $"approach direction: {approachDirection}; angle to parking: {approachAngle:F1} degrees; " +
             $"curve length: {curveLength:F2}; required curve span: {requiredCurveSpan:F2}.",
             this);
-        float handleLength = Mathf.Min(turnDistance * 0.45f, curveLength * 0.45f);
-        Log(
-            $"{name}: FINAL PARKING CONTROL POINTS. Entry: {entryPoint}; " +
-            $"approach direction: {approachDirection}; angle to parking: {Vector3.Angle(approachDirection, parkingDirection):F1} degrees; " +
-            $"curve length: {curveLength:F2}; handle: {handleLength:F2}.",
-            this);
-        Vector3 lateralDirection =
-            Vector3.Cross(Vector3.up, approachDirection).normalized;
-        Vector3 lateralDisplacement =
-            lateralDirection * handleLength * 0.45f * lateralSide;
-        Vector3 controlPoint1 =
-            entryPoint + approachDirection * handleLength + lateralDisplacement;
-        Vector3 controlPoint2 =
-            alignmentPoint - parkingDirection * handleLength;
-
         float entryDistance = totalDistance - turnDistance;
         float distanceAlongPath = 0f;
         movementPath.Clear();
@@ -1391,35 +1376,78 @@ public class AirportGroundVehicleMovement : MonoBehaviour
             movementPath.Add(entryPoint);
 
         parkingCurveStartIndex = movementPath.Count - 1;
+        int prefixCount = movementPath.Count;
         parkingCurveWasBuilt = true;
 
-        for (int i = 1; i <= parkingCurveResolution; i++)
-        {
-            float t = i / (float)parkingCurveResolution;
-            float oneMinusT = 1f - t;
-            Vector3 curvePoint =
-                oneMinusT * oneMinusT * oneMinusT * entryPoint +
-                3f * oneMinusT * oneMinusT * t * controlPoint1 +
-                3f * oneMinusT * t * t * controlPoint2 +
-                t * t * t * alignmentPoint;
-            curvePoint.y = movementHeight;
+        // A fixed Bezier handle produced too much curvature on some approach
+        // angles. Search tangent-aligned handles and accept only geometry whose
+        // sampled turning radius meets the configured minimum.
+        float minimumHandle = Mathf.Max(cellSize * 0.25f, minimumRadius * 0.5f);
+        float maximumHandle = Mathf.Max(minimumHandle, curveLength * 1.25f);
+        const int handleCandidates = 24;
+        bool foundRadiusValidHandle = false;
+        float selectedHandle = 0f;
 
-            if (HorizontalDistance(
-                    movementPath[movementPath.Count - 1], curvePoint) > 0.005f)
-                movementPath.Add(curvePoint);
+        for (int candidate = 0; candidate <= handleCandidates; candidate++)
+        {
+            float fraction = candidate / (float)handleCandidates;
+            float handleLength = Mathf.Lerp(
+                minimumHandle, maximumHandle, fraction);
+            Vector3 controlPoint1 =
+                entryPoint + approachDirection * handleLength;
+            Vector3 controlPoint2 =
+                alignmentPoint - parkingDirection * handleLength;
+
+            movementPath.RemoveRange(
+                prefixCount,
+                movementPath.Count - prefixCount);
+
+            for (int i = 1; i <= parkingCurveResolution; i++)
+            {
+                float t = i / (float)parkingCurveResolution;
+                float oneMinusT = 1f - t;
+                Vector3 curvePoint =
+                    oneMinusT * oneMinusT * oneMinusT * entryPoint +
+                    3f * oneMinusT * oneMinusT * t * controlPoint1 +
+                    3f * oneMinusT * t * t * controlPoint2 +
+                    t * t * t * alignmentPoint;
+                curvePoint.y = movementHeight;
+
+                if (HorizontalDistance(
+                        movementPath[movementPath.Count - 1], curvePoint) > 0.005f)
+                    movementPath.Add(curvePoint);
+            }
+
+            if (movementPath.Count == prefixCount)
+                movementPath.Add(alignmentPoint);
+            else
+                movementPath[movementPath.Count - 1] = alignmentPoint;
+
+            if (HorizontalDistance(alignmentPoint, destination) > 0.01f)
+                movementPath.Add(destination);
+
+            if (IsParkingCurveRadiusValid(out _))
+            {
+                foundRadiusValidHandle = true;
+                selectedHandle = handleLength;
+                break;
+            }
         }
 
-        if (movementPath.Count == 0)
-            movementPath.Add(alignmentPoint);
-        else
-            movementPath[movementPath.Count - 1] = alignmentPoint;
-
-        if (HorizontalDistance(alignmentPoint, destination) > 0.01f)
-            movementPath.Add(destination);
+        if (!foundRadiusValidHandle)
+        {
+            Log(
+                $"{name}: FINAL PARKING BUILD FAILED: no tangent-aligned curve handle " +
+                $"satisfied the {minimumRadius:F2} minimum radius.",
+                this);
+            parkingCurveWasBuilt = false;
+            return;
+        }
 
         Log(
             $"{name}: FINAL PARKING CURVE BUILT. Entry index: {parkingCurveStartIndex}; " +
-            $"curve samples: {parkingCurveResolution}; alignment point: {alignmentPoint}; " +
+            $"curve samples: {parkingCurveResolution}; handle: {selectedHandle:F2}; " +
+            $"alignment point: {alignmentPoint}; " +
             $"final straight length: {HorizontalDistance(alignmentPoint, destination):F2}; " +
             $"total waypoints: {movementPath.Count}.",
             this);
