@@ -89,6 +89,10 @@ public class AirportGroundVehicleMovement : MonoBehaviour
 
     private readonly List<Vector3> movementPath =
         new List<Vector3>();
+    private readonly List<Vector2Int> alternateParkingTargetCells =
+        new List<Vector2Int>(2);
+    private int nextAlternateParkingTargetIndex;
+    private Vector2Int originalDestinationCell;
 
     private AirportVehicleTrafficFollowing trafficFollowing;
     private GuidedCargoTrailerFollower trailerFollower;
@@ -340,6 +344,9 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         Vector2Int targetCell =
             gridManager.WorldToGrid(worldDestination);
 
+        originalDestinationCell = targetCell;
+        BuildAlternateParkingTargets(worldDestination, targetCell);
+
         if (!gridManager.IsInsideGrid(startCell) ||
             !gridManager.IsInsideGrid(targetCell))
         {
@@ -366,6 +373,96 @@ public class AirportGroundVehicleMovement : MonoBehaviour
                gridSurface != null &&
                roadNetwork != null &&
                taxiwayNetwork != null;
+    }
+
+    private void BuildAlternateParkingTargets(
+        Vector3 worldDestination,
+        Vector2Int destinationCell)
+    {
+        alternateParkingTargetCells.Clear();
+        nextAlternateParkingTargetIndex = 0;
+
+        float cellSize = GetGridCellSize();
+        if (cellSize <= 0.001f)
+            return;
+
+        Vector3 parkingDirection =
+            pendingFacingTransform != null
+                ? pendingFacingTransform.forward
+                : (parkFacingWorldNegativeZ ? Vector3.back : Vector3.forward);
+        parkingDirection.y = 0f;
+
+        if (parkingDirection.sqrMagnitude < 0.0001f)
+            return;
+
+        parkingDirection.Normalize();
+
+        float stagingDistance = cellSize * Mathf.Max(
+            4f,
+            finalParkingAlignmentDistanceInCells +
+            parkingTurnDistanceInCells * 2f + 1f);
+
+        // First try the far side of the destination, then extend the normal
+        // approach line farther behind the parking position.
+        AddAlternateParkingTarget(
+            worldDestination + parkingDirection * stagingDistance,
+            destinationCell);
+        AddAlternateParkingTarget(
+            worldDestination - parkingDirection * stagingDistance,
+            destinationCell);
+    }
+
+    private void AddAlternateParkingTarget(
+        Vector3 worldPosition,
+        Vector2Int destinationCell)
+    {
+        Vector2Int cell = gridManager.WorldToGrid(worldPosition);
+
+        if (cell == destinationCell ||
+            alternateParkingTargetCells.Contains(cell) ||
+            !gridManager.IsInsideGrid(cell) ||
+            gridSurface.HasDynamicObstacleAt(cell) ||
+            gridSurface.GetSurface(cell) == BuildSurface.Foundation ||
+            IsWithinFoundationOrRunwayClearance(cell) ||
+            gridOccupancy.IsOccupied(cell) ||
+            gridSurface.IsObstacle(cell))
+        {
+            return;
+        }
+
+        alternateParkingTargetCells.Add(cell);
+    }
+
+    private bool TryStartNextParkingApproachSearch(string previousFailure)
+    {
+        while (nextAlternateParkingTargetIndex <
+               alternateParkingTargetCells.Count)
+        {
+            Vector2Int alternateTarget =
+                alternateParkingTargetCells[nextAlternateParkingTargetIndex++];
+
+            if (!gridManager.IsInsideGrid(alternateTarget) ||
+                gridSurface.HasDynamicObstacleAt(alternateTarget) ||
+                gridSurface.GetSurface(alternateTarget) == BuildSurface.Foundation ||
+                IsWithinFoundationOrRunwayClearance(alternateTarget) ||
+                gridOccupancy.IsOccupied(alternateTarget) ||
+                gridSurface.IsObstacle(alternateTarget))
+            {
+                continue;
+            }
+
+            Log(
+                $"{name}: Primary parking approach failed ({previousFailure}). " +
+                $"Trying alternate staging cell {alternateTarget} " +
+                $"({nextAlternateParkingTargetIndex}/{alternateParkingTargetCells.Count}).",
+                this);
+
+            BeginPathSearch(pathStart, alternateTarget);
+            if (!movementStatus.StartsWith("Failed:"))
+                return true;
+        }
+
+        return false;
     }
 
     [ContextMenu("Recalculate Last Route")]
@@ -698,6 +795,9 @@ public class AirportGroundVehicleMovement : MonoBehaviour
             if (logToConsole)
                 LogWarning($"{name}: PATHFINDING FAILED\n{diagnostic}", this);
 
+            if (TryStartNextParkingApproachSearch(diagnostic))
+                return;
+
             Fail(diagnostic);
         }
     }
@@ -736,10 +836,11 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         movementPath.Clear();
         BuildSmoothedMovementPath(cellPositions);
 
-        if (movementPath.Count == 0 ||
-            HorizontalDistance(
-                movementPath[movementPath.Count - 1],
-                destination) > 0.02f)
+        if (pathTarget == originalDestinationCell &&
+            (movementPath.Count == 0 ||
+             HorizontalDistance(
+                 movementPath[movementPath.Count - 1],
+                 destination) > 0.02f))
         {
             movementPath.Add(destination);
         }
@@ -799,10 +900,14 @@ public class AirportGroundVehicleMovement : MonoBehaviour
             if (!completedClearanceDetour && BeginClearanceDetourSearch())
                 return;
 
-            Fail(
-                completedClearanceDetour
-                    ? "Clearance-aware detour still failed swept-footprint validation: " + repairFailure
-                    : "Could not construct a clearance-aware detour: " + repairFailure);
+            string routeFailure = completedClearanceDetour
+                ? "Clearance-aware detour still failed swept-footprint validation: " + repairFailure
+                : "Could not construct a clearance-aware detour: " + repairFailure;
+
+            if (TryStartNextParkingApproachSearch(routeFailure))
+                return;
+
+            Fail(routeFailure);
             return;
         }
 
@@ -903,9 +1008,14 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         if (!validParkingCurve)
         {
             movementPath.Clear();
-            Fail(
+            const string parkingFailure =
                 "No valid forward-only parking approach was found. " +
-                "All Dubins candidates failed minimum-radius or swept-footprint validation.");
+                "All Dubins candidates failed minimum-radius or swept-footprint validation.";
+
+            if (TryStartNextParkingApproachSearch(parkingFailure))
+                return;
+
+            Fail(parkingFailure);
             return;
         }
 
