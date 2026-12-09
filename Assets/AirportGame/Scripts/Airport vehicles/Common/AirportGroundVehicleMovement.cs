@@ -776,7 +776,6 @@ public class AirportGroundVehicleMovement : MonoBehaviour
 
     private void CompletePathSearch(List<Vector2Int> cells)
     {
-        isClearanceDetourSearch = false;
         isCalculatingPath = false;
         lastPathSearchFrames = pathSearchFrames;
         lastPathSearchExpandedCells = pathClosedSet.Count;
