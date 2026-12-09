@@ -516,19 +516,18 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
 
         if (!TryGetSecurityDirection(out Vector2Int secureDirection))
         {
-            int scannerCount = 0;
-            for (int i = 0; i < scannerSnapshots.Count; i++)
+            int securityZoneCount = 0;
+            IReadOnlyList<ZoneData> configuredZones = zoneManager.Zones;
+            for (int i = 0; i < configuredZones.Count; i++)
             {
-                if (IsScannerInsideAnySecurityZone(
-                    scannerSnapshots[i].Building, zoneManager))
-                {
-                    scannerCount++;
-                }
+                ZoneData zone = configuredZones[i];
+                if (zone != null && zone.Type == ZoneType.Security)
+                    securityZoneCount++;
             }
 
-            if (scannerCount > 0)
+            if (securityZoneCount > 0)
             {
-                incompleteScannerBoundaryCount += scannerCount;
+                incompleteScannerBoundaryCount += securityZoneCount;
                 Debug.LogWarning(
                     "SecurityAreaClassifier: Could not determine the secure-facing " +
                     "direction for Security Zones. Check RoadTrafficSpawner and " +
@@ -552,32 +551,6 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
             occupied.Clear();
             for (int cellIndex = 0; cellIndex < zoneCells.Count; cellIndex++)
                 occupied.Add(zoneCells[cellIndex]);
-
-            int zoneScannerCount = 0;
-            for (int scannerIndex = 0;
-                 scannerIndex < scannerSnapshots.Count;
-                 scannerIndex++)
-            {
-                PlacedBuilding scanner =
-                    scannerSnapshots[scannerIndex].Building;
-                if (scanner == null)
-                    continue;
-
-                Vector2Int scannerCell =
-                    gridManager.WorldToGrid(scanner.transform.position);
-                if (occupied.Contains(scannerCell))
-                    zoneScannerCount++;
-            }
-
-            if (zoneScannerCount == 0)
-            {
-                incompleteScannerBoundaryCount++;
-                Debug.LogWarning(
-                    $"Security Zone '{zone.Id}' contains no BodySecurity scanner. " +
-                    "Its virtual boundary was not created.",
-                    this);
-                continue;
-            }
 
             int boundaryEdgeCount = 0;
             for (int cellIndex = 0; cellIndex < zoneCells.Count; cellIndex++)
