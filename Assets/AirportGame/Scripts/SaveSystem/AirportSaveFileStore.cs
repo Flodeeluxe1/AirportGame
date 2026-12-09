@@ -447,6 +447,13 @@ public static class AirportSaveFileStore
                 data.schemaVersion = 12;
             }
 
+            if (data.schemaVersion == 12 && CurrentSchemaVersion >= 13)
+            {
+                // Version 13 adds saved zone footprints. Older saves start
+                // without zones and keep the airport's previous layout.
+                data.schemaVersion = 13;
+            }
+
             if (data.schemaVersion != CurrentSchemaVersion)
             {
                 error =
