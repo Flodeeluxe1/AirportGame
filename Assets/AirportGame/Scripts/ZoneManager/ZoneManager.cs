@@ -233,6 +233,39 @@ public sealed class ZoneManager : MonoBehaviour
         ZonesChanged?.Invoke();
     }
 
+    public bool TryRestoreZone(
+        string id,
+        ZoneType type,
+        IReadOnlyCollection<Vector2Int> cells)
+    {
+        if (string.IsNullOrWhiteSpace(id) ||
+            type == ZoneType.None ||
+            cells == null ||
+            cells.Count == 0 ||
+            ContainsZoneId(id))
+        {
+            return false;
+        }
+
+        HashSet<Vector2Int> uniqueCells = new HashSet<Vector2Int>();
+        foreach (Vector2Int cell in cells)
+        {
+            if (!IsFootprintValid(cell, 1, 1) ||
+                !uniqueCells.Add(cell))
+            {
+                return false;
+            }
+        }
+
+        zones.Add(new ZoneData(id, type, uniqueCells));
+        return true;
+    }
+
+    public void NotifyZonesRestored()
+    {
+        ZonesChanged?.Invoke();
+    }
+
     public bool IsFootprintValid(
         Vector2Int origin,
         int width,
