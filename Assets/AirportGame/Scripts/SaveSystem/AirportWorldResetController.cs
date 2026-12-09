@@ -89,6 +89,11 @@ public class AirportWorldResetController : MonoBehaviour
 
         buildController.CancelBuilding();
 
+        ZoneManager zoneManagerForReset =
+            FindAnyObjectByType<ZoneManager>();
+        if (zoneManagerForReset != null)
+            zoneManagerForReset.ClearAllZones();
+
         if (floorFinishRenderer == null)
             floorFinishRenderer = FindAnyObjectByType<FloorFinishRenderer>();
 
@@ -369,6 +374,27 @@ public class AirportWorldResetController : MonoBehaviour
                 ? floorFinishRenderer.GetSaveData()
                 : new List<FloorFinishCellSaveData>()
         };
+
+        ZoneManager zoneManagerForSave =
+            FindAnyObjectByType<ZoneManager>();
+        if (zoneManagerForSave != null)
+        {
+            foreach (ZoneData zone in zoneManagerForSave.Zones)
+            {
+                if (zone == null)
+                    continue;
+
+                ZoneSaveData savedZone = new ZoneSaveData
+                {
+                    id = zone.Id,
+                    type = zone.Type,
+                    cells = new List<Vector2Int>()
+                };
+
+                zone.CopyOccupiedCellsTo(savedZone.cells);
+                data.zones.Add(savedZone);
+            }
+        }
 
         AirlineContractOfferManager airlineContractManager =
             FindAnyObjectByType<AirlineContractOfferManager>();
@@ -667,6 +693,9 @@ public class AirportWorldResetController : MonoBehaviour
             BuildAccessGroupLookup();
 
         if (!ValidateSavedDoorAccessGroups(data, accessGroupsById))
+            return false;
+
+        if (!ValidateSavedZones(data))
             return false;
 
         if (data.taxiwayCells.Count > 0 &&
@@ -1212,6 +1241,8 @@ public class AirportWorldResetController : MonoBehaviour
                 "could not be restored.");
         }
 
+        RestoreSavedZones(data);
+
         AirportManagementController airportManagementController =
             AirportManagementController.Instance != null
                 ? AirportManagementController.Instance
@@ -1306,6 +1337,99 @@ public class AirportWorldResetController : MonoBehaviour
             $"speed: {gameTimeManager.CurrentSpeedMultiplier}x.");
 
         return scheduleRestored;
+    }
+
+    private bool ValidateSavedZones(AirportSaveData data)
+    {
+        if (data.zones == null || data.zones.Count == 0)
+            return true;
+
+        ZoneManager zoneManager = FindAnyObjectByType<ZoneManager>();
+        if (zoneManager == null)
+        {
+            LogError(
+                "AirportWorldResetController: Save contains zones, but " +
+                "ZoneManager is missing. The current airport has not been changed.");
+            return false;
+        }
+
+        HashSet<string> zoneIds = new HashSet<string>();
+        foreach (ZoneSaveData zone in data.zones)
+        {
+            if (zone == null ||
+                string.IsNullOrWhiteSpace(zone.id) ||
+                zone.type == ZoneType.None ||
+                zone.cells == null ||
+                zone.cells.Count == 0 ||
+                !zoneIds.Add(zone.id))
+            {
+                LogError(
+                    "AirportWorldResetController: Save contains an invalid " +
+                    "or duplicate zone record. The current airport has not been changed.");
+                return false;
+            }
+
+            HashSet<Vector2Int> uniqueCells = new HashSet<Vector2Int>();
+            foreach (Vector2Int cell in zone.cells)
+            {
+                if (!zoneManager.IsFootprintValid(cell, 1, 1) ||
+                    !uniqueCells.Add(cell))
+                {
+                    LogError(
+                        $"AirportWorldResetController: Zone '{zone.id}' " +
+                        $"contains an invalid or duplicate grid cell {cell}. " +
+                        "The current airport has not been changed.");
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    private void RestoreSavedZones(AirportSaveData data)
+    {
+        ZoneManager zoneManager = FindAnyObjectByType<ZoneManager>();
+        if (zoneManager == null)
+        {
+            if (data.zones != null && data.zones.Count > 0)
+            {
+                LogWarning(
+                    "AirportWorldResetController: Saved zones could not be " +
+                    "restored because ZoneManager is missing.");
+            }
+            return;
+        }
+
+        zoneManager.ClearAllZones();
+
+        if (data.zones == null)
+            return;
+
+        int restoredCount = 0;
+        foreach (ZoneSaveData savedZone in data.zones)
+        {
+            if (savedZone == null)
+                continue;
+
+            if (zoneManager.TryRestoreZone(
+                savedZone.id,
+                savedZone.type,
+                savedZone.cells))
+            {
+                restoredCount++;
+            }
+            else
+            {
+                LogError(
+                    $"AirportWorldResetController: Could not restore zone " +
+                    $"'{savedZone.id}'.");
+            }
+        }
+
+        zoneManager.NotifyZonesRestored();
+        Log(
+            $"AirportWorldResetController: Restored {restoredCount} zones.");
     }
 
     private Dictionary<string, AccessGroup> BuildAccessGroupLookup()
