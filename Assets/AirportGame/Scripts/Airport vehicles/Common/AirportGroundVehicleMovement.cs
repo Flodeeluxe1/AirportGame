@@ -702,11 +702,18 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         // Repair only the section around a rejected smoothed segment. The
         // original A* cells provide a known-clear local transition, while
         // unrelated corners retain their smoothed geometry.
-        if (TryRepairSmoothedPath(smoothedPath, cellPositions, out string repairFailure))
+        if (TryRepairSmoothedPath(
+            smoothedPath,
+            cellPositions,
+            out bool routeWasRepaired,
+            out string repairFailure))
         {
-            Log(
-                $"{name}: Repaired blocked section of the smoothed route locally; preserving smoothing elsewhere.",
-                this);
+            if (routeWasRepaired)
+            {
+                Log(
+                    $"{name}: Repaired blocked section of the smoothed route locally; preserving smoothing elsewhere.",
+                    this);
+            }
         }
         else if (!string.IsNullOrEmpty(repairFailure))
         {
@@ -1653,8 +1660,10 @@ public class AirportGroundVehicleMovement : MonoBehaviour
     private bool TryRepairSmoothedPath(
         List<Vector3> smoothedPath,
         List<Vector3> rawCellPath,
+        out bool routeWasRepaired,
         out string failureReason)
     {
+        routeWasRepaired = false;
         failureReason = null;
 
         if (smoothedPath == null ||
@@ -1676,8 +1685,12 @@ public class AirportGroundVehicleMovement : MonoBehaviour
 
             if (IsMovementPathClear(0, out failureReason, out int failedWaypointIndex))
             {
-                smoothedPath.Clear();
-                smoothedPath.AddRange(workingPath);
+                routeWasRepaired = attempt > 0;
+                if (routeWasRepaired)
+                {
+                    smoothedPath.Clear();
+                    smoothedPath.AddRange(workingPath);
+                }
                 return true;
             }
 
@@ -1742,6 +1755,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
 
         if (IsMovementPathClear(0, out failureReason))
         {
+            routeWasRepaired = true;
             smoothedPath.Clear();
             smoothedPath.AddRange(workingPath);
             return true;
