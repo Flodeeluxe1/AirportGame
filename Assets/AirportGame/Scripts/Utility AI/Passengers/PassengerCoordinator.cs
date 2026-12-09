@@ -212,6 +212,9 @@ public class PassengerCoordinator : MonoBehaviour
             new Dictionary<string, PendingAirportShuttleBoarding>();
     private readonly List<string> pendingAirportShuttleOperationIds =
         new List<string>();
+    private double nextPendingShuttleRetryScanSimulationTime;
+    private double nextShuttleDeadlineScanSimulationTime;
+    private double nextQueuedBoardingDeadlineScanSimulationTime;
     private readonly Dictionary<string, OutgoingPassengerBoardingJob>
         airportShuttleBoardingJobsByOperationId =
             new Dictionary<string, OutgoingPassengerBoardingJob>();
@@ -232,6 +235,7 @@ public class PassengerCoordinator : MonoBehaviour
         public readonly HashSet<AirlinePassengerAgent> AddedPassengers =
             new HashSet<AirlinePassengerAgent>();
         public int BoardedCount;
+        public int LastCollectedTerminalPassengerIndex;
     }
 
     private sealed class PendingAirportShuttleBoarding
@@ -469,10 +473,12 @@ public class PassengerCoordinator : MonoBehaviour
 
     private void ProcessQueuedPassengerBoardingJobs()
     {
-        if (outgoingPassengerBoardingJobs.Count == 0)
+        double now = GameTimeManager.SimulationTime;
+        if (outgoingPassengerBoardingJobs.Count == 0 ||
+            now < nextQueuedBoardingDeadlineScanSimulationTime)
             return;
 
-        double now = GameTimeManager.SimulationTime;
+        nextQueuedBoardingDeadlineScanSimulationTime = now + 1d;
         int queuedCount = outgoingPassengerBoardingJobs.Count;
         for (int i = 0; i < queuedCount; i++)
         {
@@ -828,10 +834,16 @@ public class PassengerCoordinator : MonoBehaviour
                 out List<AirlinePassengerAgent> terminalPassengers))
             return;
 
-        for (int i = 0; i < terminalPassengers.Count &&
-                        job.Passengers.Count < job.RequestedPassengerCount; i++)
+        // Terminal passenger lists are append-only for an operation. Resume
+        // from the last processed index instead of rescanning earlier arrivals.
+        if (terminalPassengers.Count < job.LastCollectedTerminalPassengerIndex)
+            job.LastCollectedTerminalPassengerIndex = 0;
+
+        while (job.LastCollectedTerminalPassengerIndex < terminalPassengers.Count &&
+               job.Passengers.Count < job.RequestedPassengerCount)
         {
-            AirlinePassengerAgent passenger = terminalPassengers[i];
+            AirlinePassengerAgent passenger =
+                terminalPassengers[job.LastCollectedTerminalPassengerIndex++];
             if (passenger != null && job.AddedPassengers.Add(passenger))
                 job.Passengers.Add(passenger);
         }
@@ -918,10 +930,12 @@ public class PassengerCoordinator : MonoBehaviour
 
     private void ProcessPendingAirportShuttleBoardings()
     {
-        if (pendingAirportShuttleBoardings.Count == 0)
+        double now = GameTimeManager.SimulationTime;
+        if (pendingAirportShuttleBoardings.Count == 0 ||
+            now < nextPendingShuttleRetryScanSimulationTime)
             return;
 
-        double now = GameTimeManager.SimulationTime;
+        nextPendingShuttleRetryScanSimulationTime = now + 1d;
         pendingAirportShuttleOperationIds.Clear();
 
         foreach (KeyValuePair<string, PendingAirportShuttleBoarding> pair
@@ -939,10 +953,12 @@ public class PassengerCoordinator : MonoBehaviour
 
     private void ProcessAirportShuttleBoardingTimeouts()
     {
-        if (airportShuttleBoardingJobsByOperationId.Count == 0)
+        double now = GameTimeManager.SimulationTime;
+        if (airportShuttleBoardingJobsByOperationId.Count == 0 ||
+            now < nextShuttleDeadlineScanSimulationTime)
             return;
 
-        double now = GameTimeManager.SimulationTime;
+        nextShuttleDeadlineScanSimulationTime = now + 1d;
         pendingAirportShuttleOperationIds.Clear();
 
         foreach (KeyValuePair<string, OutgoingPassengerBoardingJob> pair
