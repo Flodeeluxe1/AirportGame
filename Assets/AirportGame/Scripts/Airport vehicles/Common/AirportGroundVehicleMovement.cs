@@ -1470,8 +1470,9 @@ public class AirportGroundVehicleMovement : MonoBehaviour
             parkingCurveWasBuilt = true;
 
             bool radiusValid = IsParkingCurveRadiusValid(out string radiusFailure);
+            string pathFailure = "Not evaluated because the radius check failed.";
             bool pathClear = radiusValid &&
-                IsMovementPathClear(0, out string pathFailure);
+                IsMovementPathClear(0, out pathFailure);
 
             Log(
                 $"{name}: DUBINS CANDIDATE {attempt + 1}. Type: " +
@@ -1665,9 +1666,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         if (normalizedLength <= 0.0001f)
             return;
 
-        float segmentDistance = segmentType == 'S'
-            ? radius * normalizedLength
-            : radius * normalizedLength;
+        float segmentDistance = radius * normalizedLength;
         int sampleCount = Mathf.Max(
             1,
             Mathf.CeilToInt(segmentDistance / maximumSampleSpacing));
@@ -1691,7 +1690,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
             else if (segmentType == 'L')
             {
                 float sampleHeading =
-                    startHeading + normalizedizedLength(normalizedLength, fraction);
+                    startHeading + normalizedLength * fraction;
                 sample = segmentStart + new Vector3(
                     radius * (Mathf.Sin(sampleHeading) - Mathf.Sin(startHeading)),
                     0f,
@@ -1716,11 +1715,6 @@ public class AirportGroundVehicleMovement : MonoBehaviour
             heading = startHeading + normalizedLength;
         else if (segmentType == 'R')
             heading = startHeading - normalizedLength;
-    }
-
-    private static float normalizedizedLength(float length, float fraction)
-    {
-        return length * fraction;
     }
 
     private bool IsParkingCurveRadiusValid(out string failureReason)
