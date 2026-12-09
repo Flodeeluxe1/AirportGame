@@ -300,7 +300,7 @@ public class AirportPassengerBusController : MonoBehaviour
         selectedBusDoors.Clear();
         boardingDoorSideSelected = false;
         nextDisembarkingDoorIndex = 0;
-        CacheBusDoors();
+
         onboardPassengers.Clear();
         onboardPassengerSet.Clear();
         deliveredPassengers.Clear();
@@ -495,7 +495,7 @@ public class AirportPassengerBusController : MonoBehaviour
         selectedBusDoors.Clear();
         boardingDoorSideSelected = false;
         nextDisembarkingDoorIndex = 0;
-        CacheBusDoors();
+
         onboardPassengers.Clear();
         onboardPassengerSet.Clear();
         deliveredPassengers.Clear();
@@ -1021,7 +1021,7 @@ public class AirportPassengerBusController : MonoBehaviour
             AirlinePassengerAgent passenger = assignedPassengers[i];
             if (!IsEligibleDeparturePassenger(passenger) ||
                 deliveredPassengers.Contains(passenger) ||
-                onboardPassengers.Contains(passenger))
+                onboardPassengerSet.Contains(passenger))
                 continue;
 
             // Every remaining passenger must be onboard before the bus
@@ -1039,7 +1039,7 @@ public class AirportPassengerBusController : MonoBehaviour
             AirlinePassengerAgent passenger = assignedPassengers[i];
             if (IsEligibleDeparturePassenger(passenger) &&
                 !deliveredPassengers.Contains(passenger) &&
-                !onboardPassengers.Contains(passenger))
+                !onboardPassengerSet.Contains(passenger))
                 return true;
         }
 
@@ -1081,7 +1081,7 @@ public class AirportPassengerBusController : MonoBehaviour
             AirlinePassengerAgent passenger = assignedPassengers[i];
             if (passenger != null &&
                 !deliveredPassengers.Contains(passenger) &&
-                !onboardPassengers.Contains(passenger) &&
+                !onboardPassengerSet.Contains(passenger) &&
                 passenger.CanBoardBus)
             {
                 passengerToBoard = passenger;
@@ -1136,7 +1136,7 @@ public class AirportPassengerBusController : MonoBehaviour
             AirlinePassengerAgent passenger = assignedPassengers[i];
             if (passenger == null ||
                 deliveredPassengers.Contains(passenger) ||
-                onboardPassengers.Contains(passenger))
+                onboardPassengerSet.Contains(passenger))
                 continue;
 
             if (passenger.State == AirlinePassengerAgent.JourneyState.Completed ||
@@ -1593,7 +1593,7 @@ public class AirportPassengerBusController : MonoBehaviour
             AirlinePassengerAgent passenger = assignedPassengers[i];
             if (passenger != null &&
                 !deliveredPassengers.Contains(passenger) &&
-                !onboardPassengers.Contains(passenger))
+                !onboardPassengerSet.Contains(passenger))
                 waitingOrApproaching++;
         }
 
