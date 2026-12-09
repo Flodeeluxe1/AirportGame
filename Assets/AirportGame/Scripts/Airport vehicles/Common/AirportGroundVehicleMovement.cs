@@ -1716,10 +1716,10 @@ public class AirportGroundVehicleMovement : MonoBehaviour
 
             if (smoothedEndIndex <= smoothedStartIndex)
             {
-                failureReason +=
-                    $" Local repair window was not ordered (raw {rawStartIndex}-{rawEndIndex}, " +
-                    $"smoothed {smoothedStartIndex}-{smoothedEndIndex}).";
-                return false;
+                failureReason =
+                    $"Local repair window was not ordered (raw {rawStartIndex}-{rawEndIndex}, " +
+                    $"smoothed {smoothedStartIndex}-{smoothedEndIndex}); expanding the repair window.";
+                continue;
             }
 
             List<Vector3> repairedPath = new List<Vector3>(
@@ -1737,8 +1737,9 @@ public class AirportGroundVehicleMovement : MonoBehaviour
             if (repairedPath.Count >= workingPath.Count &&
                 IsPathGeometryUnchanged(workingPath, repairedPath))
             {
-                failureReason += " Local repair did not change the route geometry.";
-                return false;
+                failureReason =
+                    "Local repair did not change the route geometry; expanding the repair window.";
+                continue;
             }
 
             workingPath = repairedPath;
