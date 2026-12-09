@@ -729,7 +729,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
                     parkingRadiusScales[radiusIndex],
                     side);
 
-                if (IsMovementPathClear(0))
+                if (IsMovementPathClear(0, out string parkingFailure))
                 {
                     validParkingCurve = true;
                     Log(
@@ -739,6 +739,13 @@ public class AirportGroundVehicleMovement : MonoBehaviour
                         this);
                     break;
                 }
+
+                Log(
+                    $"{name}: Rejected parking curve candidate. " +
+                    $"Radius scale: {parkingRadiusScales[radiusIndex]:F2}, " +
+                    $"side: {(Mathf.Approximately(side, 0f) ? "Original" : side > 0f ? "A" : "B")}. " +
+                    $"Reason: {parkingFailure}",
+                    this);
             }
         }
 
@@ -750,7 +757,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
             movementPath.Clear();
             movementPath.AddRange(smoothedPath);
 
-            if (IsMovementPathClear(0))
+            if (IsMovementPathClear(0, out string smoothedFailure))
             {
                 Log(
                     $"{name}: No final parking curve passed validation; keeping the smoothed route without the parking curve.",
@@ -758,6 +765,10 @@ public class AirportGroundVehicleMovement : MonoBehaviour
             }
             else
             {
+                Log(
+                    $"{name}: Smoothed route rejected. Reason: {smoothedFailure}",
+                    this);
+
                 movementPath.Clear();
                 movementPath.AddRange(cellPositions);
 
@@ -769,9 +780,10 @@ public class AirportGroundVehicleMovement : MonoBehaviour
                     movementPath.Add(destination);
                 }
 
-                if (!IsMovementPathClear(0))
+                if (!IsMovementPathClear(0, out string rawRouteFailure))
                 {
                     LogWarning(
+                        $"{name}: Raw A* route also failed validation. Reason: {rawRouteFailure}",
                         $"{name}: The completed route became blocked before movement. Recalculating against the current grid.",
                         this);
                     BeginPathSearch(pathStart, pathTarget);
@@ -1566,10 +1578,21 @@ public class AirportGroundVehicleMovement : MonoBehaviour
     /// </summary>
     private bool IsMovementPathClear(int firstWaypointIndex)
     {
+        return IsMovementPathClear(firstWaypointIndex, out _);
+    }
+
+    private bool IsMovementPathClear(
+        int firstWaypointIndex,
+        out string failureReason)
+    {
+        failureReason = null;
+
         if (movementPath.Count == 0 ||
             firstWaypointIndex < 0 ||
             firstWaypointIndex >= movementPath.Count)
         {
+            failureReason =
+                $"Invalid path range. Waypoints: {movementPath.Count}, start index: {firstWaypointIndex}.";
             return false;
         }
 
@@ -1581,8 +1604,12 @@ public class AirportGroundVehicleMovement : MonoBehaviour
             Vector3 next = movementPath[i];
             next.y = movementHeight;
 
-            if (!IsMovementSegmentClear(previous, next))
+            if (!IsMovementSegmentClear(previous, next, out failureReason))
+            {
+                failureReason =
+                    $"Segment {i} ({previous} -> {next}) rejected: {failureReason}";
                 return false;
+            }
 
             previous = next;
         }
@@ -1590,11 +1617,19 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         return true;
     }
 
-    private bool IsMovementSegmentClear(Vector3 from, Vector3 to)
+    private bool IsMovementSegmentClear(
+        Vector3 from,
+        Vector3 to,
+        out string failureReason)
     {
+        failureReason = null;
+
         float cellSize = GetGridCellSize();
         if (cellSize <= 0.001f)
+        {
+            failureReason = $"Invalid grid cell size: {cellSize}.";
             return false;
+        }
 
         float distance = HorizontalDistance(from, to);
         int sampleCount = Mathf.Max(
@@ -1602,16 +1637,22 @@ public class AirportGroundVehicleMovement : MonoBehaviour
             Mathf.CeilToInt(distance / (cellSize * 0.25f)));
 
         Vector2Int previousCell = gridManager.WorldToGrid(from);
-        if (!IsRouteCellClear(previousCell))
+        if (!IsRouteCellClear(previousCell, out failureReason))
+        {
+            failureReason = $"Start sample cell {previousCell}: {failureReason}";
             return false;
+        }
 
         for (int i = 1; i <= sampleCount; i++)
         {
             Vector3 sample = Vector3.Lerp(from, to, i / (float)sampleCount);
             Vector2Int cell = gridManager.WorldToGrid(sample);
 
-            if (!IsRouteCellClear(cell))
+            if (!IsRouteCellClear(cell, out failureReason))
+            {
+                failureReason = $"Sample {i}/{sampleCount}, cell {cell}: {failureReason}";
                 return false;
+            }
 
             if (cell != previousCell)
             {
@@ -1621,7 +1662,11 @@ public class AirportGroundVehicleMovement : MonoBehaviour
                 // With quarter-cell sampling these should be adjacent. Keep
                 // the guard so unusual grid transforms fail safely.
                 if (Mathf.Abs(deltaX) > 1 || Mathf.Abs(deltaY) > 1)
+                {
+                    failureReason =
+                        $"Non-adjacent sampled cells {previousCell} -> {cell}.";
                     return false;
+                }
 
                 if (deltaX != 0 && deltaY != 0)
                 {
@@ -1633,6 +1678,9 @@ public class AirportGroundVehicleMovement : MonoBehaviour
                     if (IsBlockedForDiagonal(horizontalSide, pathStart, pathTarget) ||
                         IsBlockedForDiagonal(verticalSide, pathStart, pathTarget))
                     {
+                        failureReason =
+                            $"Diagonal corner cut blocked between {previousCell} and {cell}; " +
+                            $"side cells {horizontalSide} / {verticalSide}.";
                         return false;
                     }
                 }
@@ -1646,9 +1694,22 @@ public class AirportGroundVehicleMovement : MonoBehaviour
 
     private bool IsRouteCellClear(Vector2Int cell)
     {
-        if (!gridManager.IsInsideGrid(cell) ||
-            gridSurface.HasDynamicObstacleAt(cell))
+        return IsRouteCellClear(cell, out _);
+    }
+
+    private bool IsRouteCellClear(Vector2Int cell, out string failureReason)
+    {
+        failureReason = null;
+
+        if (!gridManager.IsInsideGrid(cell))
         {
+            failureReason = "Outside grid bounds.";
+            return false;
+        }
+
+        if (gridSurface.HasDynamicObstacleAt(cell))
+        {
+            failureReason = "Dynamic obstacle.";
             return false;
         }
 
@@ -1659,10 +1720,31 @@ public class AirportGroundVehicleMovement : MonoBehaviour
             return true;
         }
 
-        return gridSurface.GetSurface(cell) != BuildSurface.Foundation &&
-               !IsWithinFoundationOrRunwayClearance(cell) &&
-               !gridOccupancy.IsOccupied(cell) &&
-               !gridSurface.IsObstacle(cell);
+        if (gridSurface.GetSurface(cell) == BuildSurface.Foundation)
+        {
+            failureReason = "Foundation surface.";
+            return false;
+        }
+
+        if (IsWithinFoundationOrRunwayClearance(cell))
+        {
+            failureReason = "Foundation/runway clearance.";
+            return false;
+        }
+
+        if (gridOccupancy.IsOccupied(cell))
+        {
+            failureReason = "Occupied grid cell.";
+            return false;
+        }
+
+        if (gridSurface.IsObstacle(cell))
+        {
+            failureReason = "Static obstacle.";
+            return false;
+        }
+
+        return true;
     }
 
     // ---------------------------------------------------------------------
