@@ -73,6 +73,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
     [SerializeField] private bool parkFacingWorldNegativeZ = true;
 
     private int parkingCurveStartIndex;
+    private bool parkingCurveWasBuilt;
 
     [Header("Runtime Status")]
     [SerializeField] private bool isMoving;
@@ -1191,6 +1192,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         float radiusScale,
         float lateralSide)
     {
+        parkingCurveWasBuilt = false;
         if (originalPath == null || originalPath.Count < 2)
             return;
 
@@ -1287,6 +1289,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
             movementPath.Add(entryPoint);
 
         parkingCurveStartIndex = movementPath.Count - 1;
+        parkingCurveWasBuilt = true;
 
         for (int i = 1; i <= parkingCurveResolution; i++)
         {
@@ -1316,6 +1319,12 @@ public class AirportGroundVehicleMovement : MonoBehaviour
     private bool IsParkingCurveRadiusValid(out string failureReason)
     {
         failureReason = null;
+        if (!parkingCurveWasBuilt)
+        {
+            failureReason = "The final parking curve could not be constructed.";
+            return false;
+        }
+
         float cellSize = GetGridCellSize();
         float minimumRadius = cellSize * minimumParkingTurningRadiusInCells;
         if (cellSize <= 0.001f || minimumRadius <= 0f)
