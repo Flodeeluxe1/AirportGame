@@ -182,6 +182,13 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
             gridSurface.RunwaySurfaceChanged -= OnRunwaySurfaceChanged;
             gridSurface.RunwaySurfaceChanged += OnRunwaySurfaceChanged;
         }
+
+        ZoneManager zoneManager = FindAnyObjectByType<ZoneManager>();
+        if (zoneManager != null)
+        {
+            zoneManager.ZonesChanged -= OnZonesChanged;
+            zoneManager.ZonesChanged += OnZonesChanged;
+        }
     }
 
     private void Unsubscribe()
@@ -197,6 +204,16 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
             gridSurface.FoundationSurfaceChanged -= OnFoundationSurfaceChanged;
             gridSurface.RunwaySurfaceChanged -= OnRunwaySurfaceChanged;
         }
+
+        ZoneManager zoneManager = FindAnyObjectByType<ZoneManager>();
+        if (zoneManager != null)
+            zoneManager.ZonesChanged -= OnZonesChanged;
+    }
+
+    private void OnZonesChanged()
+    {
+        edgeDataDirty = true;
+        RequestRebuild();
     }
 
     private void OnBuildingChanged(PlacedBuilding building)
@@ -466,16 +483,220 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
                     Right = scannerTransform.right,
                     Origin = building.Origin
                 });
-
-                long scannerStartTicks = Stopwatch.GetTimestamp();
-                AddScannerBoundary(building);
-                scannerBoundaryTicks += Stopwatch.GetTimestamp() - scannerStartTicks;
             }
+        }
+
+        long zoneBoundaryStartTicks = Stopwatch.GetTimestamp();
+        AddSecurityZoneBoundaries(buildings);
+        scannerBoundaryTicks += Stopwatch.GetTimestamp() - zoneBoundaryStartTicks;
+
+        // Scanners that have not been placed inside a Security Zone retain
+        // the legacy wall-to-wall boundary behaviour for compatibility.
+        for (int i = 0; i < scannerSnapshots.Count; i++)
+        {
+            PlacedBuilding scanner = scannerSnapshots[i].Building;
+            if (scanner == null || IsScannerInsideSecurityZone(scanner))
+                continue;
+
+            long scannerStartTicks = Stopwatch.GetTimestamp();
+            AddScannerBoundary(scanner);
+            scannerBoundaryTicks += Stopwatch.GetTimestamp() - scannerStartTicks;
         }
 
         edgeCollectionMs = TicksToMilliseconds(
             Stopwatch.GetTimestamp() - edgeCollectionStartTicks - scannerBoundaryTicks);
         scannerBoundaryMs = TicksToMilliseconds(scannerBoundaryTicks);
+    }
+
+    private void AddSecurityZoneBoundaries(
+        IReadOnlyList<PlacedBuilding> buildings)
+    {
+        ZoneManager zoneManager = FindAnyObjectByType<ZoneManager>();
+        if (zoneManager == null || zoneManager.Zones.Count == 0)
+            return;
+
+        if (!TryGetSecurityDirection(out Vector2Int secureDirection))
+        {
+            int scannerCount = 0;
+            for (int i = 0; i < scannerSnapshots.Count; i++)
+            {
+                if (IsScannerInsideAnySecurityZone(
+                    scannerSnapshots[i].Building, zoneManager))
+                {
+                    scannerCount++;
+                }
+            }
+
+            if (scannerCount > 0)
+            {
+                incompleteScannerBoundaryCount += scannerCount;
+                Debug.LogWarning(
+                    "SecurityAreaClassifier: Could not determine the secure-facing " +
+                    "direction for Security Zones. Check RoadTrafficSpawner and " +
+                    "runway surface placement. No zone boundaries were guessed.",
+                    this);
+            }
+            return;
+        }
+
+        List<Vector2Int> zoneCells = new List<Vector2Int>();
+        HashSet<Vector2Int> occupied = new HashSet<Vector2Int>();
+
+        IReadOnlyList<ZoneData> zones = zoneManager.Zones;
+        for (int zoneIndex = 0; zoneIndex < zones.Count; zoneIndex++)
+        {
+            ZoneData zone = zones[zoneIndex];
+            if (zone == null || zone.Type != ZoneType.Security)
+                continue;
+
+            zone.CopyOccupiedCellsTo(zoneCells);
+            occupied.Clear();
+            for (int cellIndex = 0; cellIndex < zoneCells.Count; cellIndex++)
+                occupied.Add(zoneCells[cellIndex]);
+
+            int zoneScannerCount = 0;
+            for (int scannerIndex = 0;
+                 scannerIndex < scannerSnapshots.Count;
+                 scannerIndex++)
+            {
+                PlacedBuilding scanner =
+                    scannerSnapshots[scannerIndex].Building;
+                if (scanner == null)
+                    continue;
+
+                Vector2Int scannerCell =
+                    gridManager.WorldToGrid(scanner.transform.position);
+                if (occupied.Contains(scannerCell))
+                    zoneScannerCount++;
+            }
+
+            if (zoneScannerCount == 0)
+            {
+                incompleteScannerBoundaryCount++;
+                Debug.LogWarning(
+                    $"Security Zone '{zone.Id}' contains no BodySecurity scanner. " +
+                    "Its virtual boundary was not created.",
+                    this);
+                continue;
+            }
+
+            int boundaryEdgeCount = 0;
+            for (int cellIndex = 0; cellIndex < zoneCells.Count; cellIndex++)
+            {
+                Vector2Int cell = zoneCells[cellIndex];
+                Vector2Int nextCell = cell + secureDirection;
+                if (occupied.Contains(nextCell))
+                    continue;
+
+                GridEdge boundaryEdge = GetSharedEdge(cell, secureDirection);
+                if (!IsValidBoundaryEdge(boundaryEdge))
+                    continue;
+
+                AddBlockingEdge(boundaryEdge);
+                boundaryEdgeCount++;
+            }
+
+            if (boundaryEdgeCount == 0)
+            {
+                incompleteScannerBoundaryCount++;
+                Debug.LogWarning(
+                    $"Security Zone '{zone.Id}' has no valid secure-facing perimeter. " +
+                    "Its virtual boundary was not created.",
+                    this);
+            }
+        }
+    }
+
+    private bool IsScannerInsideSecurityZone(PlacedBuilding scanner)
+    {
+        ZoneManager zoneManager = FindAnyObjectByType<ZoneManager>();
+        return zoneManager != null &&
+               IsScannerInsideAnySecurityZone(scanner, zoneManager);
+    }
+
+    private bool IsScannerInsideAnySecurityZone(
+        PlacedBuilding scanner,
+        ZoneManager zoneManager)
+    {
+        if (scanner == null || zoneManager == null)
+            return false;
+
+        Vector2Int cell = gridManager.WorldToGrid(scanner.transform.position);
+        List<ZoneData> containingZones = new List<ZoneData>();
+        zoneManager.GetZonesContainingCell(
+            cell,
+            containingZones,
+            ZoneType.Security);
+        return containingZones.Count > 0;
+    }
+
+    private bool TryGetSecurityDirection(out Vector2Int direction)
+    {
+        direction = Vector2Int.zero;
+
+        if (roadTrafficSpawner == null)
+            return false;
+
+        Vector2Int publicCell =
+            gridManager.WorldToGrid(roadTrafficSpawner.position);
+        if (!gridManager.IsInsideGrid(publicCell))
+            return false;
+
+        float runwayX = 0f;
+        float runwayZ = 0f;
+        int runwayCount = 0;
+
+        for (int z = 0; z < gridHeight; z++)
+        {
+            for (int x = 0; x < gridWidth; x++)
+            {
+                if (gridSurface.GetSurface(new Vector2Int(x, z)) !=
+                    BuildSurface.Runway)
+                {
+                    continue;
+                }
+
+                runwayX += x + 0.5f;
+                runwayZ += z + 0.5f;
+                runwayCount++;
+            }
+        }
+
+        if (runwayCount == 0)
+            return false;
+
+        float deltaX = runwayX / runwayCount - (publicCell.x + 0.5f);
+        float deltaZ = runwayZ / runwayCount - (publicCell.y + 0.5f);
+        float absX = Mathf.Abs(deltaX);
+        float absZ = Mathf.Abs(deltaZ);
+
+        // A nearly diagonal public-to-runway direction does not identify one
+        // secure-facing grid edge reliably. Fail closed instead of guessing.
+        if (Mathf.Abs(absX - absZ) < 0.25f)
+            return false;
+
+        if (absX > absZ)
+            direction = new Vector2Int(deltaX >= 0f ? 1 : -1, 0);
+        else
+            direction = new Vector2Int(0, deltaZ >= 0f ? 1 : -1);
+
+        return direction != Vector2Int.zero;
+    }
+
+    private bool IsValidBoundaryEdge(GridEdge edge)
+    {
+        if (edge.direction == EdgeDirection.Horizontal)
+        {
+            return edge.cell.x >= 0 &&
+                   edge.cell.x < gridWidth &&
+                   edge.cell.y >= 0 &&
+                   edge.cell.y <= gridHeight;
+        }
+
+        return edge.cell.x >= 0 &&
+               edge.cell.x <= gridWidth &&
+               edge.cell.y >= 0 &&
+               edge.cell.y < gridHeight;
     }
 
     private bool HasScannerTransformChanged()
