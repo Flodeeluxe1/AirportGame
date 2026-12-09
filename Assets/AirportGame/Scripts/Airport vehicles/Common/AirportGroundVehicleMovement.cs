@@ -760,8 +760,9 @@ public class AirportGroundVehicleMovement : MonoBehaviour
                     side);
 
                 bool pathIsClear = IsMovementPathClear(0, out string parkingFailure);
+                string radiusFailure = null;
                 bool radiusIsValid = pathIsClear &&
-                    IsParkingCurveRadiusValid(out string radiusFailure);
+                    IsParkingCurveRadiusValid(out radiusFailure);
 
                 if (pathIsClear && radiusIsValid)
                 {
@@ -1247,7 +1248,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         Vector3 controlPoint1 =
             entryPoint + approachDirection * handleLength + lateralDisplacement;
         Vector3 controlPoint2 =
-            alignmentPoint - parkingDirection * handleLength + lateralDisplacement;
+            alignmentPoint - parkingDirection * handleLength;
 
         float distanceAlongPath = 0f;
         movementPath.Clear();
