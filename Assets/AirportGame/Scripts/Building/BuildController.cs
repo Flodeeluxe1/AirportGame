@@ -346,7 +346,10 @@ public class BuildController : MonoBehaviour
 
         Ray ray = mainCamera.ScreenPointToRay(GetMousePosition());
         if (!Physics.Raycast(ray, out RaycastHit hit, 1000f, groundLayer))
+        {
+            zonePlacementController.ClearPointerPosition();
             return;
+        }
 
         zonePlacementController.UpdatePlacement(hit.point);
     }
