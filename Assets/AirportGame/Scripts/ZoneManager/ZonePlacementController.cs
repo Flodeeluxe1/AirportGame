@@ -76,6 +76,9 @@ public sealed class ZonePlacementController : MonoBehaviour
         EnsureLineMaterial();
         EnsurePreviewLine();
 
+        if (previewLine == null)
+            return false;
+
         placementType = type;
         isActive = true;
         isDragging = false;
