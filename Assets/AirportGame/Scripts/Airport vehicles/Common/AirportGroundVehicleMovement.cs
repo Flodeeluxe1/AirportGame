@@ -905,7 +905,9 @@ public class AirportGroundVehicleMovement : MonoBehaviour
                 this);
         }
         float preferredSide = GetPreferredParkingCurveSide(smoothedPath);
-        float[] parkingRadiusScales = { 1f, 1.5f, 2f, 3f, 4f };
+        // Prefer joining the final parking turn farther back along the incoming route.
+        // Smaller lookbacks remain fallbacks when the earlier connection is blocked.
+        float[] parkingLookbackScales = { 2f, 3f, 4f, 1f, 1.5f };
 
         Vector3 diagnosticApproach = smoothedPath.Count >= 2
             ? smoothedPath[smoothedPath.Count - 1] - smoothedPath[smoothedPath.Count - 2]
@@ -933,7 +935,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         // Preserve the original centered parking curve as the first choice.
         // Only introduce lateral alternatives if that exact curve is blocked.
         for (int radiusIndex = 0;
-             radiusIndex < parkingRadiusScales.Length && !validParkingCurve;
+             radiusIndex < parkingLookbackScales.Length && !validParkingCurve;
              radiusIndex++)
         {
             // The radius-constrained curve is tangent-defined; lateral side
@@ -948,7 +950,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
                 movementPath.AddRange(smoothedPath);
                 BuildFinalParkingCurve(
                     smoothedPath,
-                    parkingRadiusScales[radiusIndex],
+                    parkingLookbackScales[radiusIndex],
                     side);
 
                 bool pathIsClear = IsMovementPathClear(0, out string parkingFailure);
@@ -958,7 +960,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
 
                 Log(
                     $"{name}: FINAL PARKING CANDIDATE RESULT. " +
-                    $"Scale: {parkingRadiusScales[radiusIndex]:F2}; side: {side:F0}; " +
+                    $"Scale: {parkingLookbackScales[radiusIndex]:F2}; side: {side:F0}; " +
                     $"built: {parkingCurveWasBuilt}; waypoints: {movementPath.Count}; " +
                     $"clear: {pathIsClear}; radius valid: {radiusIsValid}; " +
                     $"path failure: {(pathIsClear ? "None" : parkingFailure)}; " +
@@ -970,7 +972,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
                     validParkingCurve = true;
                     Log(
                         $"{name}: Validated final parking curve. " +
-                        $"Radius scale: {parkingRadiusScales[radiusIndex]:F2}, " +
+                        $"Radius scale: {parkingLookbackScales[radiusIndex]:F2}, " +
                         $"side: {(Mathf.Approximately(side, 0f) ? "Original" : side > 0f ? "A" : "B")}.",
                         this);
                     break;
@@ -978,7 +980,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
 
                 Log(
                     $"{name}: Rejected parking curve candidate. " +
-                    $"Radius scale: {parkingRadiusScales[radiusIndex]:F2}, " +
+                    $"Radius scale: {parkingLookbackScales[radiusIndex]:F2}, " +
                     $"side: {(Mathf.Approximately(side, 0f) ? "Original" : side > 0f ? "A" : "B")}. " +
                     $"Reason: {(pathIsClear ? radiusFailure : parkingFailure)}",
                     this);
