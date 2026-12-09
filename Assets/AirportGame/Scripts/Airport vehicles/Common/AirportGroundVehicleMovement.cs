@@ -149,6 +149,8 @@ public class AirportGroundVehicleMovement : MonoBehaviour
     private bool hasLastRequestedDestination;
     private int lastObservedDynamicObstacleRevision = -1;
     private bool isCalculatingPath;
+    private bool isClearanceDetourSearch;
+    private float clearanceDetourRadius;
     private Vector2Int pathStart;
     private Vector2Int pathTarget;
     private int pathInsertionOrder;
@@ -454,6 +456,8 @@ public class AirportGroundVehicleMovement : MonoBehaviour
     {
         pathStart = start;
         pathTarget = target;
+        isClearanceDetourSearch = false;
+        clearanceDetourRadius = 0f;
         pathSearchFrames = 0;
         pathSearchDequeuedNodes = 0;
         clearanceCache.Clear();
@@ -606,15 +610,28 @@ public class AirportGroundVehicleMovement : MonoBehaviour
                     Vector2Int verticalSideCell =
                         current + new Vector2Int(0, neighbor.y - current.y);
 
-                    if (IsBlockedForDiagonal(horizontalSideCell, pathStart, pathTarget) ||
-                        IsBlockedForDiagonal(verticalSideCell, pathStart, pathTarget))
+                    bool horizontalBlocked = isClearanceDetourSearch
+                        ? !IsClearanceDetourCellClear(horizontalSideCell)
+                        : IsBlockedForDiagonal(horizontalSideCell, pathStart, pathTarget);
+                    bool verticalBlocked = isClearanceDetourSearch
+                        ? !IsClearanceDetourCellClear(verticalSideCell)
+                        : IsBlockedForDiagonal(verticalSideCell, pathStart, pathTarget);
+                    if (horizontalBlocked || verticalBlocked)
                     {
                         rejectedObstacle++;
                         continue;
                     }
                 }
 
-                if (neighbor != pathStart &&
+                if (isClearanceDetourSearch)
+                {
+                    if (!IsClearanceDetourCellClear(neighbor))
+                    {
+                        rejectedClearance++;
+                        continue;
+                    }
+                }
+                else if (neighbor != pathStart &&
                     neighbor != pathTarget &&
                     !isEndpointOrFootprintCell)
                 {
@@ -684,6 +701,8 @@ public class AirportGroundVehicleMovement : MonoBehaviour
 
     private void CompletePathSearch(List<Vector2Int> cells)
     {
+        bool completedClearanceDetour = isClearanceDetourSearch;
+        isClearanceDetourSearch = false;
         isCalculatingPath = false;
         lastPathSearchFrames = pathSearchFrames;
         lastPathSearchExpandedCells = pathClosedSet.Count;
@@ -747,6 +766,15 @@ public class AirportGroundVehicleMovement : MonoBehaviour
             Log(
                 $"{name}: Local smoothed-route repair could not find a valid transition. Reason: {repairFailure}",
                 this);
+
+            if (!completedClearanceDetour && BeginClearanceDetourSearch())
+                return;
+
+            Fail(
+                completedClearanceDetour
+                    ? "Clearance-aware detour still failed swept-footprint validation: " + repairFailure
+                    : "Could not construct a clearance-aware detour: " + repairFailure);
+            return;
         }
 
         bool validParkingCurve = false;
@@ -877,6 +905,109 @@ public class AirportGroundVehicleMovement : MonoBehaviour
             $"foundation clearance: {foundationClearance}, " +
             $"parking turn distance: {parkingTurnDistanceInCells} cells.",
             this);
+    }
+
+    private bool BeginClearanceDetourSearch()
+    {
+        float cellSize = GetGridCellSize();
+        if (cellSize <= 0.001f)
+            return false;
+
+        if (!TryBuildVehicleFootprintShape(transform, out VehicleFootprintShape tugShape))
+            return false;
+
+        float envelopeRadius = Mathf.Sqrt(
+            tugShape.LocalCenter.x * tugShape.LocalCenter.x +
+            tugShape.LocalCenter.z * tugShape.LocalCenter.z +
+            tugShape.HalfWidth * tugShape.HalfWidth +
+            tugShape.HalfLength * tugShape.HalfLength);
+
+        if (trailerFollower != null && trailerFollower.AttachedTrailerCount > 0)
+        {
+            if (!RefreshVehicleFootprintCache(out string cacheFailure))
+            {
+                Log($"{name}: Cannot build clearance-aware detour: {cacheFailure}", this);
+                return false;
+            }
+
+            for (int i = 0; i < cachedTrailerRoots.Count; i++)
+            {
+                Transform trailerRoot = cachedTrailerRoots[i];
+                if (trailerRoot == null || i >= trailerFootprintShapes.Count)
+                    continue;
+
+                VehicleFootprintShape trailerShape = trailerFootprintShapes[i];
+                float trailerRadius = Mathf.Sqrt(
+                    trailerShape.LocalCenter.x * trailerShape.LocalCenter.x +
+                    trailerShape.LocalCenter.z * trailerShape.LocalCenter.z +
+                    trailerShape.HalfWidth * trailerShape.HalfWidth +
+                    trailerShape.HalfLength * trailerShape.HalfLength);
+                float chainExtent = HorizontalDistance(transform.position, trailerRoot.position) + trailerRadius;
+                envelopeRadius = Mathf.Max(envelopeRadius, chainExtent);
+            }
+
+            // Allow a modest additional envelope for trailer swing while the
+            // tug follows a curved route. The detailed follower simulation
+            // remains the final authority for every candidate path.
+            envelopeRadius += cellSize * 0.5f;
+        }
+
+        clearanceDetourRadius = envelopeRadius;
+        isClearanceDetourSearch = true;
+        pathOpenSet.Clear();
+        pathCameFrom.Clear();
+        pathGScore.Clear();
+        pathClosedSet.Clear();
+        clearanceCache.Clear();
+        pathInsertionOrder = 0;
+        pathMinimumMovementCost = GetMinimumMovementCost();
+        pathGScore[pathStart] = 0;
+        EnqueuePathNode(new VehicleOpenNode(
+            pathStart,
+            0,
+            OctileDistance(pathStart, pathTarget) * pathMinimumMovementCost,
+            pathInsertionOrder++));
+
+        isMoving = false;
+        isCalculatingPath = true;
+        movementStatus = "Calculating clearance-aware detour";
+        Log(
+            $"{name}: Original route failed swept-footprint validation. Searching an alternate route with a conservative {clearanceDetourRadius:F2}-unit vehicle-chain clearance envelope.",
+            this);
+        return true;
+    }
+
+    private bool IsClearanceDetourCellClear(Vector2Int centerCell)
+    {
+        if (!gridManager.IsInsideGrid(centerCell))
+            return false;
+
+        Vector3 center = gridManager.GridToWorldCenter(centerCell);
+        float cellSize = GetGridCellSize();
+        float searchRadius = clearanceDetourRadius + cellSize * 0.7072f;
+        int cellRadius = Mathf.CeilToInt(searchRadius / cellSize);
+        float searchRadiusSquared = searchRadius * searchRadius;
+
+        for (int x = -cellRadius; x <= cellRadius; x++)
+        {
+            for (int z = -cellRadius; z <= cellRadius; z++)
+            {
+                Vector2Int checkedCell = centerCell + new Vector2Int(x, z);
+                if (!gridManager.IsInsideGrid(checkedCell))
+                    return false;
+
+                Vector3 checkedCenter = gridManager.GridToWorldCenter(checkedCell);
+                float dx = checkedCenter.x - center.x;
+                float dz = checkedCenter.z - center.z;
+                if (dx * dx + dz * dz > searchRadiusSquared)
+                    continue;
+
+                if (!IsRouteCellClear(checkedCell))
+                    return false;
+            }
+        }
+
+        return true;
     }
 
     private struct VehicleOpenNode
