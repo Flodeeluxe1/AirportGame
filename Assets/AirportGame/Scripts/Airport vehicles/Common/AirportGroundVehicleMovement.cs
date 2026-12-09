@@ -64,9 +64,15 @@ public class AirportGroundVehicleMovement : MonoBehaviour
     [Header("Final Parking Curve")]
     [Min(0.5f)]
     [SerializeField] private float parkingTurnDistanceInCells = 2f;
+    [Min(0.5f)]
+    [SerializeField] private float minimumParkingTurningRadiusInCells = 2f;
+    [Min(0f)]
+    [SerializeField] private float finalParkingAlignmentDistanceInCells = 2f;
     [Range(8, 30)]
     [SerializeField] private int parkingCurveResolution = 16;
     [SerializeField] private bool parkFacingWorldNegativeZ = true;
+
+    private int parkingCurveStartIndex;
 
     [Header("Runtime Status")]
     [SerializeField] private bool isMoving;
@@ -753,7 +759,11 @@ public class AirportGroundVehicleMovement : MonoBehaviour
                     parkingRadiusScales[radiusIndex],
                     side);
 
-                if (IsMovementPathClear(0, out string parkingFailure))
+                bool pathIsClear = IsMovementPathClear(0, out string parkingFailure);
+                bool radiusIsValid = pathIsClear &&
+                    IsParkingCurveRadiusValid(out string radiusFailure);
+
+                if (pathIsClear && radiusIsValid)
                 {
                     validParkingCurve = true;
                     Log(
@@ -768,7 +778,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
                     $"{name}: Rejected parking curve candidate. " +
                     $"Radius scale: {parkingRadiusScales[radiusIndex]:F2}, " +
                     $"side: {(Mathf.Approximately(side, 0f) ? "Original" : side > 0f ? "A" : "B")}. " +
-                    $"Reason: {parkingFailure}",
+                    $"Reason: {(pathIsClear ? radiusFailure : parkingFailure)}",
                     this);
             }
         }
@@ -1184,73 +1194,60 @@ public class AirportGroundVehicleMovement : MonoBehaviour
             return;
 
         float cellSize = GetGridCellSize();
-
         if (cellSize <= 0.001f)
             return;
 
-        float totalDistance = GetPathLength(originalPath);
+        Vector3 parkingDirection =
+            destinationFacingTransform != null
+                ? destinationFacingTransform.forward
+                : (parkFacingWorldNegativeZ ? Vector3.back : Vector3.forward);
+        parkingDirection.y = 0f;
+        if (parkingDirection.sqrMagnitude < 0.0001f)
+            return;
+        parkingDirection.Normalize();
 
-        if (totalDistance <= 0.05f)
+        float alignmentDistance = cellSize * finalParkingAlignmentDistanceInCells;
+        Vector3 alignmentPoint = destination - parkingDirection * alignmentDistance;
+        alignmentPoint.y = movementHeight;
+
+        float totalDistance = GetPathLength(originalPath);
+        float turnDistance = cellSize * parkingTurnDistanceInCells * radiusScale;
+        turnDistance = Mathf.Min(
+            turnDistance,
+            totalDistance * 0.8f,
+            HorizontalDistance(originalPath[0], alignmentPoint) * 0.8f);
+        if (turnDistance <= 0.05f)
             return;
 
-        float turnDistance =
-            cellSize * parkingTurnDistanceInCells * radiusScale;
-
-        turnDistance = Mathf.Min(turnDistance, totalDistance * 0.8f);
-
         float entryDistance = totalDistance - turnDistance;
-
         Vector3 entryPoint = GetPointAlongMovementPath(entryDistance);
         Vector3 pointAhead = GetPointAlongMovementPath(
             Mathf.Min(totalDistance, entryDistance + 0.1f));
-
         Vector3 approachDirection = pointAhead - entryPoint;
         approachDirection.y = 0f;
 
         if (approachDirection.sqrMagnitude < 0.0001f)
         {
-            approachDirection = destination - entryPoint;
+            approachDirection = alignmentPoint - entryPoint;
             approachDirection.y = 0f;
         }
-
         if (approachDirection.sqrMagnitude < 0.0001f)
             return;
-
         approachDirection.Normalize();
 
-        Vector3 parkingDirection =
-            destinationFacingTransform != null
-                ? destinationFacingTransform.forward
-                : (parkFacingWorldNegativeZ
-                    ? Vector3.back
-                    : Vector3.forward);
-
-        parkingDirection.y = 0f;
-        parkingDirection.Normalize();
-
-        float curveLength = HorizontalDistance(entryPoint, destination);
-
+        float curveLength = HorizontalDistance(entryPoint, alignmentPoint);
         if (curveLength <= 0.05f)
             return;
 
-        float handleLength = Mathf.Min(
-            turnDistance * 0.45f,
-            curveLength * 0.45f);
-
+        float handleLength = Mathf.Min(turnDistance * 0.45f, curveLength * 0.45f);
         Vector3 lateralDirection =
             Vector3.Cross(Vector3.up, approachDirection).normalized;
-
-        float lateralOffset = handleLength * 0.45f * lateralSide;
         Vector3 lateralDisplacement =
-            lateralDirection * lateralOffset;
-
+            lateralDirection * handleLength * 0.45f * lateralSide;
         Vector3 controlPoint1 =
-            entryPoint + approachDirection * handleLength +
-            lateralDisplacement;
-
+            entryPoint + approachDirection * handleLength + lateralDisplacement;
         Vector3 controlPoint2 =
-            destination - parkingDirection * handleLength +
-            lateralDisplacement;
+            alignmentPoint - parkingDirection * handleLength + lateralDisplacement;
 
         float distanceAlongPath = 0f;
         movementPath.Clear();
@@ -1260,9 +1257,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         {
             Vector3 previous = originalPath[i - 1];
             Vector3 current = originalPath[i];
-
             float segmentLength = HorizontalDistance(previous, current);
-
             if (segmentLength <= 0.0001f)
                 continue;
 
@@ -1273,63 +1268,88 @@ public class AirportGroundVehicleMovement : MonoBehaviour
                 continue;
             }
 
-            float distanceIntoSegment =
-                Mathf.Clamp(
-                    entryDistance - distanceAlongPath,
-                    0f,
-                    segmentLength);
-
-            float t = distanceIntoSegment / segmentLength;
-
-            Vector3 exactEntryPoint = Vector3.Lerp(previous, current, t);
+            float distanceIntoSegment = Mathf.Clamp(
+                entryDistance - distanceAlongPath, 0f, segmentLength);
+            Vector3 exactEntryPoint = Vector3.Lerp(
+                previous, current, distanceIntoSegment / segmentLength);
             exactEntryPoint.y = movementHeight;
-
             if (HorizontalDistance(
-                    movementPath[movementPath.Count - 1],
-                    exactEntryPoint) > 0.01f)
-            {
+                    movementPath[movementPath.Count - 1], exactEntryPoint) > 0.01f)
                 movementPath.Add(exactEntryPoint);
-            }
-
             break;
         }
 
         if (movementPath.Count == 0)
             movementPath.Add(entryPoint);
-
-        if (HorizontalDistance(
-                movementPath[movementPath.Count - 1],
-                entryPoint) > 0.02f)
-        {
+        else if (HorizontalDistance(
+                     movementPath[movementPath.Count - 1], entryPoint) > 0.02f)
             movementPath.Add(entryPoint);
-        }
+
+        parkingCurveStartIndex = movementPath.Count - 1;
 
         for (int i = 1; i <= parkingCurveResolution; i++)
         {
             float t = i / (float)parkingCurveResolution;
             float oneMinusT = 1f - t;
-
             Vector3 curvePoint =
                 oneMinusT * oneMinusT * oneMinusT * entryPoint +
                 3f * oneMinusT * oneMinusT * t * controlPoint1 +
                 3f * oneMinusT * t * t * controlPoint2 +
-                t * t * t * destination;
-
+                t * t * t * alignmentPoint;
             curvePoint.y = movementHeight;
 
             if (HorizontalDistance(
-                    movementPath[movementPath.Count - 1],
-                    curvePoint) > 0.005f)
-            {
+                    movementPath[movementPath.Count - 1], curvePoint) > 0.005f)
                 movementPath.Add(curvePoint);
-            }
         }
 
         if (movementPath.Count == 0)
-            movementPath.Add(destination);
+            movementPath.Add(alignmentPoint);
         else
-            movementPath[movementPath.Count - 1] = destination;
+            movementPath[movementPath.Count - 1] = alignmentPoint;
 
+        if (HorizontalDistance(alignmentPoint, destination) > 0.01f)
+            movementPath.Add(destination);
+    }
+
+    private bool IsParkingCurveRadiusValid(out string failureReason)
+    {
+        failureReason = null;
+        float cellSize = GetGridCellSize();
+        float minimumRadius = cellSize * minimumParkingTurningRadiusInCells;
+        if (cellSize <= 0.001f || minimumRadius <= 0f)
+            return true;
+
+        for (int i = Mathf.Max(1, parkingCurveStartIndex + 1);
+             i < movementPath.Count - 1;
+             i++)
+        {
+            Vector3 a = movementPath[i - 1];
+            Vector3 b = movementPath[i];
+            Vector3 c = movementPath[i + 1];
+            Vector2 ab = new Vector2(b.x - a.x, b.z - a.z);
+            Vector2 bc = new Vector2(c.x - b.x, c.z - b.z);
+            Vector2 ac = new Vector2(c.x - a.x, c.z - a.z);
+            float twiceArea = Mathf.Abs(ab.x * ac.y - ab.y * ac.x);
+
+            // Collinear samples represent a straight segment (infinite radius).
+            if (twiceArea <= 0.00001f)
+                continue;
+
+            float radius =
+                (ab.magnitude * bc.magnitude * ac.magnitude) / (2f * twiceArea);
+            if (radius + 0.001f < minimumRadius)
+            {
+                failureReason =
+                    "Sampled curve radius " + radius.ToString("F2") +
+                    " is below minimum " + minimumRadius.ToString("F2") +
+                    " (" + minimumParkingTurningRadiusInCells.ToString("F2") +
+                    " cells).";
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private float GetGridCellSize()
