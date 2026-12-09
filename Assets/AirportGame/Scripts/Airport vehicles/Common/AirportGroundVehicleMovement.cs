@@ -702,17 +702,25 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         float preferredSide = GetPreferredParkingCurveSide(smoothedPath);
         float[] parkingRadiusScales = { 1f, 0.75f, 0.5f, 0.35f };
 
-        // First try the normal radius on both sides, then progressively
-        // tighten the curve while continuing to test both sides.
+        // Preserve the original centered parking curve as the first choice.
+        // Only introduce lateral alternatives if that exact curve is blocked.
         for (int radiusIndex = 0;
              radiusIndex < parkingRadiusScales.Length && !validParkingCurve;
              radiusIndex++)
         {
-            for (int sideIndex = 0; sideIndex < 2; sideIndex++)
+            int sideAttempts = radiusIndex == 0 ? 3 : 2;
+
+            for (int sideIndex = 0; sideIndex < sideAttempts; sideIndex++)
             {
-                float side = sideIndex == 0
-                    ? preferredSide
-                    : -preferredSide;
+                float side = sideIndex == 0 && radiusIndex == 0
+                    ? 0f
+                    : sideIndex == 1 && radiusIndex == 0
+                        ? preferredSide
+                        : sideIndex == 2 && radiusIndex == 0
+                            ? -preferredSide
+                            : sideIndex == 0
+                                ? preferredSide
+                                : -preferredSide;
 
                 movementPath.Clear();
                 movementPath.AddRange(smoothedPath);
@@ -727,7 +735,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
                     Log(
                         $"{name}: Validated final parking curve. " +
                         $"Radius scale: {parkingRadiusScales[radiusIndex]:F2}, " +
-                        $"side: {(side > 0f ? "A" : "B")}.",
+                        $"side: {(Mathf.Approximately(side, 0f) ? "Original" : side > 0f ? "A" : "B")}.",
                         this);
                     break;
                 }
@@ -736,31 +744,44 @@ public class AirportGroundVehicleMovement : MonoBehaviour
 
         if (!validParkingCurve)
         {
-            // Curves are only an optimisation of the A* route. If no parking
-            // curve is clear, retain the original grid route as the fallback.
+            // A failed final parking curve must not discard the smoothing of
+            // ordinary route corners. Try the smoothed A* path without the
+            // special final parking curve before using raw grid cell centres.
             movementPath.Clear();
-            movementPath.AddRange(cellPositions);
+            movementPath.AddRange(smoothedPath);
 
-            if (movementPath.Count == 0 ||
-                HorizontalDistance(
-                    movementPath[movementPath.Count - 1],
-                    destination) > 0.02f)
+            if (IsMovementPathClear(0))
             {
-                movementPath.Add(destination);
-            }
-
-            if (!IsMovementPathClear(0))
-            {
-                LogWarning(
-                    $"{name}: The completed route became blocked before movement. Recalculating against the current grid.",
+                Log(
+                    $"{name}: No final parking curve passed validation; keeping the smoothed route without the parking curve.",
                     this);
-                BeginPathSearch(pathStart, pathTarget);
-                return;
             }
+            else
+            {
+                movementPath.Clear();
+                movementPath.AddRange(cellPositions);
 
-            Log(
-                $"{name}: No parking curve passed validation; using the validated grid route instead.",
-                this);
+                if (movementPath.Count == 0 ||
+                    HorizontalDistance(
+                        movementPath[movementPath.Count - 1],
+                        destination) > 0.02f)
+                {
+                    movementPath.Add(destination);
+                }
+
+                if (!IsMovementPathClear(0))
+                {
+                    LogWarning(
+                        $"{name}: The completed route became blocked before movement. Recalculating against the current grid.",
+                        this);
+                    BeginPathSearch(pathStart, pathTarget);
+                    return;
+                }
+
+                Log(
+                    $"{name}: Both parking curves and smoothed route were blocked; using the validated grid route instead.",
+                    this);
+            }
         }
 
         // Only a successfully validated route becomes the saved destination.
