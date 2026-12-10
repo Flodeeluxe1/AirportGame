@@ -436,3 +436,50 @@
     white-space: normal;
     -unity-text-align: middle-center;
 }
+
+
+/* =========================================================
+   ZONES MENU
+   ========================================================= */
+
+.zones-window {
+    position: absolute;
+    left: 20px;
+    top: 20px;
+    width: 240px;
+    padding: 12px;
+    flex-direction: column;
+    background-color: rgba(25, 27, 32, 0.96);
+    border-top-left-radius: 10px;
+    border-top-right-radius: 10px;
+    border-bottom-left-radius: 10px;
+    border-bottom-right-radius: 10px;
+}
+
+.zone-menu-button {
+    height: 42px;
+    min-height: 42px;
+    flex-shrink: 0;
+    margin-bottom: 6px;
+    background-color: rgb(45, 48, 55);
+    border-top-left-radius: 5px;
+    border-top-right-radius: 5px;
+    border-bottom-left-radius: 5px;
+    border-bottom-right-radius: 5px;
+    font-size: 14px;
+    color: white;
+    -unity-text-align: middle-left;
+}
+
+.zone-menu-button:hover {
+    background-color: rgb(65, 69, 78);
+}
+
+.zone-remove-button {
+    margin-top: 8px;
+    background-color: rgb(145, 48, 48);
+}
+
+.zone-remove-button:hover {
+    background-color: rgb(185, 55, 55);
+}
