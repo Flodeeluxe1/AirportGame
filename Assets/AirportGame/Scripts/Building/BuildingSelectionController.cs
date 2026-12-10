@@ -87,7 +87,10 @@ public class BuildingSelectionController : MonoBehaviour
     private BuildCategory wallFencePaintCategory;
     private PlacedBuilding wallFenceDragStartBuilding;
     private Vector2 wallFencePaintDirection;
+    private readonly List<Vector2> wallFencePaintPath = new List<Vector2>();
     private readonly List<GameObject> wallFencePaintSelectedObjects = new List<GameObject>();
+    private const float WALL_FENCE_PATH_SAMPLE_SPACING = 8f;
+    private const float WALL_FENCE_RETRACE_TOLERANCE = 16f;
 
     private Vector2 dragStartScreenPosition;
     private Vector2 dragCurrentScreenPosition;
@@ -263,6 +266,8 @@ public class BuildingSelectionController : MonoBehaviour
             dragStartScreenPosition = mouse.position.ReadValue();
             dragCurrentScreenPosition = dragStartScreenPosition;
             wallFencePaintDirection = Vector2.zero;
+            wallFencePaintPath.Clear();
+            wallFencePaintPath.Add(dragStartScreenPosition);
             wallFencePaintSelectedObjects.Clear();
 
             wallFenceDragStartBuilding =
@@ -338,8 +343,12 @@ public class BuildingSelectionController : MonoBehaviour
             {
                 if (isWallFencePaintSelection)
                 {
-                    if (RebuildWallFencePaintSelection(dragCurrentScreenPosition))
+                    if (UpdateWallFencePaintPath(
+                            previousScreenPosition,
+                            dragCurrentScreenPosition))
+                    {
                         RefreshHighlights();
+                    }
 
                     HideSelectionVisuals();
                 }
@@ -379,8 +388,12 @@ public class BuildingSelectionController : MonoBehaviour
             }
             else if (isWallFencePaintSelection)
             {
-                if (RebuildWallFencePaintSelection(mouse.position.ReadValue()))
+                if (UpdateWallFencePaintPath(
+                        dragCurrentScreenPosition,
+                        mouse.position.ReadValue()))
+                {
                     RefreshHighlights();
+                }
 
                 HideSelectionVisuals();
             }
@@ -587,7 +600,101 @@ public class BuildingSelectionController : MonoBehaviour
                category == BuildCategory.Fence;
     }
 
-    private bool RebuildWallFencePaintSelection(Vector2 currentScreenPosition)
+    private bool UpdateWallFencePaintPath(
+        Vector2 previousScreenPosition,
+        Vector2 currentScreenPosition)
+    {
+        Vector2 movement = currentScreenPosition - previousScreenPosition;
+        float movementLength = movement.magnitude;
+
+        if (movementLength < 1f)
+            return false;
+
+        Vector2 movementDirection = movement / movementLength;
+        bool retracedExistingPath = false;
+
+        if (wallFencePaintDirection.sqrMagnitude > 0.01f &&
+            Vector2.Dot(wallFencePaintDirection, movementDirection) < -0.5f)
+        {
+            retracedExistingPath = TryTrimWallFencePaintPath(currentScreenPosition);
+        }
+
+        if (!retracedExistingPath)
+            wallFencePaintPath.Add(currentScreenPosition);
+
+        wallFencePaintDirection = movementDirection;
+
+        return RebuildWallFencePaintSelection();
+    }
+
+    private bool TryTrimWallFencePaintPath(Vector2 currentScreenPosition)
+    {
+        if (wallFencePaintPath.Count < 2)
+            return false;
+
+        float closestDistance = float.MaxValue;
+        int closestSegmentIndex = -1;
+        Vector2 closestPoint = Vector2.zero;
+
+        for (int i = 0; i < wallFencePaintPath.Count - 1; i++)
+        {
+            Vector2 segmentStart = wallFencePaintPath[i];
+            Vector2 segmentEnd = wallFencePaintPath[i + 1];
+            Vector2 segment = segmentEnd - segmentStart;
+
+            float segmentLengthSquared = segment.sqrMagnitude;
+            if (segmentLengthSquared < 0.01f)
+                continue;
+
+            float t = Mathf.Clamp01(
+                Vector2.Dot(currentScreenPosition - segmentStart, segment) /
+                segmentLengthSquared
+            );
+
+            Vector2 projectedPoint = segmentStart + segment * t;
+            float distance = Vector2.Distance(currentScreenPosition, projectedPoint);
+
+            if (distance >= closestDistance)
+                continue;
+
+            closestDistance = distance;
+            closestSegmentIndex = i;
+            closestPoint = projectedPoint;
+        }
+
+        if (closestSegmentIndex < 0 ||
+            closestDistance > WALL_FENCE_RETRACE_TOLERANCE)
+        {
+            return false;
+        }
+
+        Vector2 segmentOrigin = wallFencePaintPath[closestSegmentIndex];
+
+        if (Vector2.Distance(segmentOrigin, closestPoint) < 1f)
+        {
+            wallFencePaintPath.RemoveRange(
+                closestSegmentIndex + 1,
+                wallFencePaintPath.Count - closestSegmentIndex - 1
+            );
+        }
+        else
+        {
+            wallFencePaintPath[closestSegmentIndex + 1] = closestPoint;
+
+            int removeIndex = closestSegmentIndex + 2;
+            if (removeIndex < wallFencePaintPath.Count)
+            {
+                wallFencePaintPath.RemoveRange(
+                    removeIndex,
+                    wallFencePaintPath.Count - removeIndex
+                );
+            }
+        }
+
+        return true;
+    }
+
+    private bool RebuildWallFencePaintSelection()
     {
         bool selectionChanged = false;
 
@@ -601,35 +708,47 @@ public class BuildingSelectionController : MonoBehaviour
 
         wallFencePaintSelectedObjects.Clear();
 
-        Vector2 start = dragStartScreenPosition;
-        float distance = Vector2.Distance(start, currentScreenPosition);
-        int sampleCount = Mathf.Max(1, Mathf.CeilToInt(distance / 8f));
-
-        for (int i = 0; i <= sampleCount; i++)
+        for (int segmentIndex = 0;
+             segmentIndex < wallFencePaintPath.Count;
+             segmentIndex++)
         {
-            Vector2 samplePosition = Vector2.Lerp(
-                start,
-                currentScreenPosition,
-                i / (float)sampleCount
+            Vector2 segmentStart = wallFencePaintPath[segmentIndex];
+            Vector2 segmentEnd = segmentIndex + 1 < wallFencePaintPath.Count
+                ? wallFencePaintPath[segmentIndex + 1]
+                : segmentStart;
+
+            float distance = Vector2.Distance(segmentStart, segmentEnd);
+            int sampleCount = Mathf.Max(
+                1,
+                Mathf.CeilToInt(distance / WALL_FENCE_PATH_SAMPLE_SPACING)
             );
 
-            PlacedBuilding building =
-                GetFirstSelectableBuildingAtScreenPosition(samplePosition);
-
-            if (building == null ||
-                building.Definition == null ||
-                building.Definition.category != wallFencePaintCategory)
+            for (int sampleIndex = 0; sampleIndex <= sampleCount; sampleIndex++)
             {
-                continue;
+                Vector2 samplePosition = Vector2.Lerp(
+                    segmentStart,
+                    segmentEnd,
+                    sampleIndex / (float)sampleCount
+                );
+
+                PlacedBuilding building =
+                    GetFirstSelectableBuildingAtScreenPosition(samplePosition);
+
+                if (building == null ||
+                    building.Definition == null ||
+                    building.Definition.category != wallFencePaintCategory)
+                {
+                    continue;
+                }
+
+                GameObject selectedObject = building.gameObject;
+
+                if (wallFencePaintSelectedObjects.Contains(selectedObject))
+                    continue;
+
+                wallFencePaintSelectedObjects.Add(selectedObject);
+                selectionChanged |= AddWallFencePaintSelection(building);
             }
-
-            GameObject selectedObject = building.gameObject;
-
-            if (wallFencePaintSelectedObjects.Contains(selectedObject))
-                continue;
-
-            wallFencePaintSelectedObjects.Add(selectedObject);
-            selectionChanged |= AddWallFencePaintSelection(building);
         }
 
         return selectionChanged;
