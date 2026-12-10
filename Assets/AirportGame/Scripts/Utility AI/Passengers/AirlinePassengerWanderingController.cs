@@ -46,12 +46,6 @@ public class AirlinePassengerWanderingController : MonoBehaviour
         public InteractionDefinition Definition;
     }
 
-    private struct SeatOption
-    {
-        public InteractionProvider Provider;
-        public InteractionDefinition Definition;
-    }
-
     private static readonly List<InteractionProvider> NearbySeatProviders =
         new List<InteractionProvider>(64);
     private static readonly List<SeatOption> AvailableSeatOptions =
