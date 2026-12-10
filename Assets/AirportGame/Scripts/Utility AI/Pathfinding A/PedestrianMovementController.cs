@@ -872,6 +872,7 @@ public class PedestrianMovementController : MonoBehaviour
         hasQueuedPathRequest = false;
         if (!foundPath || calculatedPath == null || calculatedPath.Count == 0)
         {
+            AccessProfile.SetSecurityScreeningApproach(false);
             movementStatus = "No path found";
             if (retryOnFailure)
             {
