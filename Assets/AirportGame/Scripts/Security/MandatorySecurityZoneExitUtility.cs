@@ -22,18 +22,28 @@ public static class MandatorySecurityZoneExitUtility
         PedestrianPathfinder pathfinder,
         InteractionController interactions)
     {
-        if (securityManager == null || securityManager.GetAirportSecurity() < 1 ||
-            movement == null || pathfinder == null)
+        if (securityManager == null)
+            securityManager = FindAnyObjectByType<AirportSecurityManager>();
+        while (securityManager == null)
+        {
+            yield return null;
+            securityManager = FindAnyObjectByType<AirportSecurityManager>();
+        }
+        if (securityManager.GetAirportSecurity() < 1 || movement == null)
             yield break;
+
+        while (pathfinder == null)
+        {
+            yield return null;
+            pathfinder = FindAnyObjectByType<PedestrianPathfinder>();
+        }
 
         PedestrianAccessProfile profile = movement.PathAccessProfile;
-        if (profile == null || !profile.IsSecurityScreened)
-            yield break;
-
-        if (!pathfinder.TryGetSecurityAreaAtWorldPosition(
-                movement.transform.position, out SecurityArea currentArea) ||
-            currentArea != SecurityArea.Security)
-            yield break;
+        while (profile == null || !profile.IsSecurityScreened)
+        {
+            yield return null;
+            profile = movement.PathAccessProfile;
+        }
 
         if (interactions != null && interactions.isActiveAndEnabled)
             interactions.SetExternallyControlled(true);
