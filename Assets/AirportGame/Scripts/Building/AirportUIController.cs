@@ -17,6 +17,7 @@ public class AirportUIController : MonoBehaviour
     private VisualElement root;
 
     private VisualElement buildWindow;
+    private VisualElement zonesWindow;
     private ScrollView buildableList;
     private ScrollView airportSubcategoryList;
     private ScrollView floorSubcategoryList;
@@ -64,6 +65,7 @@ public class AirportUIController : MonoBehaviour
         FindElements();
         PopulateAirportSubcategories();
         RegisterEvents();
+        CreateZonesMenu();
 
         currentCategory = BuildCategory.Floor;
         HideBuildWindow();
@@ -83,6 +85,7 @@ public class AirportUIController : MonoBehaviour
             }
 
             HideBuildWindow();
+            HideZonesMenu();
         }
     }
 
@@ -229,6 +232,84 @@ public class AirportUIController : MonoBehaviour
 
         airportSubcategoryList.style.display =
             DisplayStyle.None;
+    }
+
+    private void CreateZonesMenu()
+    {
+        if (root == null || zonesWindow != null)
+            return;
+
+        zonesWindow = new VisualElement();
+        zonesWindow.name = "zones-window";
+        zonesWindow.AddToClassList("zones-window");
+
+        Label title = new Label("ZONES");
+        title.AddToClassList("panel-title");
+        zonesWindow.Add(title);
+
+        Button securityButton = new Button();
+        securityButton.text = "Security Zone";
+        securityButton.AddToClassList("zone-menu-button");
+        securityButton.clicked += OnSecurityZoneSelected;
+        zonesWindow.Add(securityButton);
+
+        Button otherZoneButton = new Button();
+        otherZoneButton.text = "Other zone";
+        otherZoneButton.AddToClassList("zone-menu-button");
+        otherZoneButton.clicked += () => { };
+        zonesWindow.Add(otherZoneButton);
+
+        Button removeZoneButton = new Button();
+        removeZoneButton.text = "Remove Zone";
+        removeZoneButton.AddToClassList("zone-menu-button");
+        removeZoneButton.AddToClassList("zone-remove-button");
+        removeZoneButton.clicked += OnRemoveZoneSelected;
+        zonesWindow.Add(removeZoneButton);
+
+        root.Add(zonesWindow);
+        zonesWindow.style.display = DisplayStyle.None;
+    }
+
+    private void HideZonesMenu()
+    {
+        if (zonesWindow != null)
+            zonesWindow.style.display = DisplayStyle.None;
+    }
+
+    private bool IsZonesMenuVisible()
+    {
+        return zonesWindow != null &&
+               zonesWindow.resolvedStyle.display != DisplayStyle.None;
+    }
+
+    private void OnSecurityZoneSelected()
+    {
+        if (buildController == null)
+            buildController = FindAnyObjectByType<BuildController>();
+
+        if (buildController == null)
+        {
+            LogError("AirportUIController: BuildController could not be found.");
+            return;
+        }
+
+        if (buildController.StartZonePlacement(ZoneType.Security))
+            HideZonesMenu();
+    }
+
+    private void OnRemoveZoneSelected()
+    {
+        if (buildController == null)
+            buildController = FindAnyObjectByType<BuildController>();
+
+        if (buildController == null)
+        {
+            LogError("AirportUIController: BuildController could not be found.");
+            return;
+        }
+
+        if (buildController.StartZoneRemoval())
+            HideZonesMenu();
     }
 
     private void RegisterEvents()
@@ -588,19 +669,24 @@ public class AirportUIController : MonoBehaviour
 
     private void OnZoneButtonClicked()
     {
-        if (buildController == null)
+        if (IsZonesMenuVisible())
         {
-            buildController = FindAnyObjectByType<BuildController>();
-        }
-
-        if (buildController == null)
-        {
-            LogError("AirportUIController: BuildController could not be found.");
+            HideZonesMenu();
+            if (buildController != null && buildController.IsBuilding)
+                buildController.CancelBuilding();
             return;
         }
 
-        if (buildController.StartZonePlacement(ZoneType.Security))
-            HideBuildWindow();
+        if (buildController == null)
+            buildController = FindAnyObjectByType<BuildController>();
+
+        if (buildController != null && buildController.IsBuilding)
+            buildController.CancelBuilding();
+
+        HideBuildWindow();
+
+        if (zonesWindow != null)
+            zonesWindow.style.display = DisplayStyle.Flex;
     }
 
     private void OnDeleteAllButtonClicked()
