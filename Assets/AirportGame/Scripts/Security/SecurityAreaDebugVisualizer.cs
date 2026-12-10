@@ -213,6 +213,7 @@ public sealed class SecurityAreaDebugVisualizer : MonoBehaviour
 
     private void OnGUI()
     {
+        ResolveReferences();
         if (!Application.isPlaying || !showFloodReplay || classifier == null ||
             !classifier.IsReady)
             return;
