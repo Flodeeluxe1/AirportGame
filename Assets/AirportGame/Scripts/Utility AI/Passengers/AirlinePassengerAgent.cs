@@ -760,7 +760,10 @@ public class AirlinePassengerAgent : MonoBehaviour
         // for other airport visitors. Enabling invokes their normal OnEnable
         // registration and experience-tracking setup.
         if (interactions != null)
+        {
             interactions.enabled = true;
+            interactions.ResetOptionalInteractionSuppression();
+        }
         if (environmentMonitor != null)
             environmentMonitor.enabled = true;
         if (visitorExperience != null)
@@ -826,7 +829,10 @@ public class AirlinePassengerAgent : MonoBehaviour
         accessProfile.SetUnsecureAreaAccess(true);
 
         if (interactions != null)
+        {
             interactions.SetExternallyControlled(false);
+            interactions.ResetOptionalInteractionSuppression();
+        }
 
         boardingCallReceived = false;
         return true;
@@ -836,6 +842,9 @@ public class AirlinePassengerAgent : MonoBehaviour
     public void NotifyBoardingStarted()
     {
         boardingCallReceived = true;
+        if (interactions != null)
+            interactions.SuppressOptionalInteractions();
+
         if (passengerJourney == null ||
             passengerJourney.Direction != PassengerJourneyController.JourneyDirection.Departure ||
             passengerJourney.CurrentStage != PassengerJourneyController.JourneyStage.AwaitingBoarding)
