@@ -62,15 +62,11 @@ public class SurfacePlacementHandler : IPlacementHandler
         hasSupport = false;
         isValid = false;
 
-        RaycastHit[] hits = Physics.RaycastAll(
+        RaycastHit[] hits = BuildingPointerQuery.RaycastAllSorted(
             ray,
             1000f,
             Physics.DefaultRaycastLayers,
             QueryTriggerInteraction.Ignore);
-
-        System.Array.Sort(
-            hits,
-            (a, b) => a.distance.CompareTo(b.distance));
 
         foreach (RaycastHit hit in hits)
         {
