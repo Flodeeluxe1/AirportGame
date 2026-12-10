@@ -787,9 +787,16 @@ public class PedestrianMovementController : MonoBehaviour
             return false;
         }
 
+        PassengerJourneyServicePoint servicePoint =
+            provider.GetComponent<PassengerJourneyServicePoint>();
+        bool isBodySecurityProvider = servicePoint != null &&
+            servicePoint.Role == PassengerJourneyStationRole.BodySecurity;
+        AccessProfile.SetSecurityScreeningApproach(isBodySecurityProvider);
+
         if (!pathfinder.QueueInteractionPath(
                 this, pathRequestVersion, provider, priority, notifyOnFailure))
         {
+            AccessProfile.SetSecurityScreeningApproach(false);
             movementStatus = "Path request queue full";
             if (notifyOnFailure)
                 PathFailed?.Invoke();
@@ -1311,14 +1318,16 @@ public class PedestrianMovementController : MonoBehaviour
         return true;
     }
 
-    public bool CanAccessSecurityAreaAtWorldPosition(Vector3 worldPosition)
+    public bool CanAccessSecurityAreaAtWorldPosition(
+        Vector3 worldPosition,
+        bool allowScreeningApproach = false)
     {
         if (pathfinder == null)
             ResolvePathfinder();
 
         return pathfinder == null ||
                pathfinder.IsSecurityAreaAccessibleAtWorldPosition(
-                   worldPosition, AccessProfile);
+                   worldPosition, AccessProfile, allowScreeningApproach);
     }
 
     private void ResolvePathfinder()
@@ -1636,11 +1645,13 @@ public class PedestrianMovementController : MonoBehaviour
         currentAvoidanceOffset = Vector3.zero;
         currentWaypointIndex = movementPath.Count;
         movementStatus = "Arrived";
+        AccessProfile.SetSecurityScreeningApproach(false);
         Arrived?.Invoke();
     }
 
     private void StopInternal(string status)
     {
+        AccessProfile.SetSecurityScreeningApproach(false);
         pathRequestVersion++;
         hasQueuedPathRequest = false;
         if (pathfinder != null)
