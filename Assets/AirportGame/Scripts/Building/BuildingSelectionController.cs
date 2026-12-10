@@ -321,8 +321,11 @@ public class BuildingSelectionController : MonoBehaviour
                     isDragging = true;
                     ClearSelection();
 
-                    if (isWallFencePaintSelection)
-                        AddWallFencePaintSelection(wallFenceDragStartBuilding);
+                    if (isWallFencePaintSelection &&
+                        AddWallFencePaintSelection(wallFenceDragStartBuilding))
+                    {
+                        RefreshHighlights();
+                    }
                 }
             }
 
