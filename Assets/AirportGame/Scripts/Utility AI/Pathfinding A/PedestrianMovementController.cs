@@ -1130,6 +1130,11 @@ public class PedestrianMovementController : MonoBehaviour
 
         PlacedBuilding targetBuilding =
             provider.GetComponentInParent<PlacedBuilding>();
+        PassengerJourneyServicePoint servicePoint =
+            provider.GetComponent<PassengerJourneyServicePoint>();
+        bool isBodySecurityProvider = servicePoint != null &&
+            servicePoint.Role == PassengerJourneyStationRole.BodySecurity;
+        AccessProfile.SetSecurityScreeningApproach(isBodySecurityProvider);
 
         Vector3 selectedDestination;
         List<Vector3> calculatedPath;
@@ -1164,6 +1169,7 @@ public class PedestrianMovementController : MonoBehaviour
 
         if (!foundPath)
         {
+            AccessProfile.SetSecurityScreeningApproach(false);
             movementStatus = "No interaction approach path found";
 
             // TryMoveTo is used by mandatory interactions that retain their
