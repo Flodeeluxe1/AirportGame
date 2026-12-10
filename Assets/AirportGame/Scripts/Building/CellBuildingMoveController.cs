@@ -635,16 +635,17 @@ public class CellBuildingMoveController : MonoBehaviour
             if (building == null)
                 continue;
 
+            // The first building hit blocks movement selection behind it,
+            // even when that front building itself cannot be moved.
             if (building.Definition == null)
-                continue;
+                return null;
 
             // Let the selection controller select surface objects directly.
-            // Do not fall through to the supporting table behind them.
             if (building.IsSurfacePlaced)
                 return null;
 
             if (building.Definition.placementType != PlacementType.Cell)
-                continue;
+                return null;
 
             return building.gameObject;
         }
