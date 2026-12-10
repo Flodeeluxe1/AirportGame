@@ -16,12 +16,19 @@ public class PedestrianAccessProfile : MonoBehaviour
     [SerializeField] private bool canAccessCriticalArea;
     [SerializeField] private bool canAccessUnsecureArea;
     private bool canCompleteScreeningExit;
+    private bool canEnterSecurityAreaForScreening;
 
     public IReadOnlyList<AccessGroup> AccessGroups => accessGroups;
     public bool IsSecurityScreened => isSecurityScreened;
     public bool CanAccessCriticalArea => canAccessCriticalArea;
     public bool CanAccessUnsecureArea => canAccessUnsecureArea;
     public bool CanCompleteScreeningExit => canCompleteScreeningExit;
+    public bool CanEnterSecurityAreaForScreening => canEnterSecurityAreaForScreening;
+
+    public void SetSecurityScreeningApproach(bool allowed)
+    {
+        canEnterSecurityAreaForScreening = allowed && !isSecurityScreened;
+    }
 
     public void SetScreeningExitTransit(bool allowed)
     {
@@ -36,6 +43,10 @@ public class PedestrianAccessProfile : MonoBehaviour
         {
             canAccessCriticalArea = false;
             canCompleteScreeningExit = false;
+        }
+        else
+        {
+            canEnterSecurityAreaForScreening = false;
         }
     }
 
@@ -55,6 +66,7 @@ public class PedestrianAccessProfile : MonoBehaviour
         canAccessCriticalArea = false;
         canAccessUnsecureArea = false;
         canCompleteScreeningExit = false;
+        canEnterSecurityAreaForScreening = false;
     }
 
     public bool HasAccessGroup(AccessGroup group)
