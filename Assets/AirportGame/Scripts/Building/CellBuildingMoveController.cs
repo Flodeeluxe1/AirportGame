@@ -638,6 +638,16 @@ public class CellBuildingMoveController : MonoBehaviour
             if (building.Definition == null)
                 continue;
 
+            // Walls and fences are edge-placed objects. They cannot be moved
+            // with the cell-building tool, but they must still block this
+            // raycast so a cell building behind them is not picked instead.
+            BuildCategory category = building.Definition.category;
+            if (category == BuildCategory.Wall ||
+                category == BuildCategory.Fence)
+            {
+                return null;
+            }
+
             // Let the selection controller select surface objects directly.
             // Do not fall through to the supporting table behind them.
             if (building.IsSurfacePlaced)
