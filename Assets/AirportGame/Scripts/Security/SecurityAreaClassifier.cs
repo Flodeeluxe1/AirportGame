@@ -12,7 +12,7 @@ public enum SecurityArea
 
 /// <summary>
 /// Classifies grid cells using pedestrian reachability from the road traffic
-/// entrance and virtual body-scanner boundaries. Rebuilds only when placed
+/// entrance and Security Zone perimeter boundaries. Rebuilds only when placed
 /// buildings or edge occupancy change; it does not poll every frame.
 /// Attach this component to the GridManager GameObject.
 /// </summary>
@@ -25,11 +25,9 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
     [SerializeField] private GridSurface gridSurface;
     [SerializeField] private Transform roadTrafficSpawner;
 
-    [Header("Scanner Boundary Warnings")]
+    [Header("Flood-Fill Diagnostics")]
     [SerializeField, Tooltip("Logs door edge direction decisions and flood-fill reachability summaries when enabled.")]
     private bool logFloodFillDiagnostics;
-    [Min(1), SerializeField, Tooltip("Maximum allowed distance from a body scanner to either wall endpoint, measured in grid cells.")]
-    private int maxScannerToWallDistance = 8;
 
     private SecurityArea[] areas;
     // Reusable visitation buffers; cleared once per rebuild before each flood.
@@ -131,18 +129,6 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
     private int cachedGridWidth;
     private int cachedGridHeight;
 
-    private struct ScannerTransformSnapshot
-    {
-        public PlacedBuilding Building;
-        public Transform Transform;
-        public Vector3 Position;
-        public Vector3 Right;
-        public Vector2Int Origin;
-    }
-
-    private readonly List<ScannerTransformSnapshot> scannerSnapshots =
-        new List<ScannerTransformSnapshot>();
-
     // Runway seed cells are stable between runway surface edits. Cache their
     // flattened indices so ordinary classification rebuilds avoid a full-grid scan.
     private readonly List<int> runwaySeedIndices = new List<int>();
@@ -174,13 +160,7 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (HasScannerTransformChanged())
-        {
-            edgeDataDirty = true;
-            RequestRebuild();
-        }
-
-        if (!rebuildRequested)
+        if (!rebuildRequested)        if (!rebuildRequested)
             return;
 
         // Clear before rebuilding so any change raised during the rebuild
@@ -363,7 +343,7 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
         }
 
         double edgeCollectionMs = 0.0;
-        double scannerBoundaryMs = 0.0;
+        double zoneBoundaryMs = 0.0;
         if (edgeDataDirty)
         {
             BuildEdgeData(out edgeCollectionMs, out scannerBoundaryMs);
@@ -414,7 +394,7 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
             {
                 int index = ToIndex(x, z);
 
-                // Public-side connectivity wins. The scanner divider is
+                // Public-side connectivity wins. The Security Zone perimeter is
                 // included in blockingEdges, separating this from the
                 // runway-side foundation area.
                 if (enclosedRoomReachable[index])
@@ -430,7 +410,7 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
         }
 
         // If a secure flood reaches the outer grid row/column, there is an
-        // open route to the map boundary (often a missing scanner endpoint
+        // open route to the map boundary (often an incomplete Security Zone perimeter
         // or an incomplete wall connection).
         for (int x = 0; x < gridWidth && !hasSecurityBoundaryLeak; x++)
         {
@@ -513,10 +493,9 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
 
     }
 
-    private void BuildEdgeData(out double edgeCollectionMs, out double scannerBoundaryMs)
+    private void BuildEdgeData(out double edgeCollectionMs, out double zoneBoundaryMs)
     {
         long edgeCollectionStartTicks = Stopwatch.GetTimestamp();
-        long scannerBoundaryTicks = 0;
 
         System.Array.Clear(horizontalBlockingEdges, 0, horizontalBlockingEdges.Length);
         System.Array.Clear(verticalBlockingEdges, 0, verticalBlockingEdges.Length);
@@ -524,68 +503,34 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
         System.Array.Clear(horizontalNegativeBlockedEdges, 0, horizontalNegativeBlockedEdges.Length);
         System.Array.Clear(verticalPositiveBlockedEdges, 0, verticalPositiveBlockedEdges.Length);
         System.Array.Clear(verticalNegativeBlockedEdges, 0, verticalNegativeBlockedEdges.Length);
-        scannerSnapshots.Clear();
         hasOneWayDoorEdges = false;
 
         IReadOnlyList<PlacedBuilding> buildings = PlacedBuilding.ActiveBuildings;
         for (int i = 0; i < buildings.Count; i++)
         {
             PlacedBuilding building = buildings[i];
-            if (building == null || building.Definition == null)
+            if (building == null || building.Definition == null ||
+                !building.IsEdgeBuilding)
                 continue;
 
             BuildCategory category = building.Definition.category;
-            if (building.IsEdgeBuilding)
+            if (category == BuildCategory.Fence || category == BuildCategory.Wall)
+                AddBuildingEdges(building);
+            else
             {
-                if (category == BuildCategory.Fence ||
-                    category == BuildCategory.Wall)
-                {
-                    AddBuildingEdges(building);
-                }
-                else
-                {
-                    DoorAccessController doorAccess =
-                        building.GetComponent<DoorAccessController>();
-                    if (doorAccess != null)
-                        AddDoorEdges(building, doorAccess);
-                }
-            }
-
-            if (PassengerJourneyServicePoint.HasRole(
-                    building, PassengerJourneyStationRole.BodySecurity))
-            {
-                Transform scannerTransform = building.transform;
-                scannerSnapshots.Add(new ScannerTransformSnapshot
-                {
-                    Building = building,
-                    Transform = scannerTransform,
-                    Position = scannerTransform.position,
-                    Right = scannerTransform.right,
-                    Origin = building.Origin
-                });
+                DoorAccessController doorAccess =
+                    building.GetComponent<DoorAccessController>();
+                if (doorAccess != null)
+                    AddDoorEdges(building, doorAccess);
             }
         }
 
         long zoneBoundaryStartTicks = Stopwatch.GetTimestamp();
         AddSecurityZoneBoundaries();
-        scannerBoundaryTicks += Stopwatch.GetTimestamp() - zoneBoundaryStartTicks;
-
-        // Scanners that have not been placed inside a Security Zone retain
-        // the legacy wall-to-wall boundary behaviour for compatibility.
-        for (int i = 0; i < scannerSnapshots.Count; i++)
-        {
-            PlacedBuilding scanner = scannerSnapshots[i].Building;
-            if (scanner == null || IsScannerInsideSecurityZone(scanner))
-                continue;
-
-            long scannerStartTicks = Stopwatch.GetTimestamp();
-            AddScannerBoundary(scanner);
-            scannerBoundaryTicks += Stopwatch.GetTimestamp() - scannerStartTicks;
-        }
-
+        zoneBoundaryMs = TicksToMilliseconds(
+            Stopwatch.GetTimestamp() - zoneBoundaryStartTicks);
         edgeCollectionMs = TicksToMilliseconds(
-            Stopwatch.GetTimestamp() - edgeCollectionStartTicks - scannerBoundaryTicks);
-        scannerBoundaryMs = TicksToMilliseconds(scannerBoundaryTicks);
+            zoneBoundaryStartTicks - edgeCollectionStartTicks);
     }
 
     private void AddSecurityZoneBoundaries()
@@ -594,33 +539,13 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
         if (zoneManager == null || zoneManager.Zones.Count == 0)
             return;
 
-        if (!TryGetSecurityDirection(out Vector2Int secureDirection))
-        {
-            int securityZoneCount = 0;
-            IReadOnlyList<ZoneData> configuredZones = zoneManager.Zones;
-            for (int i = 0; i < configuredZones.Count; i++)
-            {
-                ZoneData zone = configuredZones[i];
-                if (zone != null && zone.Type == ZoneType.Security)
-                    securityZoneCount++;
-            }
-
-            if (securityZoneCount > 0)
-            {
-                incompleteScannerBoundaryCount += securityZoneCount;
-                Debug.LogWarning(
-                    "SecurityAreaClassifier: Could not determine the secure-facing " +
-                    "direction for Security Zones. Check RoadTrafficSpawner and " +
-                    "runway surface placement. No zone boundaries were guessed.",
-                    this);
-            }
-            return;
-        }
-
-        List<Vector2Int> zoneCells = new List<Vector2Int>();
+        // Combine all Security Zone cells before tracing the perimeter. This
+        // avoids artificial internal edges where zone records touch.
+        // Every exposed cardinal edge is blocked, including concave corners.
         HashSet<Vector2Int> occupied = new HashSet<Vector2Int>();
-
+        List<Vector2Int> zoneCells = new List<Vector2Int>();
         IReadOnlyList<ZoneData> zones = zoneManager.Zones;
+
         for (int zoneIndex = 0; zoneIndex < zones.Count; zoneIndex++)
         {
             ZoneData zone = zones[zoneIndex];
@@ -628,119 +553,30 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
                 continue;
 
             zone.CopyOccupiedCellsTo(zoneCells);
-            occupied.Clear();
             for (int cellIndex = 0; cellIndex < zoneCells.Count; cellIndex++)
                 occupied.Add(zoneCells[cellIndex]);
-
-            int boundaryEdgeCount = 0;
-            for (int cellIndex = 0; cellIndex < zoneCells.Count; cellIndex++)
-            {
-                Vector2Int cell = zoneCells[cellIndex];
-                Vector2Int nextCell = cell + secureDirection;
-                if (occupied.Contains(nextCell))
-                    continue;
-
-                GridEdge boundaryEdge = GetSharedEdge(cell, secureDirection);
-                if (!IsValidBoundaryEdge(boundaryEdge))
-                    continue;
-
-                AddBlockingEdge(boundaryEdge);
-                boundaryEdgeCount++;
-            }
-
-            if (boundaryEdgeCount == 0)
-            {
-                incompleteScannerBoundaryCount++;
-                Debug.LogWarning(
-                    $"Security Zone '{zone.Id}' has no valid secure-facing perimeter. " +
-                    "Its virtual boundary was not created.",
-                    this);
-            }
         }
-    }
 
-    private bool IsScannerInsideSecurityZone(PlacedBuilding scanner)
-    {
-        ZoneManager zoneManager = FindAnyObjectByType<ZoneManager>();
-        return zoneManager != null &&
-               IsScannerInsideAnySecurityZone(scanner, zoneManager);
-    }
-
-    private bool IsScannerInsideAnySecurityZone(
-        PlacedBuilding scanner,
-        ZoneManager zoneManager)
-    {
-        if (scanner == null || zoneManager == null)
-            return false;
-
-        Vector2Int cell = gridManager.WorldToGrid(scanner.transform.position);
-        IReadOnlyList<ZoneData> zones = zoneManager.Zones;
-
-        for (int i = 0; i < zones.Count; i++)
+        foreach (Vector2Int cell in occupied)
         {
-            ZoneData zone = zones[i];
-            if (zone != null &&
-                zone.Type == ZoneType.Security &&
-                zone.ContainsCell(cell))
-            {
-                return true;
-            }
+            AddZonePerimeterEdgeIfExposed(occupied, cell, Vector2Int.right);
+            AddZonePerimeterEdgeIfExposed(occupied, cell, Vector2Int.left);
+            AddZonePerimeterEdgeIfExposed(occupied, cell, Vector2Int.up);
+            AddZonePerimeterEdgeIfExposed(occupied, cell, Vector2Int.down);
         }
-
-        return false;
     }
 
-    private bool TryGetSecurityDirection(out Vector2Int direction)
+    private void AddZonePerimeterEdgeIfExposed(
+        HashSet<Vector2Int> occupied,
+        Vector2Int cell,
+        Vector2Int direction)
     {
-        direction = Vector2Int.zero;
+        if (occupied.Contains(cell + direction))
+            return;
 
-        if (roadTrafficSpawner == null)
-            return false;
-
-        Vector2Int publicCell =
-            gridManager.WorldToGrid(roadTrafficSpawner.position);
-        if (!gridManager.IsInsideGrid(publicCell))
-            return false;
-
-        float runwayX = 0f;
-        float runwayZ = 0f;
-        int runwayCount = 0;
-
-        for (int z = 0; z < gridHeight; z++)
-        {
-            for (int x = 0; x < gridWidth; x++)
-            {
-                if (gridSurface.GetSurface(new Vector2Int(x, z)) !=
-                    BuildSurface.Runway)
-                {
-                    continue;
-                }
-
-                runwayX += x + 0.5f;
-                runwayZ += z + 0.5f;
-                runwayCount++;
-            }
-        }
-
-        if (runwayCount == 0)
-            return false;
-
-        float deltaX = runwayX / runwayCount - (publicCell.x + 0.5f);
-        float deltaZ = runwayZ / runwayCount - (publicCell.y + 0.5f);
-        float absX = Mathf.Abs(deltaX);
-        float absZ = Mathf.Abs(deltaZ);
-
-        // A nearly diagonal public-to-runway direction does not identify one
-        // secure-facing grid edge reliably. Fail closed instead of guessing.
-        if (Mathf.Abs(absX - absZ) < 0.25f)
-            return false;
-
-        if (absX > absZ)
-            direction = new Vector2Int(deltaX >= 0f ? 1 : -1, 0);
-        else
-            direction = new Vector2Int(0, deltaZ >= 0f ? 1 : -1);
-
-        return direction != Vector2Int.zero;
+        GridEdge edge = GetSharedEdge(cell, direction);
+        if (IsValidBoundaryEdge(edge))
+            AddBlockingEdge(edge);
     }
 
     private bool IsValidBoundaryEdge(GridEdge edge)
@@ -757,40 +593,6 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
                edge.cell.x <= gridWidth &&
                edge.cell.y >= 0 &&
                edge.cell.y < gridHeight;
-    }
-
-    private bool HasScannerTransformChanged()
-    {
-        int snapshotIndex = 0;
-        IReadOnlyList<PlacedBuilding> buildings = PlacedBuilding.ActiveBuildings;
-
-        for (int i = 0; i < buildings.Count; i++)
-        {
-            PlacedBuilding building = buildings[i];
-            if (building == null || building.Definition == null ||
-                !PassengerJourneyServicePoint.HasRole(
-                    building, PassengerJourneyStationRole.BodySecurity))
-            {
-                continue;
-            }
-
-            if (snapshotIndex >= scannerSnapshots.Count)
-                return true;
-
-            ScannerTransformSnapshot snapshot = scannerSnapshots[snapshotIndex++];
-            Transform scannerTransform = building.transform;
-
-            if (snapshot.Building != building ||
-                snapshot.Transform != scannerTransform ||
-                snapshot.Origin != building.Origin ||
-                snapshot.Position != scannerTransform.position ||
-                snapshot.Right != scannerTransform.right)
-            {
-                return true;
-            }
-        }
-
-        return snapshotIndex != scannerSnapshots.Count;
     }
 
     private void AddBuildingEdges(PlacedBuilding building)
@@ -888,120 +690,6 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
         }
     }
 
-    private void AddScannerBoundary(PlacedBuilding scanner)
-    {
-        Vector3 right = scanner.transform.right;
-        bool alongGridX = Mathf.Abs(right.x) >= Mathf.Abs(right.z);
-
-        // The virtual boundary is positioned through the prefab root's
-        // world-space center, snapped to the nearest grid edge. Do not use
-        // PlacedBuilding.Origin here: that is the footprint's lower corner.
-        Vector3 scannerLocalPosition =
-            scanner.transform.position - gridManager.transform.position;
-        float cellSize = gridManager.CellSize;
-        Vector2Int scannerCenterCell =
-            gridManager.WorldToGrid(scanner.transform.position);
-
-        Vector2Int boundaryStartCell = alongGridX
-            ? new Vector2Int(
-                scannerCenterCell.x,
-                Mathf.RoundToInt(scannerLocalPosition.z / cellSize))
-            : new Vector2Int(
-                Mathf.RoundToInt(scannerLocalPosition.x / cellSize),
-                scannerCenterCell.y);
-
-        Vector2Int positiveStep;
-
-        if (alongGridX)
-            positiveStep = new Vector2Int(right.x >= 0f ? 1 : -1, 0);
-        else
-            positiveStep = new Vector2Int(0, right.z >= 0f ? 1 : -1);
-
-        Vector2Int negativeStep = -positiveStep;
-
-        bool foundPositiveWall = TryFindWall(
-            boundaryStartCell, positiveStep,
-            out GridEdge positiveWall, out int positiveDistance);
-        bool foundNegativeWall = TryFindWall(
-            boundaryStartCell, negativeStep,
-            out GridEdge negativeWall, out int negativeDistance);
-
-        if (!foundPositiveWall || !foundNegativeWall)
-        {
-            incompleteScannerBoundaryCount++;
-            return;
-        }
-
-        if (positiveDistance > maxScannerToWallDistance ||
-            negativeDistance > maxScannerToWallDistance)
-        {
-            Debug.LogWarning(
-                $"Body scanner '{scanner.name}' is too far from its wall endpoint(s). " +
-                $"Distances: {positiveDistance} and {negativeDistance} grid cells; " +
-                $"configured maximum: {maxScannerToWallDistance}.",
-                scanner);
-        }
-
-        if (alongGridX)
-        {
-            int minX = Mathf.Min(positiveWall.cell.x, negativeWall.cell.x);
-            int maxX = Mathf.Max(positiveWall.cell.x, negativeWall.cell.x);
-
-            for (int x = minX; x < maxX; x++)
-            {
-                AddBlockingEdge(new GridEdge(
-                    new Vector2Int(x, boundaryStartCell.y),
-                    EdgeDirection.Horizontal));
-            }
-
-        }
-        else
-        {
-            int minZ = Mathf.Min(positiveWall.cell.y, negativeWall.cell.y);
-            int maxZ = Mathf.Max(positiveWall.cell.y, negativeWall.cell.y);
-
-            for (int z = minZ; z < maxZ; z++)
-            {
-                AddBlockingEdge(new GridEdge(
-                    new Vector2Int(boundaryStartCell.x, z),
-                    EdgeDirection.Vertical));
-            }
-
-        }
-    }
-
-    private bool TryFindWall(
-        Vector2Int startCell,
-        Vector2Int step,
-        out GridEdge wallEdge,
-        out int distanceInCells)
-    {
-        Vector2Int currentCell = startCell;
-        int maximumSteps = gridWidth + gridHeight;
-
-        for (int i = 0; i < maximumSteps; i++)
-        {
-            GridEdge candidate = GetSharedEdge(currentCell, step);
-
-            if (IsWallOrFence(candidate))
-            {
-                wallEdge = candidate;
-                distanceInCells = i + 1;
-                return true;
-            }
-
-            Vector2Int nextCell = currentCell + step;
-            if (!gridManager.IsInsideGrid(nextCell))
-                break;
-
-            currentCell = nextCell;
-        }
-
-        wallEdge = default;
-        distanceInCells = 0;
-        return false;
-    }
-
     private static GridEdge GetSharedEdge(Vector2Int cell, Vector2Int step)
     {
         if (step.x > 0)
@@ -1014,22 +702,6 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
             return new GridEdge(cell + Vector2Int.up, EdgeDirection.Horizontal);
 
         return new GridEdge(cell, EdgeDirection.Horizontal);
-    }
-
-    private bool IsWallOrFence(GridEdge edge)
-    {
-        if (!edgeOccupancy.TryGetOccupant(edge, out GameObject occupant) ||
-            occupant == null)
-        {
-            return false;
-        }
-
-        PlacedBuilding building = occupant.GetComponent<PlacedBuilding>();
-        if (building == null || building.Definition == null)
-            return false;
-
-        return building.Definition.category == BuildCategory.Wall ||
-               building.Definition.category == BuildCategory.Fence;
     }
 
     private void AddBlockingEdge(GridEdge edge)
