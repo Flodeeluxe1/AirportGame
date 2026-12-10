@@ -32,6 +32,11 @@ public class BuildController : MonoBehaviour
 
     private bool isBuilding;
 
+    private bool isCellDragPlacing;
+    private Vector2 lastCellDragScreenPosition;
+    private Vector2Int lastCellDragGridPosition;
+    private bool hasLastCellDragGridPosition;
+
     public bool IsBuilding =>
         isBuilding ||
         (zonePlacementController != null && zonePlacementController.IsActive);
@@ -272,6 +277,10 @@ public class BuildController : MonoBehaviour
         {
             HandleRoadInput(mouse);
         }
+        else if (currentDefinition.placementType == PlacementType.Cell)
+        {
+            HandleCellDragInput(mouse);
+        }
         else
         {
             if (mouse.leftButton.wasPressedThisFrame &&
@@ -463,15 +472,19 @@ public class BuildController : MonoBehaviour
 
     private void UpdatePlacementPosition()
     {
+        UpdatePlacementPosition(GetMousePosition());
+    }
+
+    private bool UpdatePlacementPosition(Vector2 screenPosition)
+    {
         if (currentHandler == null ||
             previewObject == null ||
             mainCamera == null)
         {
-            return;
+            return false;
         }
 
-        Ray ray =
-            mainCamera.ScreenPointToRay(GetMousePosition());
+        Ray ray = mainCamera.ScreenPointToRay(screenPosition);
 
         if (!Physics.Raycast(
                 ray,
@@ -479,13 +492,90 @@ public class BuildController : MonoBehaviour
                 1000f,
                 groundLayer))
         {
-            return;
+            return false;
         }
 
         if (currentHandler is SingleEdgePlacementHandler singleEdgeHandler)
             singleEdgeHandler.UpdatePlacement(ray, hit.point);
         else
             currentHandler.UpdatePlacement(hit.point);
+
+        return true;
+    }
+
+    private void HandleCellDragInput(Mouse mouse)
+    {
+        Vector2 currentScreenPosition = mouse.position.ReadValue();
+
+        if (mouse.leftButton.wasPressedThisFrame)
+        {
+            if (IsPointerOverBuildUI())
+                return;
+
+            isCellDragPlacing = true;
+            hasLastCellDragGridPosition = false;
+            lastCellDragScreenPosition = currentScreenPosition;
+            ProcessCellDragSample(currentScreenPosition);
+        }
+        else if (isCellDragPlacing && mouse.leftButton.isPressed)
+        {
+            if (!IsPointerOverBuildUI())
+            {
+                ProcessCellDragSegment(
+                    lastCellDragScreenPosition,
+                    currentScreenPosition);
+            }
+
+            lastCellDragScreenPosition = currentScreenPosition;
+        }
+
+        if (mouse.leftButton.wasReleasedThisFrame)
+        {
+            if (isCellDragPlacing && !IsPointerOverBuildUI())
+            {
+                ProcessCellDragSegment(
+                    lastCellDragScreenPosition,
+                    currentScreenPosition);
+            }
+
+            isCellDragPlacing = false;
+            hasLastCellDragGridPosition = false;
+        }
+    }
+
+    private void ProcessCellDragSegment(Vector2 from, Vector2 to)
+    {
+        const float sampleSpacing = 8f;
+        float distance = Vector2.Distance(from, to);
+        int sampleCount = Mathf.Max(1, Mathf.CeilToInt(distance / sampleSpacing));
+
+        for (int i = 1; i <= sampleCount; i++)
+        {
+            float t = i / (float)sampleCount;
+            ProcessCellDragSample(Vector2.Lerp(from, to, t));
+        }
+    }
+
+    private void ProcessCellDragSample(Vector2 screenPosition)
+    {
+        if (!(currentHandler is CellPlacementHandler) ||
+            !UpdatePlacementPosition(screenPosition))
+        {
+            return;
+        }
+
+        Vector2Int gridPosition = gridManager.WorldToGrid(
+            previewObject.transform.position);
+
+        if (hasLastCellDragGridPosition &&
+            gridPosition == lastCellDragGridPosition)
+        {
+            return;
+        }
+
+        lastCellDragGridPosition = gridPosition;
+        hasLastCellDragGridPosition = true;
+        currentHandler.TryPlace();
     }
 
     private Vector2 GetMousePosition()
@@ -624,6 +714,8 @@ public class BuildController : MonoBehaviour
         currentHandler = null;
 
         isBuilding = false;
+        isCellDragPlacing = false;
+        hasLastCellDragGridPosition = false;
     }
 
     private void Log(object message, UnityEngine.Object context = null) { if (!logToConsole) return; if (context != null) Debug.Log(message, context); else Debug.Log(message); }
