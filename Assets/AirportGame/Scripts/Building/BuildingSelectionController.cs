@@ -1311,6 +1311,9 @@ public class BuildingSelectionController : MonoBehaviour
             pipelinesToDelete.Count == 0)
         {
             ClearSelection();
+            HideSelectionVisuals();
+            isDragging = false;
+            hasValidDragStart = false;
             deleteSelectionMode = false;
             return;
         }
@@ -1360,6 +1363,9 @@ public class BuildingSelectionController : MonoBehaviour
 
 
         ClearSelection();
+        HideSelectionVisuals();
+        isDragging = false;
+        hasValidDragStart = false;
         deleteSelectionMode = false;
     }
 
