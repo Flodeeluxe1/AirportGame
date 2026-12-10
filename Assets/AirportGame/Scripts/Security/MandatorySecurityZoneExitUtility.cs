@@ -9,8 +9,10 @@ using UnityEngine;
 /// </summary>
 public static class MandatorySecurityZoneExitUtility
 {
-    private static readonly HashSet<Vector2Int> CandidateCells =
-        new HashSet<Vector2Int>();
+    private static readonly Dictionary<Vector2Int, int> CandidateDistances =
+        new Dictionary<Vector2Int, int>();
+    private static readonly Queue<Vector2Int> DistanceQueue =
+        new Queue<Vector2Int>();
     private static readonly List<Vector2Int> SecurityCells =
         new List<Vector2Int>();
 
@@ -90,6 +92,18 @@ public static class MandatorySecurityZoneExitUtility
         }
     }
 
+    private static void AddDistanceCell(
+        Vector2Int cell,
+        int distance,
+        GridManager grid)
+    {
+        if (!grid.IsInsideGrid(cell) || CandidateDistances.ContainsKey(cell))
+            return;
+
+        CandidateDistances.Add(cell, distance);
+        DistanceQueue.Enqueue(cell);
+    }
+
     private static bool TryFindExitDestination(
         GridManager grid,
         PedestrianPathfinder pathfinder,
@@ -99,7 +113,8 @@ public static class MandatorySecurityZoneExitUtility
     {
         destination = default;
         SecurityCells.Clear();
-        CandidateCells.Clear();
+        CandidateDistances.Clear();
+        DistanceQueue.Clear();
 
         for (int x = 0; x < grid.Width; x++)
         {
@@ -119,19 +134,24 @@ public static class MandatorySecurityZoneExitUtility
 
         for (int i = 0; i < SecurityCells.Count; i++)
         {
-            Vector2Int zoneCell = SecurityCells[i];
-            for (int dx = -6; dx <= 6; dx++)
-            {
-                int remaining = 6 - Mathf.Abs(dx);
-                for (int dz = -remaining; dz <= remaining; dz++)
-                {
-                    int distance = Mathf.Abs(dx) + Mathf.Abs(dz);
-                    if (distance < 3 || distance > 6)
-                        continue;
+            Vector2Int cell = SecurityCells[i];
+            if (CandidateDistances.ContainsKey(cell))
+                continue;
+            CandidateDistances.Add(cell, 0);
+            DistanceQueue.Enqueue(cell);
+        }
 
-                    CandidateCells.Add(zoneCell + new Vector2Int(dx, dz));
-                }
-            }
+        while (DistanceQueue.Count > 0)
+        {
+            Vector2Int cell = DistanceQueue.Dequeue();
+            int distance = CandidateDistances[cell];
+            if (distance >= 6)
+                continue;
+
+            AddDistanceCell(cell + Vector2Int.right, distance + 1, grid);
+            AddDistanceCell(cell + Vector2Int.left, distance + 1, grid);
+            AddDistanceCell(cell + Vector2Int.up, distance + 1, grid);
+            AddDistanceCell(cell + Vector2Int.down, distance + 1, grid);
         }
 
         Vector2Int start = grid.WorldToGrid(movement.transform.position);
@@ -139,24 +159,11 @@ public static class MandatorySecurityZoneExitUtility
         Vector2Int bestCell = default;
         bool found = false;
 
-        foreach (Vector2Int candidate in CandidateCells)
+        foreach (KeyValuePair<Vector2Int, int> entry in CandidateDistances)
         {
-            if (!pathfinder.IsWalkable(candidate))
-                continue;
-
-            int nearestZoneDistance = int.MaxValue;
-            for (int i = 0; i < SecurityCells.Count; i++)
-            {
-                Vector2Int zoneCell = SecurityCells[i];
-                int distance =
-                    Mathf.Abs(candidate.x - zoneCell.x) +
-                    Mathf.Abs(candidate.y - zoneCell.y);
-                if (distance < nearestZoneDistance)
-                    nearestZoneDistance = distance;
-                if (nearestZoneDistance < 3)
-                    break;
-            }
-            if (nearestZoneDistance < 3 || nearestZoneDistance > 6)
+            Vector2Int candidate = entry.Key;
+            if (entry.Value < 3 || entry.Value > 6 ||
+                !pathfinder.IsWalkable(candidate))
                 continue;
 
             Vector3 candidateWorld = grid.GridToWorldCenter(candidate);
