@@ -1174,6 +1174,25 @@ public class SightseeingPassengerAgent : MonoBehaviour
         if (accessProfile != null && accessProfile.IsSecurityScreened)
             accessProfile.SetUnsecureAreaAccess(true);
         if (interactionController != null) interactionController.enabled = false;
+
+        // Disabling InteractionController clears screening-exit transit.
+        // Restore it only when the passenger is still inside the Security Zone,
+        // so the return-to-car route can leave the zone but cannot re-enter it.
+        if (movement != null && accessProfile != null &&
+            accessProfile.IsSecurityScreened)
+        {
+            if (pathfinder == null)
+                pathfinder = FindAnyObjectByType<PedestrianPathfinder>();
+
+            if (pathfinder != null &&
+                pathfinder.TryGetSecurityAreaAtWorldPosition(
+                    transform.position, out SecurityArea currentArea) &&
+                currentArea == SecurityArea.Security)
+            {
+                movement.SetScreeningExitTransit(true);
+            }
+        }
+
         movement.enabled = true;
         SetVisible(true);
         state = PassengerState.WalkingToCar;
