@@ -73,6 +73,32 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
     public int PublicFloodTraceCount => publicFloodTraceCount;
     public int RunwayFloodTraceCount => runwayFloodTraceCount;
 
+    public bool IsFloodEdgeBlocked(Vector2Int from, Vector2Int to, bool runwayFlood)
+    {
+        Vector2Int delta = to - from;
+        if (delta == Vector2Int.right)
+        {
+            int index = from.y * (gridWidth + 1) + from.x + 1;
+            return verticalBlockingEdges[index] || verticalPositiveBlockedEdges[index];
+        }
+        if (delta == Vector2Int.left)
+        {
+            int index = from.y * (gridWidth + 1) + from.x;
+            return verticalBlockingEdges[index] || verticalNegativeBlockedEdges[index];
+        }
+        if (delta == Vector2Int.up)
+        {
+            int index = (from.y + 1) * gridWidth + from.x;
+            return horizontalBlockingEdges[index] || horizontalPositiveBlockedEdges[index];
+        }
+        if (delta == Vector2Int.down)
+        {
+            int index = from.y * gridWidth + from.x;
+            return horizontalBlockingEdges[index] || horizontalNegativeBlockedEdges[index];
+        }
+        return true;
+    }
+
     public bool TryGetFloodTraceCell(bool runwayFlood, int step, out Vector2Int cell, out Vector2Int parent)
     {
         cell = default;
