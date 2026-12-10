@@ -602,64 +602,26 @@ public class CellBuildingMoveController : MonoBehaviour
     private GameObject GetCellBuildingUnderMouse(
         Vector2 screenPosition)
     {
-        if (mainCamera == null)
-            return null;
-
-        Ray ray =
-            mainCamera.ScreenPointToRay(
-                screenPosition
-            );
-
-        RaycastHit[] hits =
-            Physics.RaycastAll(
-                ray,
-                1000f
-            );
-
-        System.Array.Sort(
-            hits,
-            (a, b) =>
-                a.distance.CompareTo(
-                    b.distance
-                )
-        );
-
-        foreach (RaycastHit hit in hits)
+        if (!BuildingPointerHitResolver.TryGetFirstHit(
+                mainCamera,
+                screenPosition,
+                out _,
+                out PlacedBuilding building) ||
+            building == null ||
+            building.Definition == null)
         {
-            if (hit.collider == null)
-                continue;
-
-            PlacedBuilding building =
-                hit.collider.GetComponentInParent<PlacedBuilding>();
-
-            if (building == null)
-                continue;
-
-            if (building.Definition == null)
-                continue;
-
-            // Walls and fences are edge-placed objects. They cannot be moved
-            // with the cell-building tool, but they must still block this
-            // raycast so a cell building behind them is not picked instead.
-            BuildCategory category = building.Definition.category;
-            if (category == BuildCategory.Wall ||
-                category == BuildCategory.Fence)
-            {
-                return null;
-            }
-
-            // Let the selection controller select surface objects directly.
-            // Do not fall through to the supporting table behind them.
-            if (building.IsSurfacePlaced)
-                return null;
-
-            if (building.Definition.placementType != PlacementType.Cell)
-                continue;
-
-            return building.gameObject;
+            return null;
         }
 
-        return null;
+        // Only the nearest physical hit can be acted on. If it is not a
+        // movable cell building, do not look through it for another object.
+        if (building.IsSurfacePlaced ||
+            building.Definition.placementType != PlacementType.Cell)
+        {
+            return null;
+        }
+
+        return building.gameObject;
     }
 
     public bool HasCellBuildingUnderMouse(
