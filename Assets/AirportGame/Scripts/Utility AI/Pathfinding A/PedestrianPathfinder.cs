@@ -1611,10 +1611,7 @@ public class PedestrianPathfinder : MonoBehaviour
             case SecurityArea.Unsecure:
                 return accessProfile == null ||
                        !accessProfile.IsSecurityScreened ||
-                       accessProfile.CanAccessUnsecureArea ||
-                       (allowScreeningExitStartCell &&
-                        (cell == routeStart || cell == routeTarget) &&
-                        accessProfile.CanCompleteScreeningExit);
+                       accessProfile.CanAccessUnsecureArea;
 
             case SecurityArea.Unclassified:
                 return true;
