@@ -535,6 +535,17 @@ public class InteractionController : MonoBehaviour
         TryStartSelectedInteraction(false);
     }
 
+    private static bool IsBodySecurityProvider(InteractionProvider provider)
+    {
+        if (provider == null)
+            return false;
+
+        PassengerJourneyServicePoint servicePoint =
+            provider.GetComponent<PassengerJourneyServicePoint>();
+        return servicePoint != null &&
+               servicePoint.Role == PassengerJourneyStationRole.BodySecurity;
+    }
+
     /// <summary>
     /// Returns true when at least one available interaction can improve a current need
     /// and has a finite direct-distance travel estimate. The queued movement request
@@ -556,7 +567,8 @@ public class InteractionController : MonoBehaviour
             InteractionProvider provider = nearbyProviders[providerIndex];
             if (provider == null || !provider.InteractionsEnabled ||
                 !movement.CanAccessSecurityAreaAtWorldPosition(
-                    provider.InteractionPosition) ||
+                    provider.InteractionPosition,
+                    IsBodySecurityProvider(provider)) ||
                 (roomPurposeController != null &&
                  !roomPurposeController.IsPositionAccessibleToPedestrian(
                      provider.InteractionPosition, accessProfile)))
@@ -646,7 +658,8 @@ public class InteractionController : MonoBehaviour
             InteractionProvider provider = nearbyProviders[providerIndex];
             if (provider == null || !provider.InteractionsEnabled ||
                 !movement.CanAccessSecurityAreaAtWorldPosition(
-                    provider.InteractionPosition) ||
+                    provider.InteractionPosition,
+                    IsBodySecurityProvider(provider)) ||
                 (roomPurposeController != null &&
                  !roomPurposeController.IsPositionAccessibleToPedestrian(
                      provider.InteractionPosition, accessProfile)))
