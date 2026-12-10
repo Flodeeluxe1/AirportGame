@@ -140,7 +140,7 @@ public class PilotDepartureController : MonoBehaviour
             accessProfile = GetComponent<PedestrianAccessProfile>();
 
         bool screeningRequired = airportSecurityManager != null &&
-            airportSecurityManager.GetAirportSecurity() == 1;
+            airportSecurityManager.GetAirportSecurity() >= 1;
         if (screeningRequired)
         {
             if (accessProfile == null)
