@@ -419,10 +419,11 @@ public class RoomPurposeController : MonoBehaviour
         if (mainCamera == null)
             return false;
 
-        RaycastHit[] hits = Physics.RaycastAll(
-            mainCamera.ScreenPointToRay(screenPosition), 1000f);
-
-        System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+        RaycastHit[] hits = BuildingPointerQuery.RaycastAllSorted(
+            mainCamera.ScreenPointToRay(screenPosition),
+            1000f,
+            Physics.DefaultRaycastLayers,
+            QueryTriggerInteraction.UseGlobal);
 
         for (int i = 0; i < hits.Length; i++)
         {
