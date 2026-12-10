@@ -39,6 +39,7 @@ public class PedestrianAccessProfile : MonoBehaviour
     {
         isSecurityScreened = screened;
         canAccessUnsecureArea = false;
+        canEnterSecurityAreaForScreening = false;
         if (!screened)
         {
             canAccessCriticalArea = false;
