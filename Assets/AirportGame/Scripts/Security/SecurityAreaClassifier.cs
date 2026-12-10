@@ -1166,6 +1166,8 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
                 if (!reached[neighbor])
                 {
                     reached[neighbor] = true;
+                    if (activeFloodParents != null)
+                        activeFloodParents[neighbor] = index;
                     floodQueue[tail++] = neighbor;
                 }
             }
@@ -1178,6 +1180,8 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
                 if (!reached[neighbor])
                 {
                     reached[neighbor] = true;
+                    if (activeFloodParents != null)
+                        activeFloodParents[neighbor] = index;
                     floodQueue[tail++] = neighbor;
                 }
             }
@@ -1190,6 +1194,8 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
                 if (!reached[neighbor])
                 {
                     reached[neighbor] = true;
+                    if (activeFloodParents != null)
+                        activeFloodParents[neighbor] = index;
                     floodQueue[tail++] = neighbor;
                 }
             }
