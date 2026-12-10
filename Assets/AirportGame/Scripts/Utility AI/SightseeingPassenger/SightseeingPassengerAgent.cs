@@ -848,6 +848,9 @@ public class SightseeingPassengerAgent : MonoBehaviour
             return;
         }
 
+        // Station scoring estimates a complete route before movement is queued.
+        // Grant the screening-only Security Zone permission for that estimate.
+        accessProfile.SetSecurityScreeningApproach(true);
         if (!PassengerJourneyController.TryFindBestStation(
                 PassengerJourneyStationRole.BodySecurity,
                 transform.position,
@@ -855,6 +858,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
                 out InteractionProvider provider,
                 out PlacedBuilding building))
         {
+            accessProfile.SetSecurityScreeningApproach(false);
             nextSecurityRetry = GameTimeManager.SimulationTime + SecurityRetryInterval;
             return;
         }
@@ -872,6 +876,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
 
         if (definition == null)
         {
+            accessProfile.SetSecurityScreeningApproach(false);
             nextSecurityRetry = GameTimeManager.SimulationTime + SecurityRetryInterval;
             return;
         }
