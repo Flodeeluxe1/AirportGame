@@ -1518,13 +1518,11 @@ public class BuildingSelectionController : MonoBehaviour
             if (gridSurface.HasSurfaceCellsOwnedBy(building))
                 return;
 
-            if (gridOccupancy != null)
-                gridOccupancy.ReleaseBuilding(building);
-
-            if (edgeOccupancy != null)
-                edgeOccupancy.ReleaseBuilding(building);
-
-            gridSurface.ReleaseObstacleOwner(building);
+            BuildingWorldMutationService.ReleaseBuildingOwnership(
+                building,
+                gridOccupancy,
+                edgeOccupancy,
+                gridSurface);
 
             Log($"Deleted remaining area object: {displayName}");
             Destroy(building);
@@ -1558,17 +1556,11 @@ public class BuildingSelectionController : MonoBehaviour
             }
         }
 
-        if (gridOccupancy != null)
-            gridOccupancy.ReleaseBuilding(building);
-
-        if (edgeOccupancy != null)
-            edgeOccupancy.ReleaseBuilding(building);
-
-        if (gridSurface != null)
-        {
-            gridSurface.ReleaseSurfaceOwner(building);
-            gridSurface.ReleaseObstacleOwner(building);
-        }
+        BuildingWorldMutationService.ReleaseBuildingOwnership(
+            building,
+            gridOccupancy,
+            edgeOccupancy,
+            gridSurface);
 
         Log($"Deleted building: {displayName}");
         Destroy(building);
