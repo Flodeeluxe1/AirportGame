@@ -717,6 +717,8 @@ public class BuildingSelectionController : MonoBehaviour
             return false;
         }
 
+        int originalCount = wallFencePaintPath.Count;
+        Vector2 originalLastPoint = wallFencePaintPath[originalCount - 1];
         Vector2 segmentOrigin = wallFencePaintPath[closestSegmentIndex];
 
         if (Vector2.Distance(segmentOrigin, closestPoint) < 1f)
@@ -740,7 +742,9 @@ public class BuildingSelectionController : MonoBehaviour
             }
         }
 
-        return true;
+        Vector2 newLastPoint = wallFencePaintPath[wallFencePaintPath.Count - 1];
+        return wallFencePaintPath.Count != originalCount ||
+               Vector2.Distance(originalLastPoint, newLastPoint) > 0.5f;
     }
 
     private bool RebuildWallFencePaintSelection()
