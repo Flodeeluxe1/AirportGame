@@ -86,6 +86,8 @@ public class BuildingSelectionController : MonoBehaviour
     private bool isWallFencePaintSelection;
     private BuildCategory wallFencePaintCategory;
     private PlacedBuilding wallFenceDragStartBuilding;
+    private Vector2 wallFencePaintDirection;
+    private bool wallFencePaintSelecting = true;
 
     private Vector2 dragStartScreenPosition;
     private Vector2 dragCurrentScreenPosition;
@@ -260,6 +262,8 @@ public class BuildingSelectionController : MonoBehaviour
         {
             dragStartScreenPosition = mouse.position.ReadValue();
             dragCurrentScreenPosition = dragStartScreenPosition;
+            wallFencePaintDirection = Vector2.zero;
+            wallFencePaintSelecting = true;
 
             wallFenceDragStartBuilding =
                 GetFirstSelectableBuildingAtScreenPosition(
@@ -299,6 +303,7 @@ public class BuildingSelectionController : MonoBehaviour
             hasValidDragStart &&
             !mouseDownOnCellBuilding)
         {
+            Vector2 previousScreenPosition = dragCurrentScreenPosition;
             dragCurrentScreenPosition = mouse.position.ReadValue();
 
             if (!isWallFencePaintSelection &&
@@ -333,8 +338,12 @@ public class BuildingSelectionController : MonoBehaviour
             {
                 if (isWallFencePaintSelection)
                 {
-                    if (AddWallFenceAtScreenPosition(dragCurrentScreenPosition))
+                    if (ProcessWallFencePaintSegment(
+                            previousScreenPosition,
+                            dragCurrentScreenPosition))
+                    {
                         RefreshHighlights();
+                    }
 
                     HideSelectionVisuals();
                 }
@@ -374,8 +383,12 @@ public class BuildingSelectionController : MonoBehaviour
             }
             else if (isWallFencePaintSelection)
             {
-                if (AddWallFenceAtScreenPosition(mouse.position.ReadValue()))
+                if (ProcessWallFencePaintSegment(
+                        dragCurrentScreenPosition,
+                        mouse.position.ReadValue()))
+                {
                     RefreshHighlights();
+                }
 
                 HideSelectionVisuals();
             }
@@ -582,19 +595,54 @@ public class BuildingSelectionController : MonoBehaviour
                category == BuildCategory.Fence;
     }
 
-    private bool AddWallFenceAtScreenPosition(Vector2 screenPosition)
+    private bool ProcessWallFencePaintSegment(
+        Vector2 from,
+        Vector2 to)
     {
-        PlacedBuilding building =
-            GetFirstSelectableBuildingAtScreenPosition(screenPosition);
+        Vector2 movement = to - from;
+        float distance = movement.magnitude;
 
-        if (building == null ||
-            building.Definition == null ||
-            building.Definition.category != wallFencePaintCategory)
-        {
+        if (distance < 1f)
             return false;
+
+        Vector2 movementDirection = movement / distance;
+
+        if (wallFencePaintDirection.sqrMagnitude > 0.01f &&
+            Vector2.Dot(wallFencePaintDirection, movementDirection) < -0.5f)
+        {
+            wallFencePaintSelecting = !wallFencePaintSelecting;
         }
 
-        return AddWallFencePaintSelection(building);
+        wallFencePaintDirection = movementDirection;
+
+        int sampleCount = Mathf.Max(1, Mathf.CeilToInt(distance / 8f));
+        bool selectionChanged = false;
+
+        for (int i = 1; i <= sampleCount; i++)
+        {
+            Vector2 samplePosition = Vector2.Lerp(
+                from,
+                to,
+                i / (float)sampleCount
+            );
+
+            PlacedBuilding building =
+                GetFirstSelectableBuildingAtScreenPosition(samplePosition);
+
+            if (building == null ||
+                building.Definition == null ||
+                building.Definition.category != wallFencePaintCategory)
+            {
+                continue;
+            }
+
+            if (wallFencePaintSelecting)
+                selectionChanged |= AddWallFencePaintSelection(building);
+            else
+                selectionChanged |= RemoveWallFencePaintSelection(building);
+        }
+
+        return selectionChanged;
     }
 
     private bool AddWallFencePaintSelection(PlacedBuilding building)
@@ -604,6 +652,12 @@ public class BuildingSelectionController : MonoBehaviour
 
         selectedObjects.Add(building.gameObject);
         return true;
+    }
+
+    private bool RemoveWallFencePaintSelection(PlacedBuilding building)
+    {
+        return building != null &&
+               selectedObjects.Remove(building.gameObject);
     }
 
     private bool IsSelectable(PlacedBuilding building)
