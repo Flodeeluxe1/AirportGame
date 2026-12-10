@@ -563,6 +563,7 @@ public class AirlinePassengerAgent : MonoBehaviour
             requiredRole != PassengerJourneyStationRole.BoardingDesk ||
             !string.IsNullOrWhiteSpace(departureGateStableId);
         movement.SetSecurityScreeningApproach(
+            requiredRole == PassengerJourneyStationRole.LuggageSecurity ||
             requiredRole == PassengerJourneyStationRole.BodySecurity);
         bool foundStation = hasRequiredGate &&
             PassengerJourneyController.TryFindBestStation(
