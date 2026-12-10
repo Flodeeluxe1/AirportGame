@@ -12,7 +12,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
     public enum PassengerState
     {
         Initializing, QueuedForCheckIn, WalkingToCheckIn, CheckingIn,
-        WaitingInTerminal, SecurityScreening, GatheringForBoarding, WalkingToAircraft, OnBoard, WalkingToCar, Completed
+        WaitingInTerminal, SecurityScreening, ExitingSecurityZone, GatheringForBoarding, WalkingToAircraft, OnBoard, WalkingToCar, Completed
     }
 
     [Header("Runtime")]
@@ -81,6 +81,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
     private bool restingAtSeat;
     private bool securityScreeningActive;
     private bool securityScreeningPending;
+    private Coroutine securityZoneExitRoutine;
     [SerializeField, Range(0f, 100f)] private float securityNeedUrgencyThreshold = 50f;
     private bool bodySearchCompletedForVisit;
     private double nextSecurityRetry;
@@ -245,6 +246,9 @@ public class SightseeingPassengerAgent : MonoBehaviour
 
         if (restingSeatProvider != null && state != PassengerState.WaitingInTerminal)
             CancelSeatRest();
+
+        if (state == PassengerState.ExitingSecurityZone)
+            return;
 
         if (state == PassengerState.SecurityScreening)
         {
@@ -919,11 +923,11 @@ public class SightseeingPassengerAgent : MonoBehaviour
             accessProfile.IsSecurityScreened)
         {
             bodySearchCompletedForVisit = true;
-            state = PassengerState.WaitingInTerminal;
-            if (pendingBoardingAction != PendingBoardingAction.None)
-                accessProfile.SetCriticalAreaAccess(true);
-            ResumePendingBoardingAction();
-            nextWander = GameTimeManager.SimulationTime + Random.Range(3f, 8f);
+            state = PassengerState.ExitingSecurityZone;
+            if (securityZoneExitRoutine != null)
+                StopCoroutine(securityZoneExitRoutine);
+            securityZoneExitRoutine = StartCoroutine(
+                CompleteMandatorySecurityZoneExit());
         }
     }
 
@@ -948,6 +952,38 @@ public class SightseeingPassengerAgent : MonoBehaviour
             state = PassengerState.SecurityScreening;
             nextSecurityRetry = GameTimeManager.SimulationTime + SecurityRetryInterval;
         }
+    }
+
+    private IEnumerator CompleteMandatorySecurityZoneExit()
+    {
+        yield return MandatorySecurityZoneExitUtility.ExitSecurityZone(
+            airportSecurityManager,
+            movement,
+            pathfinder,
+            interactionController);
+
+        if (state != PassengerState.ExitingSecurityZone)
+            yield break;
+
+        // Do not expose terminal activities or resume boarding until the
+        // shared exit routine has confirmed the passenger is outside the zone.
+        if (interactionController != null && interactionController.IsExternallyControlled)
+            interactionController.SetExternallyControlled(false);
+
+        state = PassengerState.WaitingInTerminal;
+        if (pendingBoardingAction != PendingBoardingAction.None)
+            accessProfile.SetCriticalAreaAccess(true);
+
+        if (interactionController != null)
+        {
+            interactionController.enabled = true;
+            if (interactionController.IsExternallyControlled)
+                interactionController.SetExternallyControlled(false);
+        }
+
+        securityZoneExitRoutine = null;
+        ResumePendingBoardingAction();
+        nextWander = GameTimeManager.SimulationTime + Random.Range(3f, 8f);
     }
 
     private void ResumePendingBoardingAction()
