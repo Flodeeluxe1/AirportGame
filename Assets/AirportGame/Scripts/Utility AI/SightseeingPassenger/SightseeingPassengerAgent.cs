@@ -12,7 +12,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
     public enum PassengerState
     {
         Initializing, QueuedForCheckIn, WalkingToCheckIn, CheckingIn,
-        WaitingInTerminal, SecurityScreening, ExitingSecurityZone, GatheringForBoarding, WalkingToAircraft, OnBoard, WalkingToCar, Completed
+        WaitingInTerminal, SecurityScreening, GatheringForBoarding, WalkingToAircraft, OnBoard, WalkingToCar, Completed, ExitingSecurityZone
     }
 
     [Header("Runtime")]
