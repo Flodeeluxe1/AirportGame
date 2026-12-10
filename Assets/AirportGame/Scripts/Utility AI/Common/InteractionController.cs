@@ -539,8 +539,7 @@ public class InteractionController : MonoBehaviour
 
     private void Update()
     {
-        if (externallyControlled || optionalInteractionsSuppressed ||
-            needs == null || movement == null)
+        if (externallyControlled || needs == null || movement == null)
             return;
 
         if ((socialController != null && socialController.IsBusy) ||
@@ -665,7 +664,8 @@ public class InteractionController : MonoBehaviour
     /// </summary>
     public bool TryStartUrgentNeedInteraction()
     {
-        if (!isActiveAndEnabled || externallyControlled || !CanWander ||
+        if (!isActiveAndEnabled || externallyControlled ||
+            optionalInteractionsSuppressed || !CanWander ||
             movement == null || movement.IsMoving || movement.IsPathPending)
             return false;
 
@@ -686,6 +686,9 @@ public class InteractionController : MonoBehaviour
 
     private bool TryStartSelectedInteraction(bool ignoreNeedThreshold)
     {
+        if (optionalInteractionsSuppressed)
+            return false;
+
         long performanceTimingStart = System.Diagnostics.Stopwatch.GetTimestamp();
         try
         {
