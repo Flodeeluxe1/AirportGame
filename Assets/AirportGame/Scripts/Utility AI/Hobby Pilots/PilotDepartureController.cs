@@ -368,7 +368,7 @@ public class PilotDepartureController : MonoBehaviour
                     accessProfile.SetSecurityScreened(true);
                     accessProfile.SetCriticalAreaAccess(false);
                     bool hasAnimationExitPoint = provider.HasAnimationExitPoint;
-                    accessProfile.SetScreeningExitTransit(hasAnimationExitPoint);
+                    movement.SetScreeningExitTransit(hasAnimationExitPoint);
 
                     if (hasAnimationExitPoint)
                     {
@@ -397,7 +397,11 @@ public class PilotDepartureController : MonoBehaviour
                         }
                     }
 
-                    accessProfile.SetScreeningExitTransit(false);
+                    if (routeFailed)
+                        movement.SetScreeningExitTransit(false);
+                    else
+                        movement.CompleteScreeningExitAtCurrentPosition();
+
                     if (!routeFailed)
                     {
                         // When an exit point exists, stay there. Returning to the
