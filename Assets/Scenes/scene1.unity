@@ -1715,15 +1715,19 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 728659357}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: b7d3e9a1c5f64280a4e6d1f9382b507c, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SecurityAreaDebugVisualizer
   classifier: {fileID: 728659365}
   showAreaCells: 1
+  showBlockingEdges: 1
+  showFloodReplay: 1
   cellFill: 0.82
   verticalOffset: 0.08
+  replayCellsPerSecond: 20
+  autoPlayOnNewTrace: 1
 --- !u!114 &728659365
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1741,7 +1745,6 @@ MonoBehaviour:
   gridSurface: {fileID: 0}
   roadTrafficSpawner: {fileID: 0}
   logFloodFillDiagnostics: 0
-  maxScannerToWallDistance: 10
   incompleteScannerBoundaryCount: 0
   hasSecurityBoundaryLeak: 0
 --- !u!1 &732156761
@@ -2974,6 +2977,7 @@ MonoBehaviour:
   securityZoneColor: {r: 0.65961903, g: 0.35283017, b: 1, a: 0.95}
   validPreviewColor: {r: 0.2, g: 1, b: 0.35, a: 1}
   invalidPreviewColor: {r: 1, g: 0.2, b: 0.2, a: 1}
+  removalHoverColor: {r: 1, g: 0.85, b: 0.15, a: 1}
 --- !u!114 &1026707761
 MonoBehaviour:
   m_ObjectHideFlags: 0
