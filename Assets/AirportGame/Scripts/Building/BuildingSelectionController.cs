@@ -87,6 +87,7 @@ public class BuildingSelectionController : MonoBehaviour
     private BuildCategory wallFencePaintCategory;
     private PlacedBuilding wallFenceDragStartBuilding;
     private Vector2 wallFencePaintDirection;
+    private bool wallFenceIsRetracingPath;
     private readonly List<Vector2> wallFencePaintPath = new List<Vector2>();
     private readonly List<GameObject> wallFencePaintSelectedObjects = new List<GameObject>();
     private const float WALL_FENCE_PATH_SAMPLE_SPACING = 8f;
@@ -266,6 +267,7 @@ public class BuildingSelectionController : MonoBehaviour
             dragStartScreenPosition = mouse.position.ReadValue();
             dragCurrentScreenPosition = dragStartScreenPosition;
             wallFencePaintDirection = Vector2.zero;
+            wallFenceIsRetracingPath = false;
             wallFencePaintPath.Clear();
             wallFencePaintPath.Add(dragStartScreenPosition);
             wallFencePaintSelectedObjects.Clear();
@@ -611,16 +613,20 @@ public class BuildingSelectionController : MonoBehaviour
             return false;
 
         Vector2 movementDirection = movement / movementLength;
-        bool retracedExistingPath = false;
-
         if (wallFencePaintDirection.sqrMagnitude > 0.01f &&
             Vector2.Dot(wallFencePaintDirection, movementDirection) < -0.5f)
         {
-            retracedExistingPath = TryTrimWallFencePaintPath(currentScreenPosition);
+            wallFenceIsRetracingPath = !wallFenceIsRetracingPath;
         }
 
-        if (!retracedExistingPath)
+        if (wallFenceIsRetracingPath)
+        {
+            TryTrimWallFencePaintPath(currentScreenPosition);
+        }
+        else
+        {
             wallFencePaintPath.Add(currentScreenPosition);
+        }
 
         wallFencePaintDirection = movementDirection;
 
