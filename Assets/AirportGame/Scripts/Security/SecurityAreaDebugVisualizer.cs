@@ -123,15 +123,17 @@ public sealed class SecurityAreaDebugVisualizer : MonoBehaviour
         Vector3 cubeSize = new Vector3(size, 0.065f, size);
         Vector2Int currentCell = default;
         Vector2Int currentParent = default;
+        bool currentHasParent = false;
 
         for (int i = 0; i < count; i++)
         {
             if (!classifier.TryGetFloodTraceCell(
-                    replayRunwayFlood, i, out Vector2Int cell, out Vector2Int parent))
+                    replayRunwayFlood, i, out Vector2Int cell, out Vector2Int parent, out bool hasParent))
                 continue;
 
             currentCell = cell;
             currentParent = parent;
+            currentHasParent = hasParent;
 
             Gizmos.color = i == count - 1
                 ? new Color(1f, 0.9f, 0.05f, 0.95f)
@@ -144,7 +146,7 @@ public sealed class SecurityAreaDebugVisualizer : MonoBehaviour
             Gizmos.DrawCube(center, cubeSize);
         }
 
-        if (count > 0 && currentCell != currentParent)
+        if (count > 0 && currentHasParent)
         {
             Gizmos.color = Color.yellow;
             Vector3 from = gridManager.GridToWorldCenter(currentParent);
@@ -170,8 +172,8 @@ public sealed class SecurityAreaDebugVisualizer : MonoBehaviour
                 if (x + 1 < gridManager.Width)
                 {
                     Vector2Int right = cell + Vector2Int.right;
-                    bool forwardBlocked = classifier.IsFloodEdgeBlocked(cell, right, false);
-                    bool reverseBlocked = classifier.IsFloodEdgeBlocked(right, cell, false);
+                    bool forwardBlocked = classifier.IsFloodEdgeBlocked(cell, right);
+                    bool reverseBlocked = classifier.IsFloodEdgeBlocked(right, cell);
                     if (forwardBlocked || reverseBlocked)
                     {
                         Gizmos.color = forwardBlocked && reverseBlocked
@@ -188,8 +190,8 @@ public sealed class SecurityAreaDebugVisualizer : MonoBehaviour
                 if (z + 1 < gridManager.Height)
                 {
                     Vector2Int up = cell + Vector2Int.up;
-                    bool forwardBlocked = classifier.IsFloodEdgeBlocked(cell, up, false);
-                    bool reverseBlocked = classifier.IsFloodEdgeBlocked(up, cell, false);
+                    bool forwardBlocked = classifier.IsFloodEdgeBlocked(cell, up);
+                    bool reverseBlocked = classifier.IsFloodEdgeBlocked(up, cell);
                     if (forwardBlocked || reverseBlocked)
                     {
                         Gizmos.color = forwardBlocked && reverseBlocked
@@ -216,11 +218,15 @@ public sealed class SecurityAreaDebugVisualizer : MonoBehaviour
         GUILayout.Label("Security flood-fill replay");
 
         GUILayout.BeginHorizontal();
-        if (GUILayout.Toggle(!replayRunwayFlood, "Public flood", GUI.skin.button))
-            replayRunwayFlood = false;
-        if (GUILayout.Toggle(replayRunwayFlood, "Runway flood", GUI.skin.button))
-            replayRunwayFlood = true;
+        bool selectRunway = GUILayout.Toggle(replayRunwayFlood, "Runway flood", GUI.skin.button);
         GUILayout.EndHorizontal();
+        if (selectRunway != replayRunwayFlood)
+        {
+            replayRunwayFlood = selectRunway;
+            replayStep = 0;
+            replayStepAccumulator = 0f;
+            isPlaying = false;
+        }
 
         GUILayout.BeginHorizontal();
         if (GUILayout.Button(isPlaying ? "Pause" : "Play"))
