@@ -791,12 +791,12 @@ public class PedestrianMovementController : MonoBehaviour
             provider.GetComponent<PassengerJourneyServicePoint>();
         bool isBodySecurityProvider = servicePoint != null &&
             servicePoint.Role == PassengerJourneyStationRole.BodySecurity;
-        AccessProfile.SetSecurityScreeningApproach(isBodySecurityProvider);
+        SetSecurityScreeningApproach(isBodySecurityProvider);
 
         if (!pathfinder.QueueInteractionPath(
                 this, pathRequestVersion, provider, priority, notifyOnFailure))
         {
-            AccessProfile.SetSecurityScreeningApproach(false);
+            SetSecurityScreeningApproach(false);
             movementStatus = "Path request queue full";
             if (notifyOnFailure)
                 PathFailed?.Invoke();
@@ -872,7 +872,7 @@ public class PedestrianMovementController : MonoBehaviour
         hasQueuedPathRequest = false;
         if (!foundPath || calculatedPath == null || calculatedPath.Count == 0)
         {
-            AccessProfile.SetSecurityScreeningApproach(false);
+            SetSecurityScreeningApproach(false);
             movementStatus = "No path found";
             if (retryOnFailure)
             {
@@ -1135,7 +1135,7 @@ public class PedestrianMovementController : MonoBehaviour
             provider.GetComponent<PassengerJourneyServicePoint>();
         bool isBodySecurityProvider = servicePoint != null &&
             servicePoint.Role == PassengerJourneyStationRole.BodySecurity;
-        AccessProfile.SetSecurityScreeningApproach(isBodySecurityProvider);
+        SetSecurityScreeningApproach(isBodySecurityProvider);
 
         Vector3 selectedDestination;
         List<Vector3> calculatedPath;
@@ -1170,7 +1170,7 @@ public class PedestrianMovementController : MonoBehaviour
 
         if (!foundPath)
         {
-            AccessProfile.SetSecurityScreeningApproach(false);
+            SetSecurityScreeningApproach(false);
             movementStatus = "No interaction approach path found";
 
             // TryMoveTo is used by mandatory interactions that retain their
@@ -1323,6 +1323,12 @@ public class PedestrianMovementController : MonoBehaviour
         allowedStartFootprint = currentStartFootprint;
         StartMovement(currentDestination, recalculatedPath);
         return true;
+    }
+
+    public void SetSecurityScreeningApproach(bool allowed)
+    {
+        AccessProfile.SetSecurityScreeningApproach(allowed);
+        InvalidateTravelEstimateCaches();
     }
 
     public void InvalidateTravelEstimateCaches()
@@ -1658,13 +1664,13 @@ public class PedestrianMovementController : MonoBehaviour
         currentAvoidanceOffset = Vector3.zero;
         currentWaypointIndex = movementPath.Count;
         movementStatus = "Arrived";
-        AccessProfile.SetSecurityScreeningApproach(false);
+        SetSecurityScreeningApproach(false);
         Arrived?.Invoke();
     }
 
     private void StopInternal(string status)
     {
-        AccessProfile.SetSecurityScreeningApproach(false);
+        SetSecurityScreeningApproach(false);
         pathRequestVersion++;
         hasQueuedPathRequest = false;
         if (pathfinder != null)
