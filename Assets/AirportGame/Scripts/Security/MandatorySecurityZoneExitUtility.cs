@@ -144,6 +144,21 @@ public static class MandatorySecurityZoneExitUtility
             if (!pathfinder.IsWalkable(candidate))
                 continue;
 
+            int nearestZoneDistance = int.MaxValue;
+            for (int i = 0; i < SecurityCells.Count; i++)
+            {
+                Vector2Int zoneCell = SecurityCells[i];
+                int distance =
+                    Mathf.Abs(candidate.x - zoneCell.x) +
+                    Mathf.Abs(candidate.y - zoneCell.y);
+                if (distance < nearestZoneDistance)
+                    nearestZoneDistance = distance;
+                if (nearestZoneDistance < 3)
+                    break;
+            }
+            if (nearestZoneDistance < 3 || nearestZoneDistance > 6)
+                continue;
+
             Vector3 candidateWorld = grid.GridToWorldCenter(candidate);
             candidateWorld.y = movement.transform.position.y;
             if (!pathfinder.TryGetSecurityAreaAtWorldPosition(
