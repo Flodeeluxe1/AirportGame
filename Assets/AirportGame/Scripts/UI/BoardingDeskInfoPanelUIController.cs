@@ -181,7 +181,12 @@ public class BoardingDeskInfoPanelUIController : MonoBehaviour
             return null;
 
         Ray ray = mainCamera.ScreenPointToRay(screenPosition);
-        int hitCount = Physics.RaycastNonAlloc(ray, selectionHits, 1000f);
+        int hitCount = Physics.RaycastNonAlloc(
+            ray,
+            selectionHits,
+            1000f,
+            Physics.DefaultRaycastLayers,
+            QueryTriggerInteraction.UseGlobal);
         int nearestBuildingHit = -1;
         float nearestDistance = float.MaxValue;
 
