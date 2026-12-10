@@ -1331,6 +1331,35 @@ public class PedestrianMovementController : MonoBehaviour
         InvalidateTravelEstimateCaches();
     }
 
+    public void SetScreeningExitTransit(bool allowed)
+    {
+        AccessProfile.SetScreeningExitTransit(allowed);
+        InvalidateTravelEstimateCaches();
+    }
+
+    /// <summary>
+    /// Keeps the temporary screening-exit permission only while the pedestrian
+    /// is physically inside the Security Zone after leaving the scanner.
+    /// </summary>
+    public void CompleteScreeningExitAtCurrentPosition()
+    {
+        if (!AccessProfile.CanCompleteScreeningExit)
+            return;
+
+        if (pathfinder == null)
+            ResolvePathfinder();
+
+        if (pathfinder != null &&
+            pathfinder.TryGetSecurityAreaAtWorldPosition(
+                transform.position, out SecurityArea currentArea) &&
+            currentArea == SecurityArea.Security)
+        {
+            return;
+        }
+
+        SetScreeningExitTransit(false);
+    }
+
     public void InvalidateTravelEstimateCaches()
     {
         providerTravelEstimateCache.Clear();
@@ -1562,17 +1591,25 @@ public class PedestrianMovementController : MonoBehaviour
             return;
         }
 
+        bool leavingScreeningZone =
+            previousArea == SecurityArea.Security &&
+            nextArea != SecurityArea.Security &&
+            AccessProfile.CanCompleteScreeningExit;
+
         bool leavingRestrictedArea =
             (previousArea == SecurityArea.Secure ||
              previousArea == SecurityArea.Critical) &&
             nextArea == SecurityArea.Unsecure;
 
-        if (!leavingRestrictedArea)
+        if (!leavingScreeningZone && !leavingRestrictedArea)
             return;
 
-        AccessProfile.ResetSecurityClearance();
-        providerTravelEstimateCache.Clear();
-        destinationTravelEstimateCache.Clear();
+        if (leavingRestrictedArea)
+            AccessProfile.ResetSecurityClearance();
+        else if (leavingScreeningZone)
+            AccessProfile.SetScreeningExitTransit(false);
+
+        InvalidateTravelEstimateCaches();
     }
 
     /// <summary>
