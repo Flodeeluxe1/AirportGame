@@ -57,6 +57,11 @@ public class AirlinePassengerWanderingController : MonoBehaviour
 
     private bool waitingStateActive;
     private bool ownsCurrentMovement;
+    private bool ownsSecurityExitMovement;
+    private bool ownsSecurityExitExternalControl;
+    private Vector2Int securityExitTargetCell;
+    private readonly HashSet<Vector2Int> failedSecurityExitTargets =
+        new HashSet<Vector2Int>();
     private Vector2Int waitingCentreCell;
     private Vector3 wanderingDestination;
     private double nextWanderTime;
@@ -75,6 +80,7 @@ public class AirlinePassengerWanderingController : MonoBehaviour
             if (passenger == null) return "Waiting for AirlinePassengerAgent reference";
             if (passenger.State != AirlinePassengerAgent.JourneyState.WaitingForBoarding)
                 return "Inactive: passenger state is " + passenger.State;
+            if (ownsSecurityExitMovement) return "Leaving Security Zone before wandering";
             if (!waitingStateActive) return "Waiting to initialize boarding-area wandering";
             if (restingSeatProvider != null || restingAtSeat)
                 return "Paused: passenger owns a seat-rest reservation";
@@ -122,6 +128,7 @@ public class AirlinePassengerWanderingController : MonoBehaviour
         {
             movement.Arrived -= HandleMovementArrived;
             movement.PathFailed -= HandlePathFailed;
+            StopSecurityZoneExitMovement();
             StopOwnWanderMovement();
         }
         if (interactions != null)
@@ -140,12 +147,18 @@ public class AirlinePassengerWanderingController : MonoBehaviour
 
         if (passenger.State != AirlinePassengerAgent.JourneyState.WaitingForBoarding)
         {
-            if (waitingStateActive)
+            if (waitingStateActive || ownsSecurityExitMovement)
                 StopWaitingWander();
             else if (restingSeatProvider != null)
                 CancelSeatRest();
             return;
         }
+
+        // Screening exit has priority over all optional passenger activity.
+        // Do not initialize the wandering radius until the passenger is in
+        // the normal Secure Area outside the Security Zone.
+        if (TryHandleSecurityZoneExit())
+            return;
 
         if (!waitingStateActive)
             BeginWaitingWander();
@@ -232,10 +245,152 @@ public class AirlinePassengerWanderingController : MonoBehaviour
 
     private void StopWaitingWander()
     {
+        StopSecurityZoneExitMovement();
         StopOwnWanderMovement();
         CancelSeatRest();
         waitingStateActive = false;
         currentStatus = "Journey activity has priority";
+    }
+
+    private bool TryHandleSecurityZoneExit()
+    {
+        if (pathfinder == null || gridManager == null || gridSurface == null)
+            ResolveWorldReferences();
+
+        if (pathfinder == null ||
+            !pathfinder.TryGetSecurityAreaAtWorldPosition(
+                transform.position, out SecurityArea currentArea) ||
+            currentArea != SecurityArea.Security)
+        {
+            // The temporary one-way permission is removed only after the
+            // passenger is physically outside the Security Zone.
+            if (accessProfile != null && accessProfile.CanCompleteScreeningExit)
+                movement.CompleteScreeningExitAtCurrentPosition();
+
+            failedSecurityExitTargets.Clear();
+            return false;
+        }
+
+        // Still inside the Security Zone: wandering and optional needs must
+        // remain paused until a route reaches the normal Secure Area.
+        if (movement.IsMoving || movement.IsPathPending ||
+            GameTimeManager.SimulationTime < nextWanderTime)
+            return true;
+
+        if (accessProfile == null || !accessProfile.IsSecurityScreened)
+        {
+            currentStatus = "Waiting for screening clearance before Security Zone exit";
+            nextWanderTime = GameTimeManager.SimulationTime + 1d;
+            return true;
+        }
+
+        if (!accessProfile.CanCompleteScreeningExit)
+            movement.SetScreeningExitTransit(true);
+
+        if (interactions != null && interactions.IsExternallyControlled)
+        {
+            currentStatus = "Waiting for screening interaction control to release";
+            nextWanderTime = GameTimeManager.SimulationTime + 0.5d;
+            return true;
+        }
+
+        if (!TryFindNearestSecureExitCell(out Vector2Int targetCell))
+        {
+            currentStatus = "No reachable Secure Area exit cell found";
+            nextWanderTime = GameTimeManager.SimulationTime + 5d;
+            failedSecurityExitTargets.Clear();
+            return true;
+        }
+
+        Vector3 destination = gridManager.GridToWorldCenter(targetCell);
+        destination.y = transform.position.y;
+
+        if (interactions != null)
+        {
+            interactions.SetExternallyControlled(true);
+            ownsSecurityExitExternalControl = true;
+        }
+
+        securityExitTargetCell = targetCell;
+        ownsSecurityExitMovement = true;
+        if (movement.MoveToQueued(
+                destination, PedestrianPathfinder.PathRequestPriority.Mandatory))
+        {
+            currentStatus = "Leaving Security Zone";
+            return true;
+        }
+
+        // MoveToQueued can reject immediately. Its failure callback may
+        // already have handled ownership, so keep this cleanup idempotent.
+        failedSecurityExitTargets.Add(targetCell);
+        ownsSecurityExitMovement = false;
+        ReleaseSecurityExitExternalControl();
+        nextWanderTime = GameTimeManager.SimulationTime + 1d;
+        currentStatus = "Retrying Security Zone exit route";
+        return true;
+    }
+
+    private bool TryFindNearestSecureExitCell(out Vector2Int selectedCell)
+    {
+        selectedCell = default;
+        Vector2Int currentCell = gridManager.WorldToGrid(transform.position);
+        int bestDistance = int.MaxValue;
+        bool found = false;
+
+        for (int x = 0; x < gridManager.Width; x++)
+        {
+            for (int z = 0; z < gridManager.Height; z++)
+            {
+                Vector2Int candidate = new Vector2Int(x, z);
+                if (candidate == currentCell ||
+                    failedSecurityExitTargets.Contains(candidate) ||
+                    !pathfinder.IsWalkable(candidate))
+                    continue;
+
+                Vector3 candidatePosition = gridManager.GridToWorldCenter(candidate);
+                candidatePosition.y = transform.position.y;
+
+                if (!pathfinder.TryGetSecurityAreaAtWorldPosition(
+                        candidatePosition, out SecurityArea candidateArea) ||
+                    candidateArea != SecurityArea.Secure ||
+                    !movement.CanAccessSecurityAreaAtWorldPosition(candidatePosition))
+                    continue;
+
+                int dx = candidate.x - currentCell.x;
+                int dz = candidate.y - currentCell.y;
+                int distance = dx * dx + dz * dz;
+                if (distance >= bestDistance)
+                    continue;
+
+                bestDistance = distance;
+                selectedCell = candidate;
+                found = true;
+            }
+        }
+
+        return found;
+    }
+
+    private void StopSecurityZoneExitMovement()
+    {
+        if (!ownsSecurityExitMovement)
+            return;
+
+        if (movement != null && (movement.IsMoving || movement.IsPathPending))
+            movement.Stop();
+
+        ownsSecurityExitMovement = false;
+        ReleaseSecurityExitExternalControl();
+    }
+
+    private void ReleaseSecurityExitExternalControl()
+    {
+        if (!ownsSecurityExitExternalControl)
+            return;
+
+        ownsSecurityExitExternalControl = false;
+        if (interactions != null && interactions.IsExternallyControlled)
+            interactions.SetExternallyControlled(false);
     }
 
     private bool TryBeginSeatRest()
@@ -490,6 +645,30 @@ public class AirlinePassengerWanderingController : MonoBehaviour
 
     private void HandleMovementArrived()
     {
+        if (ownsSecurityExitMovement)
+        {
+            ownsSecurityExitMovement = false;
+            if (pathfinder != null &&
+                pathfinder.TryGetSecurityAreaAtWorldPosition(
+                    transform.position, out SecurityArea arrivalArea) &&
+                arrivalArea == SecurityArea.Security)
+            {
+                failedSecurityExitTargets.Add(securityExitTargetCell);
+                currentStatus = "Exit route ended inside Security Zone; retrying";
+                nextWanderTime = GameTimeManager.SimulationTime + 1d;
+            }
+            else
+            {
+                movement.CompleteScreeningExitAtCurrentPosition();
+                failedSecurityExitTargets.Clear();
+                currentStatus = "Security Zone exited; wandering can begin";
+                nextWanderTime = GameTimeManager.SimulationTime;
+            }
+
+            ReleaseSecurityExitExternalControl();
+            return;
+        }
+
         if (restingSeatProvider != null)
         {
             BeginSeatRest();
@@ -505,6 +684,16 @@ public class AirlinePassengerWanderingController : MonoBehaviour
 
     private void HandlePathFailed()
     {
+        if (ownsSecurityExitMovement)
+        {
+            failedSecurityExitTargets.Add(securityExitTargetCell);
+            ownsSecurityExitMovement = false;
+            ReleaseSecurityExitExternalControl();
+            nextWanderTime = GameTimeManager.SimulationTime + 1d;
+            currentStatus = "Security Zone exit route failed; retrying";
+            return;
+        }
+
         if (restingSeatProvider != null)
         {
             CancelSeatRest();
