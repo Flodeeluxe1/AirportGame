@@ -163,7 +163,9 @@ public class InteractionController : MonoBehaviour
             journeyInteractionsEnabled = false;
             mandatoryInteractionActive = false;
             exitingInteraction = false;
-            if (accessProfile != null)
+            if (movement != null)
+                movement.SetScreeningExitTransit(false);
+            else if (accessProfile != null)
                 accessProfile.SetScreeningExitTransit(false);
             if (interactionRoutine != null)
             {
@@ -475,7 +477,9 @@ public class InteractionController : MonoBehaviour
     private void OnDisable()
     {
         exitingInteraction = false;
-        if (accessProfile != null)
+        if (movement != null)
+            movement.SetScreeningExitTransit(false);
+        else if (accessProfile != null)
             accessProfile.SetScreeningExitTransit(false);
         if (movement != null)
         {
@@ -1135,10 +1139,12 @@ public class InteractionController : MonoBehaviour
 
             accessProfile.SetSecurityScreened(true);
             accessProfile.SetCriticalAreaAccess(false);
-            accessProfile.SetScreeningExitTransit(
-                completedProvider != null &&
-                completedProvider.HasAnimationExitPoint &&
-                movement != null);
+            if (movement != null)
+                movement.SetScreeningExitTransit(
+                    completedProvider != null &&
+                    completedProvider.HasAnimationExitPoint);
+            else
+                accessProfile.SetScreeningExitTransit(false);
         }
 
         currentStatus = "Completed " + completedInteraction.DisplayName;
@@ -1208,8 +1214,7 @@ public class InteractionController : MonoBehaviour
                     " (returned to approach point)";
             }
 
-            if (accessProfile != null)
-                accessProfile.SetScreeningExitTransit(false);
+            movement.CompleteScreeningExitAtCurrentPosition();
             exitingInteraction = false;
         }
         else if (completedProvider != null && movement != null)
