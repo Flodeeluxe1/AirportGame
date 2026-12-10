@@ -353,7 +353,10 @@ public class AirlinePassengerWanderingController : MonoBehaviour
                 if (!pathfinder.TryGetSecurityAreaAtWorldPosition(
                         candidatePosition, out SecurityArea candidateArea) ||
                     candidateArea != SecurityArea.Secure ||
-                    !movement.CanAccessSecurityAreaAtWorldPosition(candidatePosition))
+                    !movement.CanAccessSecurityAreaAtWorldPosition(candidatePosition) ||
+                    (roomPurposeController != null &&
+                     !roomPurposeController.IsCellAccessibleToPedestrian(
+                         candidate, accessProfile)))
                     continue;
 
                 int dx = candidate.x - currentCell.x;
