@@ -217,9 +217,10 @@ public sealed class SecurityAreaDebugVisualizer : MonoBehaviour
         GUILayout.BeginArea(new Rect(12f, 12f, 300f, 172f), GUI.skin.box);
         GUILayout.Label("Security flood-fill replay");
 
-        GUILayout.BeginHorizontal();
-        bool selectRunway = GUILayout.Toggle(replayRunwayFlood, "Runway flood", GUI.skin.button);
-        GUILayout.EndHorizontal();
+        int selectedFlood = GUILayout.Toolbar(
+            replayRunwayFlood ? 1 : 0,
+            new[] { "Public flood", "Runway flood" });
+        bool selectRunway = selectedFlood == 1;
         if (selectRunway != replayRunwayFlood)
         {
             replayRunwayFlood = selectRunway;
