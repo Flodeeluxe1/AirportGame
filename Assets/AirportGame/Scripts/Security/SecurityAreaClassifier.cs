@@ -7,7 +7,8 @@ public enum SecurityArea
     Unclassified,
     Unsecure,
     Secure,
-    Critical
+    Critical,
+    Security
 }
 
 /// <summary>
@@ -30,6 +31,7 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
     private bool logFloodFillDiagnostics;
 
     private SecurityArea[] areas;
+    private bool[] securityZoneCells;
     // Reusable visitation buffers; cleared once per rebuild before each flood.
     private bool[] enclosedRoomReachable;
     private bool[] criticalReachable;
@@ -397,7 +399,9 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
                 // Public-side connectivity wins. The Security Zone perimeter is
                 // included in blockingEdges, separating this from the
                 // runway-side foundation area.
-                if (enclosedRoomReachable[index])
+                if (securityZoneCells[index])
+                    areas[index] = SecurityArea.Security;
+                else if (enclosedRoomReachable[index])
                     areas[index] = SecurityArea.Unsecure;
                 else if (gridSurface.GetSurface(new Vector2Int(x, z)) ==
                          BuildSurface.Foundation)
@@ -457,6 +461,8 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
     {
         if (areas == null || areas.Length != cellCount)
             areas = new SecurityArea[cellCount];
+        if (securityZoneCells == null || securityZoneCells.Length != cellCount)
+            securityZoneCells = new bool[cellCount];
 
         int horizontalEdgeCount = gridWidth * (gridHeight + 1);
         int verticalEdgeCount = (gridWidth + 1) * gridHeight;
@@ -504,6 +510,7 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
         System.Array.Clear(verticalPositiveBlockedEdges, 0, verticalPositiveBlockedEdges.Length);
         System.Array.Clear(verticalNegativeBlockedEdges, 0, verticalNegativeBlockedEdges.Length);
         hasOneWayDoorEdges = false;
+        System.Array.Clear(securityZoneCells, 0, securityZoneCells.Length);
 
         IReadOnlyList<PlacedBuilding> buildings = PlacedBuilding.ActiveBuildings;
         for (int i = 0; i < buildings.Count; i++)
@@ -554,7 +561,15 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
 
             zone.CopyOccupiedCellsTo(zoneCells);
             for (int cellIndex = 0; cellIndex < zoneCells.Count; cellIndex++)
-                occupied.Add(zoneCells[cellIndex]);
+            {
+                Vector2Int cell = zoneCells[cellIndex];
+                occupied.Add(cell);
+                if (cell.x >= 0 && cell.x < gridWidth &&
+                    cell.y >= 0 && cell.y < gridHeight)
+                {
+                    securityZoneCells[ToIndex(cell)] = true;
+                }
+            }
         }
 
         foreach (Vector2Int cell in occupied)
