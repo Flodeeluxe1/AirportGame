@@ -433,6 +433,8 @@ public class BuildingSelectionController : MonoBehaviour
         if (BuildingPointerHitResolver.TryGetFirstHit(
                 mainCamera,
                 screenPosition,
+                Physics.DefaultRaycastLayers,
+                QueryTriggerInteraction.UseGlobal,
                 out _,
                 out PlacedBuilding building) &&
             building != null)
@@ -559,6 +561,8 @@ public class BuildingSelectionController : MonoBehaviour
         if (!BuildingPointerHitResolver.TryGetFirstHit(
                 mainCamera,
                 screenPosition,
+                Physics.DefaultRaycastLayers,
+                QueryTriggerInteraction.UseGlobal,
                 out _,
                 out PlacedBuilding building))
         {
