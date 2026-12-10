@@ -292,6 +292,8 @@ public sealed class SecurityAreaDebugVisualizer : MonoBehaviour
         {
             case SecurityArea.Unsecure:
                 return new Color(0.2f, 0.55f, 1f, 0.22f);
+            case SecurityArea.Security:
+                return new Color(0.95f, 0.75f, 0.15f, 0.3f);
             case SecurityArea.Secure:
                 return new Color(0.2f, 0.9f, 0.4f, 0.3f);
             case SecurityArea.Critical:
