@@ -36,6 +36,16 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
     private bool[] enclosedRoomReachable;
     private bool[] criticalReachable;
     private int[] floodQueue;
+    private int[] publicFloodTrace;
+    private int[] runwayFloodTrace;
+    private int[] publicFloodParents;
+    private int[] runwayFloodParents;
+    private int[] activeFloodTrace;
+    private int[] activeFloodParents;
+    private int publicFloodTraceCount;
+    private int runwayFloodTraceCount;
+    private int activeFloodTraceCount;
+    private int floodTraceVersion;
 
     // Edge barriers are stored as flat arrays for fast flood-fill lookups.
     // Horizontal edges: z * gridWidth + x (z ranges 0..gridHeight).
@@ -59,6 +69,27 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
     public int IncompleteScannerBoundaryCount => incompleteScannerBoundaryCount;
     public bool HasSecurityBoundaryLeak => hasSecurityBoundaryLeak;
     public bool IsReady { get; private set; }
+    public int FloodTraceVersion => floodTraceVersion;
+    public int PublicFloodTraceCount => publicFloodTraceCount;
+    public int RunwayFloodTraceCount => runwayFloodTraceCount;
+
+    public bool TryGetFloodTraceCell(bool runwayFlood, int step, out Vector2Int cell, out Vector2Int parent)
+    {
+        cell = default;
+        parent = default;
+        int count = runwayFlood ? runwayFloodTraceCount : publicFloodTraceCount;
+        int[] trace = runwayFlood ? runwayFloodTrace : publicFloodTrace;
+        int[] parents = runwayFlood ? runwayFloodParents : publicFloodParents;
+        if (step < 0 || step >= count || trace == null || parents == null)
+            return false;
+
+        int index = trace[step];
+        cell = new Vector2Int(index % gridWidth, index / gridWidth);
+        int parentIndex = parents[index];
+        if (parentIndex >= 0)
+            parent = new Vector2Int(parentIndex % gridWidth, parentIndex / gridWidth);
+        return true;
+    }
 
     private int gridWidth;
     private int gridHeight;
@@ -315,10 +346,14 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
         System.Array.Clear(criticalReachable, 0, criticalReachable.Length);
         floodVisitedCells = 0;
         long runwayFloodStartTicks = Stopwatch.GetTimestamp();
+        activeFloodTrace = runwayFloodTrace;
+        activeFloodParents = runwayFloodParents;
+        activeFloodTraceCount = 0;
         FloodFromRunwaySurfaces(
             criticalReachable,
             out double runwaySeedScanMs,
             out double runwayTraversalMs);
+        runwayFloodTraceCount = activeFloodTraceCount;
         double runwayFloodMs = TicksToMilliseconds(
             Stopwatch.GetTimestamp() - runwayFloodStartTicks);
         int runwayCellsVisited = floodVisitedCells;
@@ -330,7 +365,14 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
         floodVisitedCells = 0;
         long publicFloodStartTicks = Stopwatch.GetTimestamp();
         System.Array.Clear(enclosedRoomReachable, 0, enclosedRoomReachable.Length);
+        activeFloodTrace = publicFloodTrace;
+        activeFloodParents = publicFloodParents;
+        activeFloodTraceCount = 0;
         FloodFromRoadTrafficSpawner(enclosedRoomReachable);
+        publicFloodTraceCount = activeFloodTraceCount;
+        activeFloodTrace = null;
+        activeFloodParents = null;
+        floodTraceVersion++;
         double publicFloodMs = TicksToMilliseconds(
             Stopwatch.GetTimestamp() - publicFloodStartTicks);
         int publicCellsVisited = floodVisitedCells;
@@ -430,6 +472,14 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
 
         if (floodQueue == null || floodQueue.Length != cellCount)
             floodQueue = new int[cellCount];
+        if (publicFloodTrace == null || publicFloodTrace.Length != cellCount)
+            publicFloodTrace = new int[cellCount];
+        if (runwayFloodTrace == null || runwayFloodTrace.Length != cellCount)
+            runwayFloodTrace = new int[cellCount];
+        if (publicFloodParents == null || publicFloodParents.Length != cellCount)
+            publicFloodParents = new int[cellCount];
+        if (runwayFloodParents == null || runwayFloodParents.Length != cellCount)
+            runwayFloodParents = new int[cellCount];
 
     }
 
@@ -1010,7 +1060,7 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
         }
 
         warnedMissingPublicSeed = false;
-        EnqueueIfNew(ToIndex(seedCell), reached, ref tail);
+        EnqueueIfNew(ToIndex(seedCell), -1, reached, ref tail);
         lastPublicSeedCount = tail;
 
         if (logFloodFillDiagnostics)
@@ -1050,7 +1100,7 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
         }
 
         for (int i = 0; i < runwaySeedIndices.Count; i++)
-            EnqueueIfNew(runwaySeedIndices[i], reached, ref tail);
+            EnqueueIfNew(runwaySeedIndices[i], -1, reached, ref tail);
 
         seedScanMs = TicksToMilliseconds(
             Stopwatch.GetTimestamp() - seedScanStartTicks);
@@ -1061,12 +1111,14 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
             Stopwatch.GetTimestamp() - traversalStartTicks);
     }
 
-    private void EnqueueIfNew(int index, bool[] reached, ref int tail)
+    private void EnqueueIfNew(int index, int parentIndex, bool[] reached, ref int tail)
     {
         if (reached[index])
             return;
 
         reached[index] = true;
+        if (activeFloodParents != null)
+            activeFloodParents[index] = parentIndex;
         floodQueue[tail++] = index;
     }
 
@@ -1083,6 +1135,8 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
         {
             int index = floodQueue[head++];
             floodVisitedCells++;
+            if (activeFloodTrace != null && activeFloodTraceCount < activeFloodTrace.Length)
+                activeFloodTrace[activeFloodTraceCount++] = index;
 
             int x = index % width;
             int z = index / width;
@@ -1098,6 +1152,8 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
                 if (!reached[neighbor])
                 {
                     reached[neighbor] = true;
+                    if (activeFloodParents != null)
+                        activeFloodParents[neighbor] = index;
                     floodQueue[tail++] = neighbor;
                 }
             }
