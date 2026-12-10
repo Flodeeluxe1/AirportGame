@@ -175,12 +175,18 @@ public class BuildController : MonoBehaviour
             if (mouse.leftButton.wasPressedThisFrame &&
                 !IsPointerOverBuildUI())
             {
-                zonePlacementController.BeginArea();
+                if (zonePlacementController.IsRemovalMode)
+                    zonePlacementController.TryRemoveZoneAtCurrentCell();
+                else
+                    zonePlacementController.BeginArea();
             }
 
             // Always complete a drag, even if the pointer moved over the UI.
-            if (mouse.leftButton.wasReleasedThisFrame)
+            if (!zonePlacementController.IsRemovalMode &&
+                mouse.leftButton.wasReleasedThisFrame)
+            {
                 zonePlacementController.EndArea();
+            }
 
             return;
         }
@@ -337,6 +343,24 @@ public class BuildController : MonoBehaviour
         ZoneManager zoneManager = FindAnyObjectByType<ZoneManager>();
         zonePlacementController.Initialize(zoneManager, gridManager);
         return zonePlacementController.BeginPlacement(type);
+    }
+
+    public bool StartZoneRemoval()
+    {
+        if (zonePlacementController == null)
+            zonePlacementController = FindAnyObjectByType<ZonePlacementController>();
+
+        if (zonePlacementController == null)
+        {
+            LogWarning("BuildController: ZonePlacementController is missing.");
+            return false;
+        }
+
+        CancelBuilding();
+
+        ZoneManager zoneManager = FindAnyObjectByType<ZoneManager>();
+        zonePlacementController.Initialize(zoneManager, gridManager);
+        return zonePlacementController.BeginRemoval();
     }
 
     private void UpdateZonePlacementPosition()
