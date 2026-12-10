@@ -221,6 +221,7 @@ public class PilotDepartureController : MonoBehaviour
         while (isDeparting && accessProfile != null &&
                !accessProfile.IsSecurityScreened)
         {
+            movement.SetSecurityScreeningApproach(true);
             if (!PassengerJourneyController.TryFindBestStation(
                     PassengerJourneyStationRole.BodySecurity,
                     transform.position,
@@ -228,6 +229,7 @@ public class PilotDepartureController : MonoBehaviour
                     out InteractionProvider provider,
                     out PlacedBuilding building))
             {
+                movement.SetSecurityScreeningApproach(false);
                 currentStatus = "Waiting for an available body security station";
                 yield return WaitForSecurityRetry();
                 continue;
@@ -246,6 +248,7 @@ public class PilotDepartureController : MonoBehaviour
 
             if (definition == null)
             {
+                movement.SetSecurityScreeningApproach(false);
                 currentStatus = "Waiting for an available body security interaction";
                 yield return WaitForSecurityRetry();
                 continue;
