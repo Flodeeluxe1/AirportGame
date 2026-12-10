@@ -1386,7 +1386,9 @@ public class InteractionController : MonoBehaviour
     private void CancelCurrentInteraction(string reason)
     {
         exitingInteraction = false;
-        if (accessProfile != null)
+        if (movement != null)
+            movement.SetScreeningExitTransit(false);
+        else if (accessProfile != null)
             accessProfile.SetScreeningExitTransit(false);
         bool wasMandatory = mandatoryInteractionActive;
         InteractionProvider failedProvider = reservedProvider;
