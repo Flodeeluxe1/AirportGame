@@ -346,7 +346,7 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
         double zoneBoundaryMs = 0.0;
         if (edgeDataDirty)
         {
-            BuildEdgeData(out edgeCollectionMs, out scannerBoundaryMs);
+            BuildEdgeData(out edgeCollectionMs, out zoneBoundaryMs);
             edgeDataDirty = false;
         }
 
@@ -439,7 +439,7 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
         PerformanceMonitoringManager.RecordSecurityRebuild(
             totalMs,
             edgeCollectionMs,
-            scannerBoundaryMs,
+            zoneBoundaryMs,
             publicFloodMs,
             runwayFloodMs,
             runwaySeedScanMs,
