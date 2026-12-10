@@ -1301,6 +1301,9 @@ public class SightseeingPassengerAgent : MonoBehaviour
 
     private void HandlePathFailed()
     {
+        if (state == PassengerState.ExitingSecurityZone)
+            return;
+
         if (restingSeatProvider != null)
         {
             CancelSeatRest();
