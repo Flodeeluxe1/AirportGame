@@ -15,6 +15,9 @@ public static class MandatorySecurityZoneExitUtility
         new Queue<Vector2Int>();
     private static readonly List<Vector2Int> SecurityCells =
         new List<Vector2Int>();
+    private static readonly List<Vector2Int> OrderedCandidates =
+        new List<Vector2Int>();
+    private static Vector2Int searchOriginCell;
 
     public static IEnumerator ExitSecurityZone(
         AirportSecurityManager securityManager,
@@ -102,6 +105,17 @@ public static class MandatorySecurityZoneExitUtility
         }
     }
 
+    private static int CompareCandidateDistance(Vector2Int a, Vector2Int b)
+    {
+        int distanceA =
+            Mathf.Abs(a.x - searchOriginCell.x) +
+            Mathf.Abs(a.y - searchOriginCell.y);
+        int distanceB =
+            Mathf.Abs(b.x - searchOriginCell.x) +
+            Mathf.Abs(b.y - searchOriginCell.y);
+        return distanceA.CompareTo(distanceB);
+    }
+
     private static void AddDistanceCell(
         Vector2Int cell,
         int distance,
@@ -125,6 +139,7 @@ public static class MandatorySecurityZoneExitUtility
         SecurityCells.Clear();
         CandidateDistances.Clear();
         DistanceQueue.Clear();
+        OrderedCandidates.Clear();
 
         for (int x = 0; x < grid.Width; x++)
         {
@@ -164,18 +179,18 @@ public static class MandatorySecurityZoneExitUtility
             AddDistanceCell(cell + Vector2Int.down, distance + 1, grid);
         }
 
-        Vector2Int start = grid.WorldToGrid(movement.transform.position);
-        int bestPathLength = int.MaxValue;
-        Vector2Int bestCell = default;
-        bool found = false;
-
+        searchOriginCell = grid.WorldToGrid(movement.transform.position);
         foreach (KeyValuePair<Vector2Int, int> entry in CandidateDistances)
         {
-            Vector2Int candidate = entry.Key;
-            if (entry.Value < 3 || entry.Value > 6 ||
-                !pathfinder.IsWalkable(candidate))
-                continue;
+            if (entry.Value >= 3 && entry.Value <= 6 &&
+                pathfinder.IsWalkable(entry.Key))
+                OrderedCandidates.Add(entry.Key);
+        }
 
+        OrderedCandidates.Sort(CompareCandidateDistance);
+        for (int i = 0; i < OrderedCandidates.Count; i++)
+        {
+            Vector2Int candidate = OrderedCandidates[i];
             Vector3 candidateWorld = grid.GridToWorldCenter(candidate);
             candidateWorld.y = movement.transform.position.y;
             if (!pathfinder.TryGetSecurityAreaAtWorldPosition(
@@ -185,19 +200,15 @@ public static class MandatorySecurityZoneExitUtility
                 continue;
 
             List<Vector2Int> path = pathfinder.FindPath(
-                start, candidate, profile, true);
-            if (path == null || path.Count == 0 || path.Count >= bestPathLength)
+                searchOriginCell, candidate, profile, true);
+            if (path == null || path.Count == 0)
                 continue;
 
-            bestPathLength = path.Count;
-            bestCell = candidate;
-            found = true;
+            destination = candidateWorld;
+            return true;
         }
 
-        if (!found)
-            return false;
-
-        destination = grid.GridToWorldCenter(bestCell);
+        return false;
         destination.y = movement.transform.position.y;
         return true;
     }
