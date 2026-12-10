@@ -562,6 +562,8 @@ public class AirlinePassengerAgent : MonoBehaviour
         bool hasRequiredGate =
             requiredRole != PassengerJourneyStationRole.BoardingDesk ||
             !string.IsNullOrWhiteSpace(departureGateStableId);
+        movement.SetSecurityScreeningApproach(
+            requiredRole == PassengerJourneyStationRole.BodySecurity);
         bool foundStation = hasRequiredGate &&
             PassengerJourneyController.TryFindBestStation(
                 requiredRole,
@@ -578,6 +580,7 @@ public class AirlinePassengerAgent : MonoBehaviour
 
         if (!foundStation)
         {
+            movement.SetSecurityScreeningApproach(false);
             nextDepartureStationRetryTime = GameTimeManager.SimulationTime + 10d;
             Debug.LogWarning(
                 $"AirlinePassengerAgent: No available {requiredRole} station for {flightOperationId}.",
@@ -607,6 +610,7 @@ public class AirlinePassengerAgent : MonoBehaviour
             !interactions.BeginMandatoryInteraction(
                 provider, selectedDefinition, null, stationBuilding))
         {
+            movement.SetSecurityScreeningApproach(false);
             nextDepartureStationRetryTime = GameTimeManager.SimulationTime + 10d;
             Debug.LogWarning(
                 $"AirlinePassengerAgent: Could not start {requiredRole} interaction for {flightOperationId}.",
