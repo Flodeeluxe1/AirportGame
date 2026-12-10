@@ -564,8 +564,7 @@ public class BuildController : MonoBehaviour
             return;
         }
 
-        Vector2Int gridPosition = gridManager.WorldToGrid(
-            previewObject.transform.position);
+        Vector2Int gridPosition = cellHandler.CurrentGridPosition;
 
         if (hasLastCellDragGridPosition &&
             gridPosition == lastCellDragGridPosition)
