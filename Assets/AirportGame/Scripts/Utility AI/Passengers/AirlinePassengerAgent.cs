@@ -267,6 +267,9 @@ public class AirlinePassengerAgent : MonoBehaviour
 
     private void HandleMovementPathFailed()
     {
+        if (securityZoneExitRoutine != null)
+            return;
+
         if (state == JourneyState.WalkingToBaggageClaim)
         {
             state = JourneyState.WaitingForBaggageClaimRoute;
