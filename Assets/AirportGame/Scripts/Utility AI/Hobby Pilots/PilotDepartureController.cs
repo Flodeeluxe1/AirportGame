@@ -368,7 +368,10 @@ public class PilotDepartureController : MonoBehaviour
                     accessProfile.SetSecurityScreened(true);
                     accessProfile.SetCriticalAreaAccess(false);
                     bool hasAnimationExitPoint = provider.HasAnimationExitPoint;
-                    movement.SetScreeningExitTransit(hasAnimationExitPoint);
+                    bool mandatoryZoneExit =
+                        airportSecurityManager != null &&
+                        airportSecurityManager.GetAirportSecurity() >= 1;
+                    movement.SetScreeningExitTransit(mandatoryZoneExit);
 
                     if (hasAnimationExitPoint)
                     {
@@ -409,6 +412,17 @@ public class PilotDepartureController : MonoBehaviour
                         // area and make the aircraft route inaccessible.
                         if (!hasAnimationExitPoint)
                             movement.AlignToInteractionPoint(provider);
+
+                        if (mandatoryZoneExit)
+                        {
+                            InteractionController interactions =
+                                GetComponent<InteractionController>();
+                            yield return MandatorySecurityZoneExitUtility.ExitSecurityZone(
+                                airportSecurityManager,
+                                movement,
+                                pathfinder,
+                                interactions);
+                        }
 
                         accessProfile.SetCriticalAreaAccess(true);
                         ReleaseSecurityReservation();
