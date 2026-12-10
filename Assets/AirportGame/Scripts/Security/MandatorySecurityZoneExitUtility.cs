@@ -23,11 +23,11 @@ public static class MandatorySecurityZoneExitUtility
         InteractionController interactions)
     {
         if (securityManager == null)
-            securityManager = FindAnyObjectByType<AirportSecurityManager>();
+            securityManager = Object.FindAnyObjectByType<AirportSecurityManager>();
         while (securityManager == null)
         {
             yield return null;
-            securityManager = FindAnyObjectByType<AirportSecurityManager>();
+            securityManager = Object.FindAnyObjectByType<AirportSecurityManager>();
         }
         if (securityManager.GetAirportSecurity() < 1 || movement == null)
             yield break;
@@ -35,7 +35,7 @@ public static class MandatorySecurityZoneExitUtility
         while (pathfinder == null)
         {
             yield return null;
-            pathfinder = FindAnyObjectByType<PedestrianPathfinder>();
+            pathfinder = Object.FindAnyObjectByType<PedestrianPathfinder>();
         }
 
         PedestrianAccessProfile profile = movement.PathAccessProfile;
@@ -52,11 +52,11 @@ public static class MandatorySecurityZoneExitUtility
         // after taking control and immediately before requesting the route.
         movement.SetScreeningExitTransit(true);
 
-        GridManager grid = FindAnyObjectByType<GridManager>();
+        GridManager grid = Object.FindAnyObjectByType<GridManager>();
         while (grid == null)
         {
             yield return null;
-            grid = FindAnyObjectByType<GridManager>();
+            grid = Object.FindAnyObjectByType<GridManager>();
         }
 
         bool hasCurrentArea = pathfinder.TryGetSecurityAreaAtWorldPosition(
