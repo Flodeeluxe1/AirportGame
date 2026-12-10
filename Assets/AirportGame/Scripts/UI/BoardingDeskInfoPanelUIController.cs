@@ -328,8 +328,11 @@ public class BoardingDeskInfoPanelUIController : MonoBehaviour
             return null;
 
         Ray ray = mainCamera.ScreenPointToRay(screenPosition);
-        RaycastHit[] hits = Physics.RaycastAll(ray, 1000f);
-        System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+        RaycastHit[] hits = BuildingPointerQuery.RaycastAllSorted(
+            ray,
+            1000f,
+            Physics.DefaultRaycastLayers,
+            QueryTriggerInteraction.UseGlobal);
 
         for (int i = 0; i < hits.Length; i++)
         {
