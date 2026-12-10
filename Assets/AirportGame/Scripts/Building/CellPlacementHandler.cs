@@ -16,6 +16,8 @@ public class CellPlacementHandler : IPlacementHandler
     private Vector2Int currentGridPosition;
     private int currentRotation;
 
+    public Vector2Int CurrentGridPosition => currentGridPosition;
+
     public void Initialize(
         BuildController controller,
         GridManager gridManager,
