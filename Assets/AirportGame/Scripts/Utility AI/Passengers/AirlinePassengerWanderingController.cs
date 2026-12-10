@@ -15,10 +15,6 @@ public class AirlinePassengerWanderingController : MonoBehaviour
     [Header("Wandering Area")]
     [Min(1)]
     [SerializeField] private int wanderRadiusCells = 5;
-    [Tooltip("Maximum cached Foundation cells tested for each wander destination.")]
-    [Min(1)]
-    [SerializeField] private int destinationSearchAttempts = 12;
-
     [Header("Timing (In-Game Seconds)")]
     [Min(0f)]
     [SerializeField] private float minimumInitialDelaySeconds = 3f;
@@ -31,15 +27,6 @@ public class AirlinePassengerWanderingController : MonoBehaviour
 
     [Header("Runtime")]
     [SerializeField] private string currentStatus = "Idle";
-
-    private sealed class FoundationCache
-    {
-        public readonly List<Vector2Int> cells = new List<Vector2Int>();
-        public bool dirty = true;
-    }
-
-    private static readonly Dictionary<GridSurface, FoundationCache> FoundationCaches =
-        new Dictionary<GridSurface, FoundationCache>();
 
     private struct SeatOption
     {
@@ -59,8 +46,6 @@ public class AirlinePassengerWanderingController : MonoBehaviour
     private PedestrianPathfinder pathfinder;
     private GridManager gridManager;
     private GridSurface gridSurface;
-    private GridSurface subscribedFoundationSurface;
-    private FoundationCache foundationCache;
     private RoomPurposeController roomPurposeController;
     private PedestrianAccessProfile accessProfile;
 
@@ -144,10 +129,6 @@ public class AirlinePassengerWanderingController : MonoBehaviour
 
         CancelSeatRest();
 
-        if (subscribedFoundationSurface != null)
-            subscribedFoundationSurface.FoundationSurfaceChanged -= HandleFoundationSurfaceChanged;
-
-        subscribedFoundationSurface = null;
         waitingStateActive = false;
         currentStatus = "Disabled";
     }
@@ -457,31 +438,30 @@ public class AirlinePassengerWanderingController : MonoBehaviour
             return;
         }
 
-        UpdateFoundationSurfaceSubscription();
-        RefreshFoundationCacheIfNeeded();
-
-        if (foundationCache == null || foundationCache.cells.Count == 0)
-        {
-            currentStatus = "No Foundation cells available";
-            return;
-        }
-
         Vector2Int currentCell = gridManager.WorldToGrid(transform.position);
-        int candidateCount = foundationCache.cells.Count;
-        int attempts = Mathf.Min(destinationSearchAttempts, candidateCount);
-        int startIndex = Random.Range(0, candidateCount);
+        int searchWidth = wanderRadiusCells * 2 + 1;
+        int localCellCount = searchWidth * searchWidth;
+        int startIndex = Random.Range(0, localCellCount);
 
-        for (int i = 0; i < attempts; i++)
+        // Search the complete local square in randomized order. Sampling a
+        // handful of entries from the airport-wide Foundation list could
+        // miss every usable cell near this passenger.
+        for (int i = 0; i < localCellCount; i++)
         {
-            Vector2Int candidate = foundationCache.cells[(startIndex + i) % candidateCount];
-            if (candidate == currentCell)
+            int offsetIndex = (startIndex + i) % localCellCount;
+            int offsetX = offsetIndex % searchWidth - wanderRadiusCells;
+            int offsetZ = offsetIndex / searchWidth - wanderRadiusCells;
+            Vector2Int candidate = new Vector2Int(
+                currentCell.x + offsetX,
+                currentCell.y + offsetZ);
+
+            if (candidate == currentCell ||
+                candidate.x < 0 || candidate.x >= gridManager.Width ||
+                candidate.y < 0 || candidate.y >= gridManager.Height)
                 continue;
 
-            if (Mathf.Abs(candidate.x - waitingCentreCell.x) > wanderRadiusCells ||
-                Mathf.Abs(candidate.y - waitingCentreCell.y) > wanderRadiusCells)
-                continue;
-
-            if (!pathfinder.IsWalkable(candidate))
+            if (gridSurface.GetSurface(candidate) != BuildSurface.Foundation ||
+                !pathfinder.IsWalkable(candidate))
                 continue;
 
             if (roomPurposeController != null &&
@@ -505,7 +485,7 @@ public class AirlinePassengerWanderingController : MonoBehaviour
             return;
         }
 
-        currentStatus = "No reachable Foundation destination";
+        currentStatus = "No valid local Foundation destination";
     }
 
     private void HandleMovementArrived()
@@ -569,73 +549,11 @@ public class AirlinePassengerWanderingController : MonoBehaviour
         if (accessProfile == null)
             accessProfile = GetComponent<PedestrianAccessProfile>();
 
-        UpdateFoundationSurfaceSubscription();
-    }
-
-    private void UpdateFoundationSurfaceSubscription()
-    {
-        if (subscribedFoundationSurface == gridSurface)
-            return;
-
-        if (subscribedFoundationSurface != null)
-            subscribedFoundationSurface.FoundationSurfaceChanged -= HandleFoundationSurfaceChanged;
-
-        subscribedFoundationSurface = gridSurface;
-        foundationCache = null;
-
-        if (subscribedFoundationSurface == null)
-            return;
-
-        subscribedFoundationSurface.FoundationSurfaceChanged += HandleFoundationSurfaceChanged;
-
-        if (!FoundationCaches.TryGetValue(subscribedFoundationSurface, out foundationCache))
-        {
-            foundationCache = new FoundationCache();
-            FoundationCaches.Add(subscribedFoundationSurface, foundationCache);
-        }
-    }
-
-    private void HandleFoundationSurfaceChanged()
-    {
-        if (foundationCache != null)
-            foundationCache.dirty = true;
-    }
-
-    private void RefreshFoundationCacheIfNeeded()
-    {
-        if (gridManager == null || gridSurface == null)
-            return;
-
-        if (foundationCache == null)
-        {
-            if (!FoundationCaches.TryGetValue(gridSurface, out foundationCache))
-            {
-                foundationCache = new FoundationCache();
-                FoundationCaches.Add(gridSurface, foundationCache);
-            }
-        }
-
-        if (!foundationCache.dirty)
-            return;
-
-        foundationCache.cells.Clear();
-        for (int x = 0; x < gridManager.Width; x++)
-        {
-            for (int z = 0; z < gridManager.Height; z++)
-            {
-                Vector2Int cell = new Vector2Int(x, z);
-                if (gridSurface.GetSurface(cell) == BuildSurface.Foundation)
-                    foundationCache.cells.Add(cell);
-            }
-        }
-
-        foundationCache.dirty = false;
     }
 
     private void OnValidate()
     {
         wanderRadiusCells = Mathf.Max(1, wanderRadiusCells);
-        destinationSearchAttempts = Mathf.Max(1, destinationSearchAttempts);
         minimumInitialDelaySeconds = Mathf.Max(0f, minimumInitialDelaySeconds);
         maximumInitialDelaySeconds = Mathf.Max(minimumInitialDelaySeconds, maximumInitialDelaySeconds);
         minimumIdleIntervalSeconds = Mathf.Max(0f, minimumIdleIntervalSeconds);
