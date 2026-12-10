@@ -41,7 +41,21 @@ public static class MandatorySecurityZoneExitUtility
         movement.SetScreeningExitTransit(true);
 
         GridManager grid = FindAnyObjectByType<GridManager>();
-        if (grid == null)
+        while (grid == null)
+        {
+            yield return null;
+            grid = FindAnyObjectByType<GridManager>();
+        }
+
+        bool hasCurrentArea = pathfinder.TryGetSecurityAreaAtWorldPosition(
+            movement.transform.position, out SecurityArea currentArea);
+        while (!hasCurrentArea)
+        {
+            yield return null;
+            hasCurrentArea = pathfinder.TryGetSecurityAreaAtWorldPosition(
+                movement.transform.position, out currentArea);
+        }
+        if (currentArea != SecurityArea.Security)
             yield break;
 
         while (true)
