@@ -25,11 +25,13 @@ public sealed class ZonePlacementController : MonoBehaviour
     private Vector2Int startCell;
     private Vector2Int currentCell;
     private bool isActive;
+    private bool isRemovalMode;
     private bool isDragging;
     private bool hasCurrentCell;
     private bool currentFootprintValid;
 
     public bool IsActive => isActive;
+    public bool IsRemovalMode => isActive && isRemovalMode;
 
     public void Initialize(ZoneManager manager, GridManager grid)
     {
@@ -85,11 +87,46 @@ public sealed class ZonePlacementController : MonoBehaviour
 
         placementType = type;
         isActive = true;
+        isRemovalMode = false;
         isDragging = false;
         hasCurrentCell = false;
         currentFootprintValid = false;
         previewLine.enabled = false;
         return true;
+    }
+
+    public bool BeginRemoval()
+    {
+        if (zoneManager == null || gridManager == null)
+            return false;
+
+        isActive = true;
+        isRemovalMode = true;
+        isDragging = false;
+        hasCurrentCell = false;
+        placementType = ZoneType.None;
+        isRemovalMode = false;
+
+        if (previewLine != null)
+            previewLine.enabled = false;
+
+        return true;
+    }
+
+    public bool TryRemoveZoneAtCurrentCell()
+    {
+        if (!IsRemovalMode || !hasCurrentCell || zoneManager == null)
+            return false;
+
+        IReadOnlyList<ZoneData> zones = zoneManager.Zones;
+        for (int i = zones.Count - 1; i >= 0; i--)
+        {
+            ZoneData zone = zones[i];
+            if (zone != null && zone.ContainsCell(currentCell))
+                return zoneManager.RemoveZone(zone.Id);
+        }
+
+        return false;
     }
 
     public void UpdatePlacement(Vector3 hitPoint)
