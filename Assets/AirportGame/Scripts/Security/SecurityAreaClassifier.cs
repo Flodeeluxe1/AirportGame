@@ -73,7 +73,7 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
     public int PublicFloodTraceCount => publicFloodTraceCount;
     public int RunwayFloodTraceCount => runwayFloodTraceCount;
 
-    public bool IsFloodEdgeBlocked(Vector2Int from, Vector2Int to, bool runwayFlood)
+    public bool IsFloodEdgeBlocked(Vector2Int from, Vector2Int to)
     {
         Vector2Int delta = to - from;
         if (delta == Vector2Int.right)
@@ -99,10 +99,11 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
         return true;
     }
 
-    public bool TryGetFloodTraceCell(bool runwayFlood, int step, out Vector2Int cell, out Vector2Int parent)
+    public bool TryGetFloodTraceCell(bool runwayFlood, int step, out Vector2Int cell, out Vector2Int parent, out bool hasParent)
     {
         cell = default;
         parent = default;
+        hasParent = false;
         int count = runwayFlood ? runwayFloodTraceCount : publicFloodTraceCount;
         int[] trace = runwayFlood ? runwayFloodTrace : publicFloodTrace;
         int[] parents = runwayFlood ? runwayFloodParents : publicFloodParents;
@@ -113,7 +114,10 @@ public sealed class SecurityAreaClassifier : MonoBehaviour
         cell = new Vector2Int(index % gridWidth, index / gridWidth);
         int parentIndex = parents[index];
         if (parentIndex >= 0)
+        {
             parent = new Vector2Int(parentIndex % gridWidth, parentIndex / gridWidth);
+            hasParent = true;
+        }
         return true;
     }
 
