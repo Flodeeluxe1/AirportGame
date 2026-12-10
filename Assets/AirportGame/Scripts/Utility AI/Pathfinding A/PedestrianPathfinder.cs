@@ -1580,13 +1580,15 @@ public class PedestrianPathfinder : MonoBehaviour
 
     public bool IsSecurityAreaAccessibleAtWorldPosition(
         Vector3 worldPosition,
-        PedestrianAccessProfile accessProfile)
+        PedestrianAccessProfile accessProfile,
+        bool allowScreeningApproach = false)
     {
         if (!HasValidReferences() || securityAreaClassifier == null)
             return true;
 
         Vector2Int cell = gridManager.WorldToGrid(worldPosition);
-        return IsSecurityAreaAccessible(cell, accessProfile);
+        return IsSecurityAreaAccessible(
+            cell, accessProfile, cell, false, cell, allowScreeningApproach);
     }
 
     private bool IsSecurityAreaAccessible(
@@ -1594,7 +1596,8 @@ public class PedestrianPathfinder : MonoBehaviour
         PedestrianAccessProfile accessProfile,
         Vector2Int routeStart = default,
         bool allowScreeningExitStartCell = false,
-        Vector2Int routeTarget = default)
+        Vector2Int routeTarget = default,
+        bool allowScreeningApproach = false)
     {
         if (securityAreaClassifier == null ||
             !securityAreaClassifier.TryGetArea(cell, out SecurityArea area))
@@ -1615,6 +1618,14 @@ public class PedestrianPathfinder : MonoBehaviour
 
             case SecurityArea.Unclassified:
                 return true;
+
+            case SecurityArea.Security:
+                return accessProfile != null &&
+                       ((!accessProfile.IsSecurityScreened &&
+                         (accessProfile.CanEnterSecurityAreaForScreening ||
+                          allowScreeningApproach)) ||
+                        (accessProfile.IsSecurityScreened &&
+                         accessProfile.CanCompleteScreeningExit));
 
             case SecurityArea.Secure:
                 return accessProfile != null &&
