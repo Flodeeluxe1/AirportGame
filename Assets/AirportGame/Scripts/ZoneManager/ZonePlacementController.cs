@@ -12,6 +12,8 @@ public sealed class ZonePlacementController : MonoBehaviour
         new Color(0.2f, 1f, 0.35f, 1f);
     [SerializeField] private Color invalidPreviewColor =
         new Color(1f, 0.2f, 0.2f, 1f);
+    [SerializeField] private Color removalHoverColor =
+        new Color(1f, 0.85f, 0.15f, 1f);
 
     private ZoneManager zoneManager;
     private GridManager gridManager;
@@ -29,6 +31,7 @@ public sealed class ZonePlacementController : MonoBehaviour
     private bool isDragging;
     private bool hasCurrentCell;
     private bool currentFootprintValid;
+    private string hoveredRemovalZoneId;
 
     public bool IsActive => isActive;
     public bool IsRemovalMode => isActive && isRemovalMode;
@@ -105,6 +108,7 @@ public sealed class ZonePlacementController : MonoBehaviour
         isDragging = false;
         hasCurrentCell = false;
         placementType = ZoneType.None;
+        SetHoveredRemovalZone(null);
 
         if (previewLine != null)
             previewLine.enabled = false;
@@ -135,6 +139,7 @@ public sealed class ZonePlacementController : MonoBehaviour
 
         currentCell = gridManager.WorldToGrid(hitPoint);
         hasCurrentCell = true;
+        UpdateRemovalHoverHighlight();
 
         if (!isDragging)
         {
@@ -402,6 +407,62 @@ public sealed class ZonePlacementController : MonoBehaviour
 
         for (int i = 0; i < removedIds.Count; i++)
             zoneVisuals.Remove(removedIds[i]);
+
+        ApplyHoveredRemovalZoneColor();
+    }
+
+    private void UpdateRemovalHoverHighlight()
+    {
+        if (!IsRemovalMode || !hasCurrentCell ||
+            !gridManager.IsInsideGrid(currentCell) || zoneManager == null)
+        {
+            SetHoveredRemovalZone(null);
+            return;
+        }
+
+        string matchingZoneId = null;
+        IReadOnlyList<ZoneData> zones = zoneManager.Zones;
+        for (int i = zones.Count - 1; i >= 0; i--)
+        {
+            ZoneData zone = zones[i];
+            if (zone != null && zone.ContainsCell(currentCell))
+            {
+                matchingZoneId = zone.Id;
+                break;
+            }
+        }
+
+        SetHoveredRemovalZone(matchingZoneId);
+    }
+
+    private void SetHoveredRemovalZone(string zoneId)
+    {
+        if (hoveredRemovalZoneId == zoneId)
+            return;
+
+        hoveredRemovalZoneId = zoneId;
+        ApplyHoveredRemovalZoneColor();
+    }
+
+    private void ApplyHoveredRemovalZoneColor()
+    {
+        foreach (KeyValuePair<string, List<LineRenderer>> pair in zoneVisuals)
+        {
+            Color color = IsRemovalMode && pair.Key == hoveredRemovalZoneId
+                ? removalHoverColor
+                : securityZoneColor;
+
+            List<LineRenderer> visuals = pair.Value;
+            for (int i = 0; i < visuals.Count; i++)
+            {
+                LineRenderer line = visuals[i];
+                if (line == null)
+                    continue;
+
+                line.startColor = color;
+                line.endColor = color;
+            }
+        }
     }
 
     private void UpdateZoneOutline(
