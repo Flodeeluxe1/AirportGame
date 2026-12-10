@@ -57,6 +57,7 @@ public class AirlinePassengerAgent : MonoBehaviour
     private int preSecurityNeedInteractionAttempts;
     private const int MaxPreSecurityNeedInteractionAttempts = 3;
     private bool boardingCallReceived;
+    private Coroutine securityZoneExitRoutine;
     private Vector3 busStopPosition;
     private Vector3 airportShuttleStopPosition;
     private PlacedBuilding airportShuttleStopFootprint;
@@ -425,7 +426,13 @@ public class AirlinePassengerAgent : MonoBehaviour
                 break;
             case PassengerJourneyController.JourneyStage.BodySecurity:
                 passengerJourney.CompleteBodySecurity();
-                break;
+                state = JourneyState.ProcessingDepartureJourney;
+                nextDepartureStationRetryTime = double.PositiveInfinity;
+                if (securityZoneExitRoutine != null)
+                    StopCoroutine(securityZoneExitRoutine);
+                securityZoneExitRoutine = StartCoroutine(
+                    CompleteMandatorySecurityZoneExit());
+                return;
             case PassengerJourneyController.JourneyStage.LuggageSecurity:
                 passengerJourney.CompleteLuggageSecurity();
                 break;
@@ -436,6 +443,28 @@ public class AirlinePassengerAgent : MonoBehaviour
                 return;
         }
 
+        BeginNextDepartureStage();
+    }
+
+    private IEnumerator CompleteMandatorySecurityZoneExit()
+    {
+        AirportSecurityManager securityManager =
+            FindAnyObjectByType<AirportSecurityManager>();
+        PedestrianPathfinder pathfinder =
+            FindAnyObjectByType<PedestrianPathfinder>();
+
+        yield return MandatorySecurityZoneExitUtility.ExitSecurityZone(
+            securityManager, movement, pathfinder, interactions);
+
+        if (state == JourneyState.Completed || state == JourneyState.Abandoned)
+            yield break;
+
+        if (interactions != null && interactions.IsExternallyControlled)
+            interactions.SetExternallyControlled(false);
+
+        securityZoneExitRoutine = null;
+        state = JourneyState.ProcessingDepartureJourney;
+        nextDepartureStationRetryTime = GameTimeManager.SimulationTime;
         BeginNextDepartureStage();
     }
 
