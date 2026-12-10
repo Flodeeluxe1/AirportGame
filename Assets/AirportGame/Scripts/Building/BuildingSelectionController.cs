@@ -83,6 +83,9 @@ public class BuildingSelectionController : MonoBehaviour
     private bool deleteSelectionMode;
     private bool floorFinishInputSuppressed;
     private bool buildInputSuppressed;
+    private bool isWallFencePaintSelection;
+    private BuildCategory wallFencePaintCategory;
+    private PlacedBuilding wallFenceDragStartBuilding;
 
     private Vector2 dragStartScreenPosition;
     private Vector2 dragCurrentScreenPosition;
@@ -258,17 +261,31 @@ public class BuildingSelectionController : MonoBehaviour
             dragStartScreenPosition = mouse.position.ReadValue();
             dragCurrentScreenPosition = dragStartScreenPosition;
 
+            wallFenceDragStartBuilding =
+                GetFirstSelectableBuildingAtScreenPosition(
+                    dragStartScreenPosition
+                );
+
+            isWallFencePaintSelection =
+                wallFenceDragStartBuilding != null &&
+                TryGetWallFenceCategory(
+                    wallFenceDragStartBuilding,
+                    out wallFencePaintCategory
+                );
+
             mouseDownOnCellBuilding =
+                !isWallFencePaintSelection &&
                 moveController != null &&
                 moveController.HasCellBuildingUnderMouse(
                     dragStartScreenPosition
                 );
 
-            hasValidDragStart = TryGetGridPositionFromMouse(
+            bool hasGridStart = TryGetGridPositionFromMouse(
                 dragStartScreenPosition,
                 out dragStartGridPosition
             );
 
+            hasValidDragStart = hasGridStart || isWallFencePaintSelection;
             dragCurrentGridPosition = dragStartGridPosition;
             isDragging = false;
 
@@ -284,7 +301,8 @@ public class BuildingSelectionController : MonoBehaviour
         {
             dragCurrentScreenPosition = mouse.position.ReadValue();
 
-            if (!TryGetGridPositionFromMouse(
+            if (!isWallFencePaintSelection &&
+                !TryGetGridPositionFromMouse(
                     dragCurrentScreenPosition,
                     out dragCurrentGridPosition))
             {
@@ -302,13 +320,26 @@ public class BuildingSelectionController : MonoBehaviour
                 {
                     isDragging = true;
                     ClearSelection();
+
+                    if (isWallFencePaintSelection)
+                        AddWallFencePaintSelection(wallFenceDragStartBuilding);
                 }
             }
 
             if (isDragging)
             {
-                UpdateDragSelection();
-                UpdateSelectionVisuals();
+                if (isWallFencePaintSelection)
+                {
+                    if (AddWallFenceAtScreenPosition(dragCurrentScreenPosition))
+                        RefreshHighlights();
+
+                    HideSelectionVisuals();
+                }
+                else
+                {
+                    UpdateDragSelection();
+                    UpdateSelectionVisuals();
+                }
             }
         }
 
@@ -338,6 +369,13 @@ public class BuildingSelectionController : MonoBehaviour
             {
                 HandleSingleSelection();
             }
+            else if (isWallFencePaintSelection)
+            {
+                if (AddWallFenceAtScreenPosition(mouse.position.ReadValue()))
+                    RefreshHighlights();
+
+                HideSelectionVisuals();
+            }
             else if (TryGetGridPositionFromMouse(
                          mouse.position.ReadValue(),
                          out dragCurrentGridPosition))
@@ -347,6 +385,8 @@ public class BuildingSelectionController : MonoBehaviour
             }
 
             isDragging = false;
+            isWallFencePaintSelection = false;
+            wallFenceDragStartBuilding = null;
         }
 
         if (keyboard.deleteKey.wasPressedThisFrame ||
@@ -492,6 +532,75 @@ public class BuildingSelectionController : MonoBehaviour
 
         SetSelection(newSelection, newRoadSelection, newTaxiwaySelection);
         RefreshHighlights();
+    }
+
+
+    private PlacedBuilding GetFirstSelectableBuildingAtScreenPosition(
+        Vector2 screenPosition)
+    {
+        if (mainCamera == null)
+            return null;
+
+        Ray ray = mainCamera.ScreenPointToRay(screenPosition);
+        RaycastHit[] hits = Physics.RaycastAll(ray, 1000f);
+
+        PlacedBuilding nearestBuilding = null;
+        float nearestDistance = float.MaxValue;
+
+        foreach (RaycastHit hit in hits)
+        {
+            if (hit.collider == null || hit.distance >= nearestDistance)
+                continue;
+
+            PlacedBuilding building =
+                hit.collider.GetComponentInParent<PlacedBuilding>();
+
+            if (building == null || !IsSelectable(building))
+                continue;
+
+            nearestBuilding = building;
+            nearestDistance = hit.distance;
+        }
+
+        return nearestBuilding;
+    }
+
+    private bool TryGetWallFenceCategory(
+        PlacedBuilding building,
+        out BuildCategory category)
+    {
+        category = default;
+
+        if (building == null || building.Definition == null)
+            return false;
+
+        category = building.Definition.category;
+        return category == BuildCategory.Wall ||
+               category == BuildCategory.Fence;
+    }
+
+    private bool AddWallFenceAtScreenPosition(Vector2 screenPosition)
+    {
+        PlacedBuilding building =
+            GetFirstSelectableBuildingAtScreenPosition(screenPosition);
+
+        if (building == null ||
+            building.Definition == null ||
+            building.Definition.category != wallFencePaintCategory)
+        {
+            return false;
+        }
+
+        return AddWallFencePaintSelection(building);
+    }
+
+    private bool AddWallFencePaintSelection(PlacedBuilding building)
+    {
+        if (building == null || selectedObjects.Contains(building.gameObject))
+            return false;
+
+        selectedObjects.Add(building.gameObject);
+        return true;
     }
 
     private bool IsSelectable(PlacedBuilding building)
