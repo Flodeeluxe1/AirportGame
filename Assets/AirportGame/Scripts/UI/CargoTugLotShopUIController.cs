@@ -170,11 +170,11 @@ public class CargoTugLotShopUIController : MonoBehaviour
 
         Ray ray = mainCamera.ScreenPointToRay(screenPosition);
 
-        RaycastHit[] hits = Physics.RaycastAll(ray, 1000f);
-
-        System.Array.Sort(
-            hits,
-            (a, b) => a.distance.CompareTo(b.distance)
+        RaycastHit[] hits = BuildingPointerQuery.RaycastAllSorted(
+            ray,
+            1000f,
+            Physics.DefaultRaycastLayers,
+            QueryTriggerInteraction.UseGlobal
         );
 
         foreach (RaycastHit hit in hits)
