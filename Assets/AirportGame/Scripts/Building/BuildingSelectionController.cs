@@ -613,24 +613,67 @@ public class BuildingSelectionController : MonoBehaviour
             return false;
 
         Vector2 movementDirection = movement / movementLength;
-        if (wallFencePaintDirection.sqrMagnitude > 0.01f &&
-            Vector2.Dot(wallFencePaintDirection, movementDirection) < -0.5f)
+
+        // Once the cursor has retraced all the way to the initial point,
+        // the next movement starts a fresh forward section of the brush path.
+        if (wallFenceIsRetracingPath && wallFencePaintPath.Count <= 1)
+            wallFenceIsRetracingPath = false;
+
+        if (!wallFenceIsRetracingPath && wallFencePaintPath.Count >= 2)
         {
-            wallFenceIsRetracingPath = !wallFenceIsRetracingPath;
+            Vector2 lastPathDirection =
+                wallFencePaintPath[wallFencePaintPath.Count - 1] -
+                wallFencePaintPath[wallFencePaintPath.Count - 2];
+
+            if (lastPathDirection.sqrMagnitude > 1f &&
+                Vector2.Dot(lastPathDirection.normalized, movementDirection) < -0.5f)
+            {
+                wallFenceIsRetracingPath = true;
+            }
         }
+
+        bool pathChanged = false;
 
         if (wallFenceIsRetracingPath)
         {
-            TryTrimWallFencePaintPath(currentScreenPosition);
+            pathChanged = TryTrimWallFencePaintPath(currentScreenPosition);
+
+            if (wallFencePaintPath.Count <= 1)
+                wallFenceIsRetracingPath = false;
+        }
+        else if (wallFencePaintPath.Count == 0)
+        {
+            wallFencePaintPath.Add(currentScreenPosition);
+            pathChanged = true;
         }
         else
         {
-            wallFencePaintPath.Add(currentScreenPosition);
+            Vector2 lastPoint = wallFencePaintPath[wallFencePaintPath.Count - 1];
+            float distanceFromLastPoint = Vector2.Distance(lastPoint, currentScreenPosition);
+            bool cornerTurn = false;
+
+            if (wallFencePaintPath.Count >= 2)
+            {
+                Vector2 lastPathDirection =
+                    (lastPoint - wallFencePaintPath[wallFencePaintPath.Count - 2]).normalized;
+
+                cornerTurn =
+                    lastPathDirection.sqrMagnitude > 0.01f &&
+                    Vector2.Dot(lastPathDirection, movementDirection) < 0.85f;
+            }
+
+            // Keep the stored polyline compact. Long straight drags are still
+            // sampled by RebuildWallFencePaintSelection at fixed screen spacing.
+            if (distanceFromLastPoint >= WALL_FENCE_PATH_SAMPLE_SPACING || cornerTurn)
+            {
+                wallFencePaintPath.Add(currentScreenPosition);
+                pathChanged = true;
+            }
         }
 
         wallFencePaintDirection = movementDirection;
 
-        return RebuildWallFencePaintSelection();
+        return pathChanged && RebuildWallFencePaintSelection();
     }
 
     private bool TryTrimWallFencePaintPath(Vector2 currentScreenPosition)
