@@ -48,13 +48,6 @@ public static class MandatorySecurityZoneExitUtility
             profile = movement.PathAccessProfile;
         }
 
-        if (interactions != null && interactions.isActiveAndEnabled)
-            interactions.SetExternallyControlled(true);
-
-        // External-control acquisition clears this flag, so restore it only
-        // after taking control and immediately before requesting the route.
-        movement.SetScreeningExitTransit(true);
-
         GridManager grid = Object.FindAnyObjectByType<GridManager>();
         while (grid == null)
         {
@@ -72,6 +65,13 @@ public static class MandatorySecurityZoneExitUtility
         }
         if (currentArea != SecurityArea.Security)
             yield break;
+
+        if (interactions != null && interactions.isActiveAndEnabled)
+            interactions.SetExternallyControlled(true);
+
+        // External-control acquisition clears this flag, so restore it only
+        // after taking control and immediately before requesting the route.
+        movement.SetScreeningExitTransit(true);
 
         while (true)
         {
