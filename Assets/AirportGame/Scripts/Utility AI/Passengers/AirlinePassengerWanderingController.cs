@@ -284,9 +284,6 @@ public class AirlinePassengerWanderingController : MonoBehaviour
             return true;
         }
 
-        if (!accessProfile.CanCompleteScreeningExit)
-            movement.SetScreeningExitTransit(true);
-
         if (interactions != null && interactions.IsExternallyControlled)
         {
             currentStatus = "Waiting for screening interaction control to release";
@@ -310,6 +307,12 @@ public class AirlinePassengerWanderingController : MonoBehaviour
             interactions.SetExternallyControlled(true);
             ownsSecurityExitExternalControl = true;
         }
+
+        // SetExternallyControlled(true) clears screening-exit transit as part
+        // of its normal interaction cleanup. Re-enable it afterwards so the
+        // mandatory route can cross the Security Zone perimeter.
+        if (!accessProfile.CanCompleteScreeningExit)
+            movement.SetScreeningExitTransit(true);
 
         securityExitTargetCell = targetCell;
         ownsSecurityExitMovement = true;
