@@ -8,6 +8,9 @@ using UnityEngine;
 [DisallowMultipleComponent]
 public sealed class SecurityAreaDebugVisualizer : MonoBehaviour
 {
+    private static readonly string[] FloodToolbarOptions =
+        { "Public flood", "Runway flood" };
+
     [SerializeField] private SecurityAreaClassifier classifier;
     [SerializeField] private bool showAreaCells = true;
     [SerializeField] private bool showBlockingEdges = true;
@@ -219,7 +222,7 @@ public sealed class SecurityAreaDebugVisualizer : MonoBehaviour
 
         int selectedFlood = GUILayout.Toolbar(
             replayRunwayFlood ? 1 : 0,
-            new[] { "Public flood", "Runway flood" });
+            FloodToolbarOptions);
         bool selectRunway = selectedFlood == 1;
         if (selectRunway != replayRunwayFlood)
         {
