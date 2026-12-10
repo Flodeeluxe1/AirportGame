@@ -4,11 +4,11 @@ using UnityEngine;
 
 public enum SecurityArea
 {
-    Unclassified,
-    Unsecure,
-    Secure,
-    Critical,
-    Security
+    Unclassified = 0,
+    Unsecure = 1,
+    Security = 4,
+    Secure = 2,
+    Critical = 3
 }
 
 /// <summary>
