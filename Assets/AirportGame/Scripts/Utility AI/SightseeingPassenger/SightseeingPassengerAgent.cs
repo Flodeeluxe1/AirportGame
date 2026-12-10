@@ -691,7 +691,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
     private bool IsSecuritySearchRequired()
     {
         return airportSecurityManager != null &&
-               airportSecurityManager.GetAirportSecurity() == 1;
+               airportSecurityManager.GetAirportSecurity() >= 1;
     }
 
     private bool HasUrgentNeedsBeforeSecurity()
