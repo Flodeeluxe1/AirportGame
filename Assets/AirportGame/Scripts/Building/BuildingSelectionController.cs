@@ -427,31 +427,26 @@ public class BuildingSelectionController : MonoBehaviour
             return;
         }
 
-        Ray ray = mainCamera.ScreenPointToRay(
-            Mouse.current.position.ReadValue()
-        );
+        Vector2 screenPosition =
+            Mouse.current.position.ReadValue();
 
-        RaycastHit[] hits = Physics.RaycastAll(ray, 1000f);
-
-        System.Array.Sort(
-            hits,
-            (a, b) => a.distance.CompareTo(b.distance)
-        );
-
-        foreach (RaycastHit hit in hits)
+        if (BuildingPointerHitResolver.TryGetFirstHit(
+                mainCamera,
+                screenPosition,
+                out _,
+                out PlacedBuilding building) &&
+            building != null)
         {
-            PlacedBuilding building =
-                hit.collider.GetComponentInParent<PlacedBuilding>();
+            if (IsSelectable(building))
+                SelectSingleBuilding(building.gameObject);
+            else
+                ClearSelection();
 
-            if (!IsSelectable(building))
-                continue;
-
-            SelectSingleBuilding(building.gameObject);
             return;
         }
 
         if (TryGetGridPositionFromMouse(
-                Mouse.current.position.ReadValue(),
+                screenPosition,
                 out Vector2Int gridPosition))
         {
             if (roadNetwork != null && roadNetwork.IsRoad(gridPosition))
@@ -561,31 +556,16 @@ public class BuildingSelectionController : MonoBehaviour
     private PlacedBuilding GetFirstSelectableBuildingAtScreenPosition(
         Vector2 screenPosition)
     {
-        if (mainCamera == null)
-            return null;
-
-        Ray ray = mainCamera.ScreenPointToRay(screenPosition);
-        RaycastHit[] hits = Physics.RaycastAll(ray, 1000f);
-
-        PlacedBuilding nearestBuilding = null;
-        float nearestDistance = float.MaxValue;
-
-        foreach (RaycastHit hit in hits)
+        if (!BuildingPointerHitResolver.TryGetFirstHit(
+                mainCamera,
+                screenPosition,
+                out _,
+                out PlacedBuilding building))
         {
-            if (hit.collider == null || hit.distance >= nearestDistance)
-                continue;
-
-            PlacedBuilding building =
-                hit.collider.GetComponentInParent<PlacedBuilding>();
-
-            if (building == null || !IsSelectable(building))
-                continue;
-
-            nearestBuilding = building;
-            nearestDistance = hit.distance;
+            return null;
         }
 
-        return nearestBuilding;
+        return IsSelectable(building) ? building : null;
     }
 
     private bool TryGetWallFenceCategory(
