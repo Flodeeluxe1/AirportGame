@@ -402,11 +402,11 @@ public sealed class ZonePlacementController : MonoBehaviour
             }
         }
 
-        if (removedIds == null)
-            return;
-
-        for (int i = 0; i < removedIds.Count; i++)
-            zoneVisuals.Remove(removedIds[i]);
+        if (removedIds != null)
+        {
+            for (int i = 0; i < removedIds.Count; i++)
+                zoneVisuals.Remove(removedIds[i]);
+        }
 
         ApplyHoveredRemovalZoneColor();
     }
