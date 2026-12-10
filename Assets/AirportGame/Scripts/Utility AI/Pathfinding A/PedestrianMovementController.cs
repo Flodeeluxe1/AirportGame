@@ -789,9 +789,10 @@ public class PedestrianMovementController : MonoBehaviour
 
         PassengerJourneyServicePoint servicePoint =
             provider.GetComponent<PassengerJourneyServicePoint>();
-        bool isBodySecurityProvider = servicePoint != null &&
-            servicePoint.Role == PassengerJourneyStationRole.BodySecurity;
-        SetSecurityScreeningApproach(isBodySecurityProvider);
+        bool isScreeningProvider = servicePoint != null &&
+            (servicePoint.Role == PassengerJourneyStationRole.LuggageSecurity ||
+             servicePoint.Role == PassengerJourneyStationRole.BodySecurity);
+        SetSecurityScreeningApproach(isScreeningProvider);
 
         if (!pathfinder.QueueInteractionPath(
                 this, pathRequestVersion, provider, priority, notifyOnFailure))
