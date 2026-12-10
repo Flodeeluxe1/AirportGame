@@ -605,6 +605,8 @@ public class CellBuildingMoveController : MonoBehaviour
         if (!BuildingPointerHitResolver.TryGetFirstHit(
                 mainCamera,
                 screenPosition,
+                Physics.DefaultRaycastLayers,
+                QueryTriggerInteraction.UseGlobal,
                 out _,
                 out PlacedBuilding building) ||
             building == null ||
