@@ -59,11 +59,11 @@ public class DoorPlacementHandler : IPlacementHandler
 
         bool foundWall = false;
 
-        RaycastHit[] hits = Physics.RaycastAll(mouseRay, 1000f);
-
-        System.Array.Sort(
-            hits,
-            (a, b) => a.distance.CompareTo(b.distance));
+        RaycastHit[] hits = BuildingPointerQuery.RaycastAllSorted(
+            mouseRay,
+            1000f,
+            Physics.DefaultRaycastLayers,
+            QueryTriggerInteraction.UseGlobal);
 
         foreach (RaycastHit hit in hits)
         {
