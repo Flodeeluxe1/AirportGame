@@ -186,7 +186,11 @@ public class FloorFinishPainter : MonoBehaviour
 
         // Do not project the floor preview onto cells when the cursor is
         // actually pointing at a wall above the floor.
-        RaycastHit[] obstructionHits = Physics.RaycastAll(ray, distance);
+        RaycastHit[] obstructionHits = BuildingPointerQuery.RaycastAllSorted(
+            ray,
+            distance,
+            Physics.DefaultRaycastLayers,
+            QueryTriggerInteraction.UseGlobal);
         foreach (RaycastHit obstructionHit in obstructionHits)
         {
             PlacedBuilding building =
