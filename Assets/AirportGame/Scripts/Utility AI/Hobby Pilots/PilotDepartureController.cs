@@ -422,6 +422,8 @@ public class PilotDepartureController : MonoBehaviour
                                 movement,
                                 pathfinder,
                                 interactions);
+                            if (interactions != null && interactions.IsExternallyControlled)
+                                interactions.SetExternallyControlled(false);
                         }
 
                         accessProfile.SetCriticalAreaAccess(true);
