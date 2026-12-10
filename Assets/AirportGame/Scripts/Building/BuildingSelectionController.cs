@@ -440,11 +440,21 @@ public class BuildingSelectionController : MonoBehaviour
 
         foreach (RaycastHit hit in hits)
         {
+            if (hit.collider == null)
+                continue;
+
             PlacedBuilding building =
                 hit.collider.GetComponentInParent<PlacedBuilding>();
 
-            if (!IsSelectable(building))
+            if (building == null)
                 continue;
+
+            // The first building hit blocks selection of anything behind it.
+            if (!IsSelectable(building))
+            {
+                ClearSelection();
+                return;
+            }
 
             SelectSingleBuilding(building.gameObject);
             return;
@@ -567,25 +577,22 @@ public class BuildingSelectionController : MonoBehaviour
         Ray ray = mainCamera.ScreenPointToRay(screenPosition);
         RaycastHit[] hits = Physics.RaycastAll(ray, 1000f);
 
-        PlacedBuilding nearestBuilding = null;
-        float nearestDistance = float.MaxValue;
-
         foreach (RaycastHit hit in hits)
         {
-            if (hit.collider == null || hit.distance >= nearestDistance)
+            if (hit.collider == null)
                 continue;
 
             PlacedBuilding building =
                 hit.collider.GetComponentInParent<PlacedBuilding>();
 
-            if (building == null || !IsSelectable(building))
+            if (building == null)
                 continue;
 
-            nearestBuilding = building;
-            nearestDistance = hit.distance;
+            // Do not skip an unselectable front object and pick one behind it.
+            return IsSelectable(building) ? building : null;
         }
 
-        return nearestBuilding;
+        return null;
     }
 
     private bool TryGetWallFenceCategory(
