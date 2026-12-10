@@ -114,6 +114,7 @@ public class InteractionController : MonoBehaviour
     private Coroutine interactionRoutine;
     private bool externallyControlled;
     private bool journeyInteractionsEnabled;
+    private bool optionalInteractionsSuppressed;
     private bool mandatoryInteractionActive;
     private bool exitingInteraction;
     private Vector3 journeyDestination;
@@ -206,6 +207,42 @@ public class InteractionController : MonoBehaviour
     public void StopJourneyInteractions()
     {
         journeyInteractionsEnabled = false;
+    }
+
+    /// <summary>
+    /// Prevents optional need-driven interactions after aircraft boarding is
+    /// released, while still allowing mandatory journey interactions.
+    /// </summary>
+    public void SuppressOptionalInteractions()
+    {
+        optionalInteractionsSuppressed = true;
+
+        if (mandatoryInteractionActive)
+            return;
+
+        bool resumeJourney = journeyInteractionsEnabled;
+        if (interactionRoutine != null)
+        {
+            StopCoroutine(interactionRoutine);
+            interactionRoutine = null;
+        }
+
+        ResumeInteractionNeedDecay();
+        ReleaseCurrentReservation();
+
+        if (movement != null && (movement.IsMoving || movement.IsPathPending))
+            movement.Stop();
+
+        currentStatus = "Optional interactions suppressed for boarding";
+
+        if (resumeJourney)
+            ResumeJourneyRoute();
+    }
+
+    public void ResetOptionalInteractionSuppression()
+    {
+        optionalInteractionsSuppressed = false;
+        nextDecisionTime = GameTimeManager.SimulationTime;
     }
 
     /// <summary>
@@ -502,7 +539,8 @@ public class InteractionController : MonoBehaviour
 
     private void Update()
     {
-        if (externallyControlled || needs == null || movement == null)
+        if (externallyControlled || optionalInteractionsSuppressed ||
+            needs == null || movement == null)
             return;
 
         if ((socialController != null && socialController.IsBusy) ||
