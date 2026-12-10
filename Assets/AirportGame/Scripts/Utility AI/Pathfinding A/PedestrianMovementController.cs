@@ -1325,6 +1325,12 @@ public class PedestrianMovementController : MonoBehaviour
         return true;
     }
 
+    public void InvalidateTravelEstimateCaches()
+    {
+        providerTravelEstimateCache.Clear();
+        destinationTravelEstimateCache.Clear();
+    }
+
     public bool CanAccessSecurityAreaAtWorldPosition(
         Vector3 worldPosition,
         bool allowScreeningApproach = false)
