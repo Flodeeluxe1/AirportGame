@@ -105,7 +105,6 @@ public sealed class ZonePlacementController : MonoBehaviour
         isDragging = false;
         hasCurrentCell = false;
         placementType = ZoneType.None;
-        isRemovalMode = false;
 
         if (previewLine != null)
             previewLine.enabled = false;
@@ -204,6 +203,7 @@ public sealed class ZonePlacementController : MonoBehaviour
     public void Cancel()
     {
         isActive = false;
+        isRemovalMode = false;
         isDragging = false;
         hasCurrentCell = false;
         placementType = ZoneType.None;
