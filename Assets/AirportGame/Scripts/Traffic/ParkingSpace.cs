@@ -60,11 +60,9 @@ public class ParkingSpace : MonoBehaviour
 
     private void Update()
     {
-        // Remove destroyed vehicles from the waiting queue.
+        // Keep destroyed vehicle references from leaving stale queue or
+        // occupancy state. Debug text is refreshed only when state changes.
         CleanWaitingVehicles();
-
-        // Keep the Inspector debug text current.
-        RefreshDebugQueueStatus("Monitoring parking space.");
     }
 
     public bool Reserve(GameObject vehicle)
