@@ -27,6 +27,7 @@ public sealed class RoadIntersectionAgent
     public Vector2Int RequestedIntersection => requestedIntersection;
     public Vector2Int ReservedIntersection => reservedIntersection;
     public int ReservedPathIndex => reservedIntersectionPathIndex;
+    public int RequestedPathIndex => requestedIntersectionPathIndex;
 
     public RoadIntersectionAgent(
         Component owner,
