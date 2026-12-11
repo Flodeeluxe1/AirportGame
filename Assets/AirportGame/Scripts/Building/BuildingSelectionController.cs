@@ -57,6 +57,7 @@ public class BuildingSelectionController : MonoBehaviour
     private BuildingSelectionVisualController visualController;
     private BuildingSelectionNetworkDeletionController networkDeletionController;
     private BuildingSelectionBuildingDeletionController buildingDeletionController;
+    private BuildingSelectionDeletionCoordinator deletionCoordinator;
 
     private bool deleteSelectionMode;
     private BuildingSelectionDragInputController dragInputController;
@@ -146,6 +147,19 @@ public class BuildingSelectionController : MonoBehaviour
             message => Log(message),
             message => LogWarning(message),
             building => Destroy(building));
+
+        deletionCoordinator = new BuildingSelectionDeletionCoordinator(
+            selectionState,
+            networkDeletionController,
+            buildingDeletionController,
+            taxiwayPrefabRuleManager,
+            pipelinePrefabRuleManager,
+            ClearSelection,
+            HideSelectionVisuals,
+            () => dragInputController?.ResetAfterDeletion(),
+            () => deleteSelectionMode = false,
+            message => Log(message),
+            message => LogWarning(message));
 
         wallFencePaintController = new BuildingSelectionWallFencePaintController(
             GetFirstSelectableBuildingAtScreenPosition,
@@ -340,115 +354,17 @@ public class BuildingSelectionController : MonoBehaviour
 
     private void DeleteSelectedBuildings()
     {
-        List<GameObject> buildingsToDelete =
-            new List<GameObject>();
-
-        foreach (GameObject building in selectionState.SelectedObjects)
-        {
-            if (building != null)
-                buildingsToDelete.Add(building);
-        }
-
-        List<Vector2Int> roadsToDelete =
-            new List<Vector2Int>(selectionState.SelectedRoadCells);
-
-        List<Vector2Int> taxiwaysToDelete =
-            new List<Vector2Int>(selectionState.SelectedTaxiwayCells);
-
-        List<Vector2Int> pipelinesToDelete =
-            new List<Vector2Int>(selectionState.SelectedPipelineCells);
-
-        if (buildingsToDelete.Count == 0 &&
-            roadsToDelete.Count == 0 &&
-            taxiwaysToDelete.Count == 0 &&
-            pipelinesToDelete.Count == 0)
-        {
-            ClearSelection();
-            HideSelectionVisuals();
-            dragInputController?.ResetAfterDeletion();
-            deleteSelectionMode = false;
-            return;
-        }
-
-        Log(
-            $"Deleting {buildingsToDelete.Count} building(s), " +
-            $"{roadsToDelete.Count} road cell(s), " +
-            $"{taxiwaysToDelete.Count} taxiway cell(s), and " +
-            $"{pipelinesToDelete.Count} pipeline cell(s)."
-        );
-
-        foreach (GameObject building in buildingsToDelete)
-            DeleteBuilding(building);
-
-
-        foreach (Vector2Int cell in roadsToDelete)
-            DeleteRoadCell(cell);
-
-        // Remove all selected visual modules as one batch before changing
-        // the network. This prevents a rebuild from merging neighboring
-        // modules partway through the deletion.
-        if (taxiwaysToDelete.Count > 0)
-        {
-            bool visualsRemoved =
-                taxiwayPrefabRuleManager != null &&
-                taxiwayPrefabRuleManager.RemoveVisualModulesAtCells(
-                    taxiwaysToDelete);
-
-            if (visualsRemoved)
-            {
-                foreach (Vector2Int cell in taxiwaysToDelete)
-                    DeleteTaxiwayCell(cell);
-            }
-            else
-            {
-                LogWarning(
-                    "Taxiway deletion was cancelled because the visual " +
-                    "modules could not be removed safely.");
-            }
-        }
-
-        if (pipelinePrefabRuleManager != null)
-        {
-            foreach (Vector2Int cell in pipelinesToDelete)
-                DeletePipelineCell(cell);
-        }
-
-
-        ClearSelection();
-        HideSelectionVisuals();
-        dragInputController?.ResetAfterDeletion();
-    }
-
-    private void DeleteRoadCell(Vector2Int cell)
-    {
-        networkDeletionController?.DeleteRoadCell(cell);
-    }
-
-    private void DeleteTaxiwayCell(Vector2Int cell)
-    {
-        networkDeletionController?.DeleteTaxiwayCell(cell);
-    }
-
-    private void DeletePipelineCell(Vector2Int cell)
-    {
-        networkDeletionController?.DeletePipelineCell(cell);
-    }
-
-    private void DeleteBuilding(GameObject building)
-    {
         GetSelectionGridArea(
             out Vector2Int selectionOrigin,
             out int selectionWidth,
             out int selectionDepth);
 
-        buildingDeletionController?.DeleteBuilding(
-            building,
+        deletionCoordinator?.DeleteSelected(
             deleteSelectionMode,
             selectionOrigin,
             selectionWidth,
             selectionDepth);
     }
-
 
     private bool TryGetGridPositionFromMouse(
         Vector2 screenPosition,
