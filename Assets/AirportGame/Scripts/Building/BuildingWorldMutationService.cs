@@ -68,6 +68,25 @@ public static class BuildingWorldMutationService
         edgeOccupancy.Occupy(edge, building);
     }
 
+    public static void RegisterAreaSurface(
+        GridSurface gridSurface,
+        GameObject owner,
+        Vector2Int origin,
+        int width,
+        int depth,
+        BuildSurface surface)
+    {
+        if (gridSurface == null)
+            return;
+
+        gridSurface.SetSurfaceArea(
+            origin,
+            width,
+            depth,
+            surface,
+            owner);
+    }
+
     public static void RegisterFoundationBoundaryWall(
         GameObject wall,
         PlacedBuilding placedWall,
