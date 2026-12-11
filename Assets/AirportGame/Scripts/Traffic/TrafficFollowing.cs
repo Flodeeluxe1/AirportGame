@@ -286,6 +286,13 @@ public sealed class TrafficFollowing : MonoBehaviour
             TryGetRouteProgress(transform.position, transform.forward,
                 out float ownProgress, out Vector3 ownDirection, out int ownSegmentIndex))
         {
+            bool hasFollowerColliderExtent =
+                vehicleCollider != null &&
+                TryGetProjectedColliderExtents(
+                    ownDirection,
+                    out _,
+                    out float followerFrontExtent);
+
             foreach (TrafficFollowing other in ActiveVehicles)
             {
                 if (other == null || other == this ||
@@ -310,12 +317,8 @@ public sealed class TrafficFollowing : MonoBehaviour
                     continue;
 
                 float gap = centerGap;
-                if (vehicleCollider != null &&
+                if (hasFollowerColliderExtent &&
                     other.vehicleCollider != null &&
-                    TryGetProjectedColliderExtents(
-                        ownDirection,
-                        out _,
-                        out float followerFrontExtent) &&
                     other.TryGetProjectedColliderExtents(
                         leaderDirection,
                         out float leaderRearExtent,
