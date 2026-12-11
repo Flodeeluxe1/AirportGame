@@ -68,9 +68,8 @@ public class FuelTruckController : MonoBehaviour
     private int prepaidFuelCost;
     private AirportEconomyManager economyManager;
 
-    private bool waitingForIntersection;
-    private bool hasIntersectionReservation;
     private float currentSpeed;
+    private RoadIntersectionAgent intersectionAgent;
 
     public bool IsActiveOnRoad =>
         routeInitialized &&
@@ -78,15 +77,19 @@ public class FuelTruckController : MonoBehaviour
         !offloading &&
         !returningToRoad &&
         pathIndex < route.Count;
-    private Vector2Int requestedIntersection;
-    private Vector2Int reservedIntersection;
-    private int reservedIntersectionPathIndex = -1;
 
     private void Awake()
     {
         roadNetwork = FindAnyObjectByType<RoadNetwork>();
         gridManager = FindAnyObjectByType<GridManager>();
         intersectionManager = FindAnyObjectByType<IntersectionManager>();
+        intersectionAgent = new RoadIntersectionAgent(
+            this,
+            intersectionManager,
+            roadNetwork,
+            gridManager,
+            intersectionLookAheadModules,
+            intersectionClearModules);
 
         trafficFollowing = GetComponent<TrafficFollowing>();
         if (trafficFollowing == null)
@@ -327,7 +330,7 @@ public class FuelTruckController : MonoBehaviour
             route,
             roadNetwork,
             gridManager,
-            hasIntersectionReservation,
+            intersectionAgent != null && intersectionAgent.OwnsCurrentReservation(),
             out _);
 
         return currentSpeed;
@@ -464,81 +467,17 @@ public class FuelTruckController : MonoBehaviour
 
     private bool ShouldWaitForIntersection()
     {
-        if (intersectionManager == null || route.Count == 0)
+        if (route.Count == 0 || intersectionAgent == null)
             return false;
 
-        if (hasIntersectionReservation)
-        {
-            if (pathIndex >= reservedIntersectionPathIndex +
-                             Mathf.Max(1, intersectionClearModules))
-            {
-                intersectionManager.Release(reservedIntersection, this);
-                hasIntersectionReservation = false;
-                reservedIntersectionPathIndex = -1;
-            }
-            else
-            {
-                return false;
-            }
-        }
-
-        int nextIntersectionIndex = -1;
-        Vector2Int nextIntersection = Vector2Int.zero;
         int lastIndexToCheck = pathIndex <= deliveryPathIndex
             ? deliveryPathIndex
             : route.Count - 1;
 
-        for (int i = pathIndex; i <= lastIndexToCheck; i++)
-        {
-            Vector2Int anchor = roadNetwork.GetRoadAnchor(route[i]);
-            if (!roadNetwork.IsIntersection(anchor))
-                continue;
-
-            nextIntersectionIndex = i;
-            nextIntersection = anchor;
-            break;
-        }
-
-        if (nextIntersectionIndex < 0)
-        {
-            if (waitingForIntersection)
-            {
-                intersectionManager.CancelRequest(this);
-                waitingForIntersection = false;
-            }
-            return false;
-        }
-
-        int holdingIndex = Mathf.Max(
-            0,
-            nextIntersectionIndex - Mathf.Max(0, intersectionLookAheadModules));
-
-        if (pathIndex < holdingIndex)
-            return false;
-
-        if (waitingForIntersection && requestedIntersection != nextIntersection)
-        {
-            intersectionManager.CancelRequest(this);
-            waitingForIntersection = false;
-        }
-
-        if (!waitingForIntersection)
-        {
-            requestedIntersection = nextIntersection;
-            waitingForIntersection = true;
-            intersectionManager.RequestEntry(nextIntersection, this);
-        }
-
-        if (intersectionManager.HasReservation(nextIntersection, this))
-        {
-            reservedIntersection = nextIntersection;
-            reservedIntersectionPathIndex = nextIntersectionIndex;
-            hasIntersectionReservation = true;
-            waitingForIntersection = false;
-            return false;
-        }
-
-        return true;
+        return intersectionAgent.ShouldHold(
+            route,
+            pathIndex,
+            lastIndexToCheck);
     }
 
     private bool IsTargetNetworkCurrent()
@@ -722,11 +661,9 @@ public class FuelTruckController : MonoBehaviour
 
     private void OnDisable()
     {
-        if (intersectionManager != null)
-            intersectionManager.CancelRequest(this);
+        if (intersectionAgent != null)
+            intersectionAgent.ReleaseAll();
 
-        hasIntersectionReservation = false;
-        waitingForIntersection = false;
         CloseDeliveryRequest();
     }
 
