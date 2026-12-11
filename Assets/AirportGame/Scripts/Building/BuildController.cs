@@ -36,6 +36,7 @@ public class BuildController : MonoBehaviour
     private BuildZoneInputController zoneInputController;
     private BuildRouteInputController routeInputController;
     private BuildAreaEdgeInputController areaEdgeInputController;
+    private BuildSpecialPlacementInputController specialPlacementInputController;
 
     public bool IsBuilding =>
         isBuilding ||
@@ -104,6 +105,13 @@ public class BuildController : MonoBehaviour
             areaHandler,
             edgeHandler,
             IsPointerOverBuildUI);
+        specialPlacementInputController = new BuildSpecialPlacementInputController(
+            mainCamera,
+            GetMousePosition,
+            IsPointerOverBuildUI,
+            surfaceHandler,
+            wallMountedHandler,
+            doorHandler);
 
         cellHandler.Initialize(
             this, gridManager, gridOccupancy, edgeOccupancy
@@ -198,17 +206,17 @@ public class BuildController : MonoBehaviour
         if (currentDefinition != null &&
             currentDefinition.canBePlacedOnSurface)
         {
-            UpdateSurfacePlacement();
+            specialPlacementInputController?.UpdateSurfacePlacement();
         }
         else if (currentDefinition != null &&
             currentDefinition.isWallMounted)
         {
-            UpdateWallMountedPlacement();
+            specialPlacementInputController?.UpdateWallMountedPlacement();
         }
         else if (currentDefinition != null &&
                  currentDefinition.requiresExistingWall)
         {
-            UpdateDoorPlacement();
+            specialPlacementInputController?.UpdateDoorPlacement();
         }
         else
         {
@@ -245,11 +253,11 @@ public class BuildController : MonoBehaviour
         {
             if (currentDefinition.isWallMounted)
             {
-                HandleWallMountedInput(mouse);
+                specialPlacementInputController?.HandleWallMountedInput(mouse);
             }
             else if (currentDefinition.requiresExistingWall)
             {
-                HandleDoorInput(mouse);
+                specialPlacementInputController?.HandleDoorInput(mouse);
             }
             else if (currentDefinition.isSingleEdgePlacement)
             {
@@ -286,45 +294,6 @@ public class BuildController : MonoBehaviour
         {
             CancelBuilding();
         }
-    }
-
-    private void UpdateSurfacePlacement()
-    {
-        if (mainCamera == null || surfaceHandler == null)
-            return;
-
-        Ray mouseRay =
-            mainCamera.ScreenPointToRay(GetMousePosition());
-
-        surfaceHandler.UpdatePlacementFromRay(mouseRay);
-    }
-
-    private void UpdateWallMountedPlacement()
-    {
-        if (mainCamera == null ||
-            wallMountedHandler == null)
-        {
-            return;
-        }
-
-        Ray mouseRay =
-            mainCamera.ScreenPointToRay(GetMousePosition());
-
-        wallMountedHandler.UpdatePlacement(mouseRay);
-    }
-
-    private void UpdateDoorPlacement()
-    {
-        if (mainCamera == null ||
-            doorHandler == null)
-        {
-            return;
-        }
-
-        Ray mouseRay =
-            mainCamera.ScreenPointToRay(GetMousePosition());
-
-        doorHandler.UpdatePlacement(mouseRay);
     }
 
     public bool StartZonePlacement(ZoneType type)
@@ -486,24 +455,6 @@ public class BuildController : MonoBehaviour
             return Vector2.zero;
 
         return Mouse.current.position.ReadValue();
-    }
-
-    private void HandleDoorInput(Mouse mouse)
-    {
-        if (mouse.leftButton.wasPressedThisFrame &&
-            !IsPointerOverBuildUI())
-        {
-            doorHandler.TryPlace();
-        }
-    }
-
-    private void HandleWallMountedInput(Mouse mouse)
-    {
-        if (mouse.leftButton.wasPressedThisFrame &&
-            !IsPointerOverBuildUI())
-        {
-            wallMountedHandler.TryPlace();
-        }
     }
 
     private bool IsPointerOverBuildUI()
