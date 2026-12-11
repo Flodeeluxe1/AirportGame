@@ -463,7 +463,6 @@ public class BuildingSelectionController : MonoBehaviour
         queryController?.UpdateDragSelection(
             dragStartGridPosition,
             dragCurrentGridPosition,
-            deleteSelectionMode,
             selectedPipelineCells);
     }
 
