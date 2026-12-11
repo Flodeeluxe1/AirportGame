@@ -420,7 +420,11 @@ public class DoorPlacementHandler : IPlacementHandler
 
         // Release the replaced wall segments from edge occupancy.
         foreach (GridEdge edge in previewEdges)
-            edgeOccupancy.Release(edge);
+        {
+            BuildingWorldMutationService.ReleaseEdgeOccupancy(
+                edgeOccupancy,
+                edge);
+        }
 
         foreach (GameObject wall in wallsToRemove)
         {
