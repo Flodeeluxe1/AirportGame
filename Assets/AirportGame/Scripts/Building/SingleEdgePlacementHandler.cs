@@ -393,7 +393,9 @@ public sealed class SingleEdgePlacementHandler : IPlacementHandler
         for (int i = 0; i < fencesToReplace.Count; i++)
         {
             GameObject fence = fencesToReplace[i];
-            edgeOccupancy.ReleaseBuilding(fence);
+            BuildingWorldMutationService.ReleaseEdgeBuilding(
+                fence,
+                edgeOccupancy);
             Object.Destroy(fence);
         }
 
