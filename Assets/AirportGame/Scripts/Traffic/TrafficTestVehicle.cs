@@ -241,6 +241,10 @@ public class TrafficTestVehicle : MonoBehaviour
             intersectionManager = FindAnyObjectByType<IntersectionManager>();
         }
 
+        intersectionAgent = new RoadIntersectionAgent(
+            this, intersectionManager, roadNetwork, gridManager,
+            intersectionLookAheadModules, intersectionClearModules);
+
         currentSpeed = speed;
 
         trafficFollowing = GetComponent<TrafficFollowing>();
