@@ -300,20 +300,28 @@ public class ParkingSpace : MonoBehaviour
 
     private void CleanWaitingVehicles()
     {
-        int previousCount = waitingVehicles.Count;
+        int removedCount = 0;
         bool availabilityChanged = false;
 
-        waitingVehicles.RemoveAll(
-            vehicle => vehicle == null);
+        // Iterate backwards so removing destroyed entries preserves the
+        // relative order of the remaining waiting vehicles without a
+        // RemoveAll predicate/delegate.
+        for (int i = waitingVehicles.Count - 1; i >= 0; i--)
+        {
+            if (waitingVehicles[i] != null)
+                continue;
 
-        if (waitingVehicles.Count != previousCount)
+            waitingVehicles.RemoveAt(i);
+            removedCount++;
+        }
+
+        if (removedCount > 0)
         {
             availabilityChanged = true;
 
             LogWarning(
                 $"PARKING QUEUE CLEANUP | Space: {name} | " +
-                $"Removed {previousCount - waitingVehicles.Count} " +
-                "destroyed vehicle(s).",
+                $"Removed {removedCount} destroyed vehicle(s).",
                 this);
         }
 
