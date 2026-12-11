@@ -1088,6 +1088,21 @@ public class BuildingSelectionController : MonoBehaviour
         hasValidDragStart = false;
     }
 
+    private void DeleteRoadCell(Vector2Int cell)
+    {
+        networkDeletionController?.DeleteRoadCell(cell);
+    }
+
+    private void DeleteTaxiwayCell(Vector2Int cell)
+    {
+        networkDeletionController?.DeleteTaxiwayCell(cell);
+    }
+
+    private void DeletePipelineCell(Vector2Int cell)
+    {
+        networkDeletionController?.DeletePipelineCell(cell);
+    }
+
     private void DeleteBuilding(GameObject building)
     {
         GetSelectionGridArea(
