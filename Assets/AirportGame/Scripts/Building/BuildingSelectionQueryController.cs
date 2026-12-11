@@ -108,7 +108,6 @@ public sealed class BuildingSelectionQueryController
     public void UpdateDragSelection(
         Vector2Int dragStartGridPosition,
         Vector2Int dragCurrentGridPosition,
-        bool deleteSelectionMode,
         HashSet<Vector2Int> selectedPipelineCells)
     {
         BuildingSelectionGridUtility.GetSelectionGridArea(
@@ -122,7 +121,7 @@ public sealed class BuildingSelectionQueryController
         HashSet<Vector2Int> newRoadSelection = new HashSet<Vector2Int>();
         HashSet<Vector2Int> newTaxiwaySelection = new HashSet<Vector2Int>();
 
-        PlacedBuilding[] buildings = FindObjectsByType<PlacedBuilding>();
+        PlacedBuilding[] buildings = UnityEngine.Object.FindObjectsByType<PlacedBuilding>();
         foreach (PlacedBuilding building in buildings)
         {
             if (isSelectable == null || !isSelectable(building))
