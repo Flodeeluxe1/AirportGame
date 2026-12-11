@@ -31,7 +31,8 @@ public sealed class BuildingSelectionDragInputController
     public Vector2 DragStartScreenPosition { get; private set; }
     public Vector2 DragCurrentScreenPosition { get; private set; }
     public Vector2Int DragStartGridPosition { get; private set; }
-    public Vector2Int DragCurrentGridPosition { get; private set; }
+    private Vector2Int dragCurrentGridPosition;
+    public Vector2Int dragCurrentGridPosition => dragCurrentGridPosition;
 
     public BuildingSelectionDragInputController(
         CellBuildingMoveController moveController,
@@ -82,7 +83,7 @@ public sealed class BuildingSelectionDragInputController
             DragStartGridPosition = gridStart;
 
             HasValidDragStart = hasGridStart || isWallFencePaintSelection;
-            DragCurrentGridPosition = DragStartGridPosition;
+            dragCurrentGridPosition = DragStartGridPosition;
             IsDragging = false;
 
             hideSelectionVisuals?.Invoke();
@@ -103,7 +104,7 @@ public sealed class BuildingSelectionDragInputController
                 if (tryGetGridPosition == null ||
                     !tryGetGridPosition(
                         DragCurrentScreenPosition,
-                        out DragCurrentGridPosition))
+                        out dragCurrentGridPosition))
                 {
                     return;
                 }
@@ -179,7 +180,7 @@ public sealed class BuildingSelectionDragInputController
             else if (tryGetGridPosition != null &&
                      tryGetGridPosition(
                          mouse.position.ReadValue(),
-                         out DragCurrentGridPosition))
+                         out dragCurrentGridPosition))
             {
                 updateDragSelection?.Invoke(
                     DragStartGridPosition,
