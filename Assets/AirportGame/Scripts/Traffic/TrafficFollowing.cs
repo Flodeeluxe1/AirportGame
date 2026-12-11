@@ -33,7 +33,7 @@ public sealed class TrafficFollowing : MonoBehaviour
     private VehicleAccessProfile accessProfile;
     private BoxCollider vehicleCollider;
 
-    private struct DirectedSegment
+    private struct DirectedSegment : System.IEquatable<DirectedSegment>
     {
         public Vector2Int From;
         public Vector2Int To;
@@ -44,13 +44,14 @@ public sealed class TrafficFollowing : MonoBehaviour
             To = to;
         }
 
+        public bool Equals(DirectedSegment other)
+        {
+            return From == other.From && To == other.To;
+        }
+
         public override bool Equals(object obj)
         {
-            if (!(obj is DirectedSegment))
-                return false;
-
-            DirectedSegment other = (DirectedSegment)obj;
-            return From == other.From && To == other.To;
+            return obj is DirectedSegment && Equals((DirectedSegment)obj);
         }
 
         public override int GetHashCode()
