@@ -76,8 +76,9 @@ public sealed class BuildingSelectionDragInputController
                 moveController != null &&
                 moveController.HasCellBuildingUnderMouse(DragStartScreenPosition);
 
+            Vector2Int gridStart = DragStartGridPosition;
             bool hasGridStart = tryGetGridPosition != null &&
-                tryGetGridPosition(DragStartScreenPosition, out Vector2Int gridStart);
+                tryGetGridPosition(DragStartScreenPosition, out gridStart);
             if (hasGridStart)
                 DragStartGridPosition = gridStart;
 
