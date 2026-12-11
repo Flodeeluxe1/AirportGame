@@ -11,7 +11,7 @@ public class CellPlacementHandler : IPlacementHandler
     private BuildableDefinition definition;
     private GameObject previewObject;
     private PlacementPreview placementPreview;
-    private Renderer[] previewRenderers;
+    private BoxCollider previewCollider;
 
     private Vector2Int currentGridPosition;
     private int currentRotation;
@@ -41,8 +41,8 @@ public class CellPlacementHandler : IPlacementHandler
         this.previewObject = previewObject;
         this.placementPreview = placementPreview;
 
-        previewRenderers =
-            previewObject.GetComponentsInChildren<Renderer>(true);
+        previewCollider =
+            previewObject.GetComponentInChildren<BoxCollider>(true);
 
         currentRotation = 0;
         currentGridPosition = Vector2Int.zero;
@@ -83,28 +83,11 @@ public class CellPlacementHandler : IPlacementHandler
 
         previewObject.transform.position = position;
 
-        // Find the lowest point of the actual visible model.
-        float lowestY = float.PositiveInfinity;
-
-        if (previewRenderers != null)
+        // Align the bottom of the prefab's BoxCollider with ground height.
+        if (previewCollider != null && previewCollider.enabled)
         {
-            foreach (Renderer renderer in previewRenderers)
-            {
-                if (renderer == null || !renderer.enabled)
-                    continue;
-
-                lowestY = Mathf.Min(
-                    lowestY,
-                    renderer.bounds.min.y
-                );
-            }
-        }
-
-        // Raise or lower the model only as much as necessary
-        // to bring its lowest rendered point to ground height.
-        if (!float.IsPositiveInfinity(lowestY))
-        {
-            float verticalOffset = position.y - lowestY;
+            float colliderBottomY = previewCollider.bounds.min.y;
+            float verticalOffset = position.y - colliderBottomY;
             position.y += verticalOffset;
         }
 
@@ -384,7 +367,7 @@ public class CellPlacementHandler : IPlacementHandler
         definition = null;
         previewObject = null;
         placementPreview = null;
-        previewRenderers = null;
+        previewCollider = null;
 
         currentGridPosition = Vector2Int.zero;
         currentRotation = 0;
