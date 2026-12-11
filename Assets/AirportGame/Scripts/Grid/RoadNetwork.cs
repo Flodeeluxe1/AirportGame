@@ -72,6 +72,35 @@ public class RoadNetwork : MonoBehaviour
 
             return path;
         }
+
+        /// <summary>
+        /// Returns the number of cells in the shortest path to this cell,
+        /// or zero when the cell is not reachable. Does not allocate a path list.
+        /// </summary>
+        public int GetPathLength(Vector2Int cell)
+        {
+            if (roots.Contains(cell))
+                return 1;
+
+            if (!nextCells.ContainsKey(cell))
+                return 0;
+
+            int length = 1;
+            Vector2Int current = cell;
+            int remainingSteps = nextCells.Count + 1;
+
+            while (!roots.Contains(current))
+            {
+                if (remainingSteps-- <= 0 ||
+                    !nextCells.TryGetValue(current, out Vector2Int next))
+                    return 0;
+
+                current = next;
+                length++;
+            }
+
+            return length;
+        }
     }
 
     private static readonly Vector2Int North = new Vector2Int(0, 2);
