@@ -377,8 +377,12 @@ public class BuildController : MonoBehaviour
         if (zonePlacementController == null || mainCamera == null)
             return;
 
-        Ray ray = mainCamera.ScreenPointToRay(GetMousePosition());
-        if (!Physics.Raycast(ray, out RaycastHit hit, 1000f, groundLayer))
+        if (!BuildGroundRaycaster.TryGetHit(
+                mainCamera,
+                GetMousePosition(),
+                groundLayer,
+                out _,
+                out RaycastHit hit))
         {
             zonePlacementController.ClearPointerPosition();
             return;
@@ -463,13 +467,12 @@ public class BuildController : MonoBehaviour
             return false;
         }
 
-        Ray ray = mainCamera.ScreenPointToRay(screenPosition);
-
-        if (!Physics.Raycast(
-                ray,
-                out RaycastHit hit,
-                1000f,
-                groundLayer))
+        if (!BuildGroundRaycaster.TryGetHit(
+                mainCamera,
+                screenPosition,
+                groundLayer,
+                out Ray ray,
+                out RaycastHit hit))
         {
             return false;
         }
