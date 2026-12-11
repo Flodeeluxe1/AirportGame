@@ -371,9 +371,6 @@ public class TaxiwayPlacementHandler : IPlacementHandler
             return false;
 
         // Rotation 0 runs along Z; rotation 90 runs along X.
-        Vector2Int taxiwayAxis = rotation == 0
-            ? Vector2Int.up
-            : Vector2Int.right;
         Vector2Int lateralAxis = rotation == 0
             ? Vector2Int.right
             : Vector2Int.up;
