@@ -1303,47 +1303,22 @@ public class TrafficTestVehicle : MonoBehaviour
             if (HandleIntersectionControl())
                 return;
 
-            Vector3 targetPosition =
-                smoothedMovementWaypoints[currentSmoothedWaypointIndex];
-
-            Vector3 offset = targetPosition - transform.position;
-            offset.y = 0f;
-            float distance = offset.magnitude;
-
-            if (distance <= 0.01f)
-            {
-                transform.position = targetPosition;
-                currentSmoothedWaypointIndex++;
-                continue;
-            }
-
             if (movementSpeed <= 0.001f)
                 return;
 
-            float timeToTarget = distance / movementSpeed;
-            float segmentTime = Mathf.Min(remainingTime, timeToTarget);
-            float travelDistance = movementSpeed * segmentTime;
+            Vector3 targetPosition =
+                smoothedMovementWaypoints[currentSmoothedWaypointIndex];
 
-            Quaternion targetRotation = Quaternion.LookRotation(
-                offset.normalized,
-                Vector3.up);
-
-            transform.rotation = Quaternion.Slerp(
-                transform.rotation,
-                targetRotation,
-                Mathf.Clamp01(rotationSpeed * segmentTime));
-
-            if (segmentTime >= timeToTarget)
+            if (RoadVehicleMovementUtility.AdvanceTowardsWaypoint(
+                    transform,
+                    targetPosition,
+                    movementSpeed,
+                    rotationSpeed,
+                    0.01f,
+                    ref remainingTime))
             {
-                transform.position = targetPosition;
                 currentSmoothedWaypointIndex++;
             }
-            else
-            {
-                transform.position += offset.normalized * travelDistance;
-            }
-
-            remainingTime -= segmentTime;
         }
 
         if (currentSmoothedWaypointIndex >= smoothedMovementWaypoints.Count)
