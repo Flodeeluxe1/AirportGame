@@ -67,4 +67,28 @@ public static class BuildingWorldMutationService
 
         edgeOccupancy.Occupy(edge, building);
     }
+
+    public static void RegisterFoundationBoundaryWall(
+        GameObject wall,
+        PlacedBuilding placedWall,
+        EdgeOccupancy edgeOccupancy,
+        BuildableDefinition definition,
+        GridEdge edge,
+        FoundationBoundaryOwnership boundaryOwnership)
+    {
+        if (wall == null || placedWall == null || edgeOccupancy == null)
+            return;
+
+        placedWall.InitializeEdge(
+            definition,
+            edge.cell,
+            1,
+            edge.direction);
+
+        edgeOccupancy.Occupy(edge, wall);
+
+        if (boundaryOwnership != null)
+            boundaryOwnership.RegisterBoundaryObject(wall);
+    }
+
 }
