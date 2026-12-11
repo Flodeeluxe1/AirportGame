@@ -87,11 +87,7 @@ public class BusController : MonoBehaviour
     private float stopTimeRemaining;
     private bool routeInitialized;
     private int routeTopologyVersion = -1;
-    private bool waitingForIntersection;
-    private bool hasIntersectionReservation;
-    private Vector2Int requestedIntersection;
-    private Vector2Int reservedIntersection;
-    private int reservedIntersectionPathIndex = -1;
+    private RoadIntersectionAgent intersectionAgent;
 
     public event Action<BusController, PlacedBuilding> StopReached;
     public event Action<BusController> JourneyCompleted;
@@ -374,6 +370,13 @@ public class BusController : MonoBehaviour
         roadNetwork = FindAnyObjectByType<RoadNetwork>();
         gridManager = FindAnyObjectByType<GridManager>();
         intersectionManager = FindAnyObjectByType<IntersectionManager>();
+        intersectionAgent = new RoadIntersectionAgent(
+            this,
+            intersectionManager,
+            roadNetwork,
+            gridManager,
+            intersectionLookAheadModules,
+            intersectionClearModules);
 
         trafficFollowing = GetComponent<TrafficFollowing>();
         if (trafficFollowing == null)
@@ -482,7 +485,7 @@ public class BusController : MonoBehaviour
 
             currentSpeed = trafficFollowing.GetFollowingSpeed(
                 movementSpeed, currentSpeed, route,
-                roadNetwork, gridManager, hasIntersectionReservation,
+                roadNetwork, gridManager, intersectionAgent != null && intersectionAgent.OwnsCurrentReservation(),
                 out float followingDistance);
 
             debugBlockingCollider = "None";
@@ -634,76 +637,10 @@ public class BusController : MonoBehaviour
 
     private bool ShouldWaitForIntersection()
     {
-        if (intersectionManager == null || pathIndex >= route.Count)
+        if (pathIndex >= route.Count || intersectionAgent == null)
             return false;
 
-        if (hasIntersectionReservation)
-        {
-            if (pathIndex >= reservedIntersectionPathIndex +
-                             Mathf.Max(1, intersectionClearModules))
-            {
-                intersectionManager.Release(reservedIntersection, this);
-                hasIntersectionReservation = false;
-                reservedIntersectionPathIndex = -1;
-            }
-            else
-            {
-                return false;
-            }
-        }
-
-        int nextIntersectionIndex = -1;
-        Vector2Int nextIntersection = Vector2Int.zero;
-
-        for (int i = pathIndex; i < route.Count; i++)
-        {
-            Vector2Int anchor = roadNetwork.GetRoadAnchor(route[i]);
-            if (!roadNetwork.IsIntersection(anchor))
-                continue;
-            nextIntersectionIndex = i;
-            nextIntersection = anchor;
-            break;
-        }
-
-        if (nextIntersectionIndex < 0)
-        {
-            if (waitingForIntersection)
-            {
-                intersectionManager.CancelRequest(this);
-                waitingForIntersection = false;
-            }
-            return false;
-        }
-
-        int holdingIndex = Mathf.Max(
-            0, nextIntersectionIndex -
-               Mathf.Max(0, intersectionLookAheadModules));
-
-        if (pathIndex < holdingIndex)
-            return false;
-
-        if (waitingForIntersection &&
-            requestedIntersection != nextIntersection)
-        {
-            intersectionManager.CancelRequest(this);
-            waitingForIntersection = false;
-        }
-
-        if (!waitingForIntersection)
-        {
-            requestedIntersection = nextIntersection;
-            waitingForIntersection = true;
-            intersectionManager.RequestEntry(nextIntersection, this);
-        }
-
-        if (!intersectionManager.HasReservation(nextIntersection, this))
-            return true;
-
-        reservedIntersection = nextIntersection;
-        reservedIntersectionPathIndex = nextIntersectionIndex;
-        hasIntersectionReservation = true;
-        waitingForIntersection = false;
-        return false;
+        return intersectionAgent.ShouldHold(route, pathIndex);
     }
 
     private void InitializeSmoothedMovementPath()
@@ -820,8 +757,9 @@ public class BusController : MonoBehaviour
 
     private void OnDisable()
     {
-        if (intersectionManager != null)
-            intersectionManager.CancelRequest(this);
+        if (intersectionAgent != null)
+            intersectionAgent.ReleaseAll();
+
         if (trafficFollowing != null)
             trafficFollowing.enabled = false;
     }
