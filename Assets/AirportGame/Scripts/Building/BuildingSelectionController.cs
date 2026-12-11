@@ -164,8 +164,14 @@ public class BuildingSelectionController : MonoBehaviour
 
         wallFencePaintController = new BuildingSelectionWallFencePaintController(
             GetFirstSelectableBuildingAtScreenPosition,
-            building => building != null && !selectedObjects.Contains(building.gameObject) &&
-                AddWallFencePaintSelection(building),
+            building =>
+            {
+                if (building == null || selectedObjects.Contains(building.gameObject))
+                    return false;
+
+                selectedObjects.Add(building.gameObject);
+                return true;
+            },
             building => selectedObjects.Remove(building));
     }
 
@@ -401,7 +407,7 @@ public class BuildingSelectionController : MonoBehaviour
             }
             else if (isWallFencePaintSelection)
             {
-                if (UpdateWallFencePaintPath(
+                if (wallFencePaintController.UpdatePath(
                         dragCurrentScreenPosition,
                         mouse.position.ReadValue()))
                 {
