@@ -1303,9 +1303,6 @@ public class TrafficTestVehicle : MonoBehaviour
             if (HandleIntersectionControl())
                 return;
 
-            if (movementSpeed <= 0.001f)
-                return;
-
             Vector3 targetPosition =
                 smoothedMovementWaypoints[currentSmoothedWaypointIndex];
 
@@ -1318,6 +1315,10 @@ public class TrafficTestVehicle : MonoBehaviour
                     ref remainingTime))
             {
                 currentSmoothedWaypointIndex++;
+            }
+            else if (movementSpeed <= 0.001f)
+            {
+                return;
             }
         }
 
