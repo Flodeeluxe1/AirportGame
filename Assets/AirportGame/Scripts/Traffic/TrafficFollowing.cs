@@ -33,6 +33,54 @@ public sealed class TrafficFollowing : MonoBehaviour
     private VehicleAccessProfile accessProfile;
     private BoxCollider vehicleCollider;
 
+    private struct DirectedSegment
+    {
+        public Vector2Int From;
+        public Vector2Int To;
+
+        public DirectedSegment(Vector2Int from, Vector2Int to)
+        {
+            From = from;
+            To = to;
+        }
+
+        public override bool Equals(object obj)
+        {
+            if (!(obj is DirectedSegment))
+                return false;
+
+            DirectedSegment other = (DirectedSegment)obj;
+            return From == other.From && To == other.To;
+        }
+
+        public override int GetHashCode()
+        {
+            unchecked
+            {
+                return (From.GetHashCode() * 397) ^ To.GetHashCode();
+            }
+        }
+    }
+
+    private struct RouteSegment
+    {
+        public Vector3 Start;
+        public Vector3 Direction;
+        public float Length;
+        public float CumulativeStart;
+        public DirectedSegment Key;
+    }
+
+    // Route geometry is rebuilt only when the route, network, grid or road
+    // topology changes. Following checks then reuse world-space segments.
+    private Vector2Int[] cachedRouteCells = new Vector2Int[0];
+    private List<RouteSegment> cachedSegments = new List<RouteSegment>();
+    private HashSet<DirectedSegment> cachedDirectedSegments =
+        new HashSet<DirectedSegment>();
+    private RoadNetwork cachedRoadNetwork;
+    private GridManager cachedGridManager;
+    private int cachedTopologyVersion = -1;
+
     public float CurrentSpeed { get; private set; }
     internal VehicleAccessProfile AccessProfile => accessProfile;
     internal bool IsStationaryForGate =>
@@ -225,18 +273,17 @@ public sealed class TrafficFollowing : MonoBehaviour
         currentRoute = route;
         roadNetwork = network;
         gridManager = grid;
+        EnsureRouteCache();
+
         followingDistance = float.PositiveInfinity;
         LastRayDistance = 0f;
 
         float targetSpeed = Mathf.Max(0f, desiredSpeed);
 
         if (!skipFollowing &&
-            route != null &&
-            route.Count >= 2 &&
-            roadNetwork != null &&
-            gridManager != null &&
-            TryGetRouteProgress(route, transform.position, transform.forward,
-                out float ownProgress, out Vector3 ownDirection, out _))
+            cachedSegments.Count > 0 &&
+            TryGetRouteProgress(transform.position, transform.forward,
+                out float ownProgress, out Vector3 ownDirection, out _, out _))
         {
             foreach (TrafficFollowing other in ActiveVehicles)
             {
@@ -247,8 +294,11 @@ public sealed class TrafficFollowing : MonoBehaviour
                     other.currentRoute.Count < 2)
                     continue;
 
-                if (!TryGetLeaderProgressOnRoute(
-                        other, route,
+                other.EnsureRouteCache();
+
+                if (other.cachedSegments.Count == 0 ||
+                    !TryGetLeaderProgressOnRoute(
+                        other,
                         out float leaderProgress,
                         out Vector3 leaderDirection))
                     continue;
@@ -306,59 +356,48 @@ public sealed class TrafficFollowing : MonoBehaviour
 
     private bool TryGetLeaderProgressOnRoute(
         TrafficFollowing leader,
-        IReadOnlyList<Vector2Int> followerRoute,
         out float leaderProgress,
         out Vector3 leaderDirection)
     {
         leaderProgress = 0f;
         leaderDirection = Vector3.zero;
-        if (leader == null || leader.currentRoute == null)
+        if (leader == null || leader.cachedSegments.Count == 0)
             return false;
 
         float bestDistanceSqr = float.PositiveInfinity;
         bool found = false;
-        float cumulativeDistance = 0f;
 
-        for (int i = 0; i < followerRoute.Count - 1; i++)
+        for (int i = 0; i < cachedSegments.Count; i++)
         {
-            Vector3 a = GetCellPosition(followerRoute[i]);
-            Vector3 b = GetCellPosition(followerRoute[i + 1]);
-            Vector3 segment = b - a;
-            segment.y = 0f;
-            float length = segment.magnitude;
-            if (length <= 0.001f)
+            RouteSegment segment = cachedSegments[i];
+            if (!leader.cachedDirectedSegments.Contains(segment.Key))
                 continue;
 
-            if (!ContainsDirectedSegment(leader.currentRoute,
-                    followerRoute[i], followerRoute[i + 1]))
-            {
-                cumulativeDistance += length;
-                continue;
-            }
-
-            Vector3 toLeader = leader.transform.position - a;
+            Vector3 toLeader = leader.transform.position - segment.Start;
             toLeader.y = 0f;
-            float t = Mathf.Clamp01(Vector3.Dot(toLeader, segment) /
-                                    (length * length));
-            Vector3 closest = a + segment * t;
+            float t = Mathf.Clamp01(
+                Vector3.Dot(toLeader, segment.Direction) / segment.Length);
+
+            Vector3 closest =
+                segment.Start + segment.Direction * (t * segment.Length);
+
             Vector3 offset = leader.transform.position - closest;
             offset.y = 0f;
             float distanceSqr = offset.sqrMagnitude;
 
-            Vector3 direction = segment / length;
             float headingAgreement = Vector3.Dot(
-                leader.transform.forward.normalized, direction);
+                leader.transform.forward.normalized,
+                segment.Direction);
 
             if (headingAgreement >= 0.35f &&
                 distanceSqr < bestDistanceSqr)
             {
                 bestDistanceSqr = distanceSqr;
-                leaderProgress = cumulativeDistance + t * length;
-                leaderDirection = direction;
+                leaderProgress =
+                    segment.CumulativeStart + t * segment.Length;
+                leaderDirection = segment.Direction;
                 found = true;
             }
-
-            cumulativeDistance += length;
         }
 
         return found &&
@@ -366,55 +405,55 @@ public sealed class TrafficFollowing : MonoBehaviour
     }
 
     private bool TryGetRouteProgress(
-        IReadOnlyList<Vector2Int> route,
         Vector3 position,
         Vector3 forward,
         out float progress,
         out Vector3 routeDirection,
-        out float distanceToRoute)
+        out float distanceToRoute,
+        out int nearestSegmentIndex)
     {
         progress = 0f;
         routeDirection = Vector3.zero;
         distanceToRoute = float.PositiveInfinity;
+        nearestSegmentIndex = -1;
         float bestDistanceSqr = float.PositiveInfinity;
-        float cumulativeDistance = 0f;
         bool found = false;
 
-        for (int i = 0; i < route.Count - 1; i++)
+        for (int i = 0; i < cachedSegments.Count; i++)
         {
-            Vector3 a = GetCellPosition(route[i]);
-            Vector3 b = GetCellPosition(route[i + 1]);
-            Vector3 segment = b - a;
-            segment.y = 0f;
-            float length = segment.magnitude;
-            if (length <= 0.001f)
-                continue;
-
-            Vector3 toPosition = position - a;
+            RouteSegment segment = cachedSegments[i];
+            Vector3 toPosition = position - segment.Start;
             toPosition.y = 0f;
-            float t = Mathf.Clamp01(Vector3.Dot(toPosition, segment) /
-                                    (length * length));
-            Vector3 closest = a + segment * t;
+
+            float t = Mathf.Clamp01(
+                Vector3.Dot(toPosition, segment.Direction) / segment.Length);
+
+            Vector3 closest =
+                segment.Start + segment.Direction * (t * segment.Length);
+
             Vector3 offset = position - closest;
             offset.y = 0f;
             float distanceSqr = offset.sqrMagnitude;
+
             float headingAgreement = Vector3.Dot(
-                forward.normalized, segment / length);
+                forward.normalized,
+                segment.Direction);
 
             if (headingAgreement >= -0.25f &&
                 distanceSqr < bestDistanceSqr)
             {
                 bestDistanceSqr = distanceSqr;
-                progress = cumulativeDistance + t * length;
-                routeDirection = segment / length;
+                progress =
+                    segment.CumulativeStart + t * segment.Length;
+                routeDirection = segment.Direction;
+                nearestSegmentIndex = i;
                 found = true;
             }
-
-            cumulativeDistance += length;
         }
 
         distanceToRoute = Mathf.Sqrt(bestDistanceSqr);
-        return found && bestDistanceSqr <= routeMatchTolerance * routeMatchTolerance;
+        return found &&
+               bestDistanceSqr <= routeMatchTolerance * routeMatchTolerance;
     }
 
     /// <summary>
@@ -461,25 +500,7 @@ public sealed class TrafficFollowing : MonoBehaviour
         return true;
     }
 
-    private Vector3 GetCellPosition(Vector2Int cell)
-    {
-        Vector3 position = roadNetwork.GetRoadCenterWorldPosition(
-            cell, gridManager);
-        position.y = 0f;
-        return position;
-    }
+    
 
-    private static bool ContainsDirectedSegment(
-        IReadOnlyList<Vector2Int> route,
-        Vector2Int from,
-        Vector2Int to)
-    {
-        for (int i = 0; i < route.Count - 1; i++)
-        {
-            if (route[i] == from && route[i + 1] == to)
-                return true;
-        }
-
-        return false;
-    }
+    
 }
