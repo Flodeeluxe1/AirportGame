@@ -277,7 +277,6 @@ public class BuildingSelectionController : MonoBehaviour
             hasValidDragStart &&
             !mouseDownOnCellBuilding)
         {
-            Vector2 previousScreenPosition = dragCurrentScreenPosition;
             dragCurrentScreenPosition = mouse.position.ReadValue();
 
             if (!wallFenceGestureController.IsActive &&
@@ -307,7 +306,7 @@ public class BuildingSelectionController : MonoBehaviour
 
             if (isDragging)
             {
-                if (isWallFencePaintSelection)
+                if (wallFenceGestureController.IsActive)
                 {
                     wallFenceGestureController.UpdatePath(dragCurrentScreenPosition);
                 }
