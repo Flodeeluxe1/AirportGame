@@ -68,22 +68,12 @@ public class BuildingSelectionController : MonoBehaviour
     private BuildingSelectionNetworkDeletionController networkDeletionController;
     private BuildingSelectionBuildingDeletionController buildingDeletionController;
 
-    private bool isDragging;
-    private bool hasValidDragStart;
-    private bool mouseDownOnCellBuilding;
     private bool deleteSelectionMode;
+    private BuildingSelectionDragInputController dragInputController;
     private BuildingSelectionWallFenceGestureController wallFenceGestureController;
     private BuildingSelectionWallFencePaintController wallFencePaintController;
     private BuildingSelectionQueryController queryController;
     private BuildingSelectionInputGuard inputGuard;
-
-    private Vector2 dragStartScreenPosition;
-    private Vector2 dragCurrentScreenPosition;
-
-    private Vector2Int dragStartGridPosition;
-    private Vector2Int dragCurrentGridPosition;
-
-    private const float DRAG_THRESHOLD = 8f;
 
     private void Awake()
     {
@@ -205,6 +195,18 @@ public class BuildingSelectionController : MonoBehaviour
             wallFencePaintController,
             RefreshHighlights,
             HideSelectionVisuals);
+
+        dragInputController = new BuildingSelectionDragInputController(
+            moveController,
+            wallFenceGestureController,
+            TryGetGridPositionFromMouse,
+            screenPosition => queryController?.HandleSingleSelection(screenPosition),
+            (start, current) => queryController?.UpdateDragSelection(
+                start, current, selectedPipelineCells),
+            UpdateSelectionVisuals,
+            HideSelectionVisuals,
+            ClearSelection,
+            DeleteSelectedBuildings);
     }
 
     public void BeginDeleteSelectionMode()
@@ -213,9 +215,7 @@ public class BuildingSelectionController : MonoBehaviour
             buildController.CancelBuilding();
 
         deleteSelectionMode = true;
-        isDragging = false;
-        hasValidDragStart = false;
-        mouseDownOnCellBuilding = false;
+        ResetDragInputState();
 
         ClearSelection();
 
@@ -227,9 +227,7 @@ public class BuildingSelectionController : MonoBehaviour
 
     private void ResetDragInputState()
     {
-        isDragging = false;
-        hasValidDragStart = false;
-        mouseDownOnCellBuilding = false;
+        dragInputController?.ResetDragInputState();
     }
 
     private void Update()
@@ -237,147 +235,7 @@ public class BuildingSelectionController : MonoBehaviour
         if (inputGuard != null && inputGuard.ShouldSkipSelectionUpdate())
             return;
 
-        Keyboard keyboard = Keyboard.current;
-        Mouse mouse = Mouse.current;
-        if (keyboard == null || mouse == null)
-            return;
-
-        if (mouse.leftButton.wasPressedThisFrame)
-        {
-            dragStartScreenPosition = mouse.position.ReadValue();
-            dragCurrentScreenPosition = dragStartScreenPosition;
-
-            bool isWallFencePaintSelection =
-                wallFenceGestureController != null &&
-                wallFenceGestureController.Begin(dragStartScreenPosition);
-
-            mouseDownOnCellBuilding =
-                !isWallFencePaintSelection &&
-                moveController != null &&
-                moveController.HasCellBuildingUnderMouse(
-                    dragStartScreenPosition
-                );
-
-            bool hasGridStart = TryGetGridPositionFromMouse(
-                dragStartScreenPosition,
-                out dragStartGridPosition
-            );
-
-            hasValidDragStart = hasGridStart || isWallFencePaintSelection;
-            dragCurrentGridPosition = dragStartGridPosition;
-            isDragging = false;
-
-            HideSelectionVisuals();
-
-            if (mouseDownOnCellBuilding)
-                return;
-        }
-
-        if (mouse.leftButton.isPressed &&
-            hasValidDragStart &&
-            !mouseDownOnCellBuilding)
-        {
-            dragCurrentScreenPosition = mouse.position.ReadValue();
-
-            if (!wallFenceGestureController.IsActive &&
-                !TryGetGridPositionFromMouse(
-                    dragCurrentScreenPosition,
-                    out dragCurrentGridPosition))
-            {
-                return;
-            }
-
-            if (!isDragging)
-            {
-                float distance = Vector2.Distance(
-                    dragStartScreenPosition,
-                    dragCurrentScreenPosition
-                );
-
-                if (distance >= DRAG_THRESHOLD)
-                {
-                    isDragging = true;
-                    ClearSelection();
-
-                    if (wallFenceGestureController.IsActive)
-                        wallFenceGestureController.AddStartingBuilding();
-                }
-            }
-
-            if (isDragging)
-            {
-                if (wallFenceGestureController.IsActive)
-                {
-                    wallFenceGestureController.UpdatePath(dragCurrentScreenPosition);
-                }
-                else
-                {
-                    UpdateDragSelection();
-                    UpdateSelectionVisuals();
-                }
-            }
-        }
-
-        if (mouse.leftButton.wasReleasedThisFrame)
-        {
-            if (mouseDownOnCellBuilding)
-            {
-                if (moveController != null && moveController.IsMoving)
-                {
-                    mouseDownOnCellBuilding = false;
-                    return;
-                }
-
-                HandleSingleSelection();
-                mouseDownOnCellBuilding = false;
-                return;
-            }
-
-            if (!hasValidDragStart)
-            {
-                isDragging = false;
-                HideSelectionVisuals();
-                return;
-            }
-
-            if (!isDragging)
-            {
-                HandleSingleSelection();
-            }
-            else if (wallFenceGestureController.IsActive)
-            {
-                wallFenceGestureController.Finish(mouse.position.ReadValue());
-            }
-            else if (TryGetGridPositionFromMouse(
-                         mouse.position.ReadValue(),
-                         out dragCurrentGridPosition))
-            {
-                UpdateDragSelection();
-                UpdateSelectionVisuals();
-            }
-
-            isDragging = false;
-            wallFenceGestureController?.Reset();
-        }
-
-        if (keyboard.deleteKey.wasPressedThisFrame ||
-            keyboard.backspaceKey.wasPressedThisFrame)
-        {
-            DeleteSelectedBuildings();
-        }
-    }
-
-    private void HandleSingleSelection()
-    {
-        queryController?.HandleSingleSelection(Mouse.current.position.ReadValue());
-    }
-
-    private void UpdateDragSelection()
-    {
-        queryController?.UpdateDragSelection(
-            dragStartGridPosition,
-            dragCurrentGridPosition,
-            selectedPipelineCells);
+        dragInputController?.Update();
     }
 
     private PlacedBuilding GetFirstSelectableBuildingAtScreenPosition(
@@ -554,6 +412,8 @@ public class BuildingSelectionController : MonoBehaviour
         int selectionWidth = 0;
         int selectionDepth = 0;
 
+        bool isDragging = dragInputController != null &&
+            dragInputController.IsDragging;
         if (isDragging || deleteSelectionMode)
         {
             GetSelectionGridArea(
@@ -629,8 +489,7 @@ public class BuildingSelectionController : MonoBehaviour
         {
             ClearSelection();
             HideSelectionVisuals();
-            isDragging = false;
-            hasValidDragStart = false;
+            dragInputController?.ResetAfterDeletion();
             deleteSelectionMode = false;
             return;
         }
@@ -681,8 +540,7 @@ public class BuildingSelectionController : MonoBehaviour
 
         ClearSelection();
         HideSelectionVisuals();
-        isDragging = false;
-        hasValidDragStart = false;
+        dragInputController?.ResetAfterDeletion();
     }
 
     private void DeleteRoadCell(Vector2Int cell)
@@ -733,8 +591,12 @@ public class BuildingSelectionController : MonoBehaviour
         out int depth)
     {
         BuildingSelectionGridUtility.GetSelectionGridArea(
-            dragStartGridPosition,
-            dragCurrentGridPosition,
+            dragInputController != null
+                ? dragInputController.DragStartGridPosition
+                : Vector2Int.zero,
+            dragInputController != null
+                ? dragInputController.DragCurrentGridPosition
+                : Vector2Int.zero,
             out origin,
             out width,
             out depth);
