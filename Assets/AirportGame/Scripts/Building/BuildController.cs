@@ -33,6 +33,7 @@ public class BuildController : MonoBehaviour
     private bool isBuilding;
 
     private BuildCellDragController cellDragController;
+    private BuildZoneInputController zoneInputController;
 
     public bool IsBuilding =>
         isBuilding ||
@@ -154,6 +155,8 @@ public class BuildController : MonoBehaviour
             ZoneManager zoneManager = FindAnyObjectByType<ZoneManager>();
             zonePlacementController.Initialize(zoneManager, gridManager);
         }
+
+        InitializeZoneInputController();
     }
 
     private void Update()
@@ -167,33 +170,9 @@ public class BuildController : MonoBehaviour
         if (keyboard == null || mouse == null)
             return;
 
-        if (zonePlacementController != null && zonePlacementController.IsActive)
+        if (zoneInputController != null &&
+            zoneInputController.HandleInput(mouse, keyboard))
         {
-            if (mouse.rightButton.wasPressedThisFrame ||
-                keyboard.escapeKey.wasPressedThisFrame)
-            {
-                CancelBuilding();
-                return;
-            }
-
-            UpdateZonePlacementPosition();
-
-            if (mouse.leftButton.wasPressedThisFrame &&
-                !IsPointerOverBuildUI())
-            {
-                if (zonePlacementController.IsRemovalMode)
-                    zonePlacementController.TryRemoveZoneAtCurrentCell();
-                else
-                    zonePlacementController.BeginArea();
-            }
-
-            // Always complete a drag, even if the pointer moved over the UI.
-            if (!zonePlacementController.IsRemovalMode &&
-                mouse.leftButton.wasReleasedThisFrame)
-            {
-                zonePlacementController.EndArea();
-            }
-
             return;
         }
 
@@ -352,6 +331,7 @@ public class BuildController : MonoBehaviour
 
         ZoneManager zoneManager = FindAnyObjectByType<ZoneManager>();
         zonePlacementController.Initialize(zoneManager, gridManager);
+        InitializeZoneInputController();
         return zonePlacementController.BeginPlacement(type);
     }
 
@@ -370,26 +350,24 @@ public class BuildController : MonoBehaviour
 
         ZoneManager zoneManager = FindAnyObjectByType<ZoneManager>();
         zonePlacementController.Initialize(zoneManager, gridManager);
+        InitializeZoneInputController();
         return zonePlacementController.BeginRemoval();
     }
 
-    private void UpdateZonePlacementPosition()
+    private void InitializeZoneInputController()
     {
-        if (zonePlacementController == null || mainCamera == null)
-            return;
-
-        if (!BuildGroundRaycaster.TryGetHit(
-                mainCamera,
-                GetMousePosition(),
-                groundLayer,
-                out _,
-                out RaycastHit hit))
+        if (zonePlacementController == null)
         {
-            zonePlacementController.ClearPointerPosition();
+            zoneInputController = null;
             return;
         }
 
-        zonePlacementController.UpdatePlacement(hit.point);
+        zoneInputController = new BuildZoneInputController(
+            zonePlacementController,
+            mainCamera,
+            groundLayer,
+            IsPointerOverBuildUI,
+            CancelBuilding);
     }
 
     public void StartBuilding(
