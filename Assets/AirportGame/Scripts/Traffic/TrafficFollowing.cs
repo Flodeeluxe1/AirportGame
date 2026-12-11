@@ -284,7 +284,7 @@ public sealed class TrafficFollowing : MonoBehaviour
         if (!skipFollowing &&
             cachedSegments.Count > 0 &&
             TryGetRouteProgress(transform.position, transform.forward,
-                out float ownProgress, out Vector3 ownDirection, out _, out _))
+                out float ownProgress, out Vector3 ownDirection, out _, out int ownSegmentIndex))
         {
             foreach (TrafficFollowing other in ActiveVehicles)
             {
@@ -300,6 +300,7 @@ public sealed class TrafficFollowing : MonoBehaviour
                 if (other.cachedSegments.Count == 0 ||
                     !TryGetLeaderProgressOnRoute(
                         other,
+                        ownSegmentIndex,
                         out float leaderProgress,
                         out Vector3 leaderDirection))
                     continue;
@@ -432,6 +433,7 @@ public sealed class TrafficFollowing : MonoBehaviour
 
     private bool TryGetLeaderProgressOnRoute(
         TrafficFollowing leader,
+        int firstSegmentIndex,
         out float leaderProgress,
         out Vector3 leaderDirection)
     {
@@ -443,7 +445,9 @@ public sealed class TrafficFollowing : MonoBehaviour
         float bestDistanceSqr = float.PositiveInfinity;
         bool found = false;
 
-        for (int i = 0; i < cachedSegments.Count; i++)
+        for (int i = Mathf.Max(0, firstSegmentIndex);
+             i < cachedSegments.Count;
+             i++)
         {
             RouteSegment segment = cachedSegments[i];
             if (!leader.cachedDirectedSegments.Contains(segment.Key))
