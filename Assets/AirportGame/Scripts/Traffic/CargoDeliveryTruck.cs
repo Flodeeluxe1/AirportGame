@@ -1400,50 +1400,25 @@ public class CargoDeliveryTruck : MonoBehaviour
             if (HandleIntersectionControl())
                 return;
 
-            Vector3 targetPosition =
-                smoothedMovementWaypoints[currentSmoothedWaypointIndex];
-
-            Vector3 offset = targetPosition - transform.position;
-            offset.y = 0f;
-            float distance = offset.magnitude;
-
-            if (distance <= 0.03f)
-            {
-                transform.position = targetPosition;
-                currentSmoothedWaypointIndex++;
-                continue;
-            }
-
             if (trafficAwareSpeed <= 0.001f)
             {
                 currentSpeed = 0f;
                 return;
             }
 
-            float timeToTarget = distance / trafficAwareSpeed;
-            float segmentTime = Mathf.Min(remainingTime, timeToTarget);
-            float travelDistance = trafficAwareSpeed * segmentTime;
+            Vector3 targetPosition =
+                smoothedMovementWaypoints[currentSmoothedWaypointIndex];
 
-            Quaternion targetRotation = Quaternion.LookRotation(
-                offset.normalized,
-                Vector3.up);
-
-            transform.rotation = Quaternion.Slerp(
-                transform.rotation,
-                targetRotation,
-                Mathf.Clamp01(rotationSpeed * segmentTime));
-
-            if (segmentTime >= timeToTarget)
+            if (RoadVehicleMovementUtility.AdvanceTowardsWaypoint(
+                    transform,
+                    targetPosition,
+                    trafficAwareSpeed,
+                    rotationSpeed,
+                    0.03f,
+                    ref remainingTime))
             {
-                transform.position = targetPosition;
                 currentSmoothedWaypointIndex++;
             }
-            else
-            {
-                transform.position += offset.normalized * travelDistance;
-            }
-
-            remainingTime -= segmentTime;
         }
 
         if (currentSmoothedWaypointIndex >= smoothedMovementWaypoints.Count)
