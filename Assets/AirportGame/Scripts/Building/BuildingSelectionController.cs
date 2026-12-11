@@ -52,17 +52,7 @@ public class BuildingSelectionController : MonoBehaviour
     [SerializeField]
     private Color selectionBorderColor = new Color(0.1f, 0.85f, 1f, 0.9f);
 
-    private readonly List<GameObject> selectedObjects =
-        new List<GameObject>();
-
-    private readonly HashSet<Vector2Int> selectedRoadCells =
-        new HashSet<Vector2Int>();
-
-    private readonly HashSet<Vector2Int> selectedTaxiwayCells =
-        new HashSet<Vector2Int>();
-
-    private readonly HashSet<Vector2Int> selectedPipelineCells =
-        new HashSet<Vector2Int>();
+    private BuildingSelectionState selectionState;
 
     private BuildingSelectionVisualController visualController;
     private BuildingSelectionNetworkDeletionController networkDeletionController;
@@ -132,6 +122,13 @@ public class BuildingSelectionController : MonoBehaviour
             message => LogError(message));
         visualController.Initialize();
 
+        selectionState = new BuildingSelectionState(
+            roadNetwork,
+            taxiwayPrefabRuleManager,
+            ClearHighlights,
+            RefreshHighlights,
+            message => Log(message));
+
         networkDeletionController = new BuildingSelectionNetworkDeletionController(
             roadNetwork,
             gridSurface,
@@ -154,13 +151,13 @@ public class BuildingSelectionController : MonoBehaviour
             GetFirstSelectableBuildingAtScreenPosition,
             building =>
             {
-                if (building == null || selectedObjects.Contains(building.gameObject))
+                if (building == null || selectionState.ContainsBuilding(building.gameObject))
                     return false;
 
-                selectedObjects.Add(building.gameObject);
+                selectionState.AddBuilding(building.gameObject);
                 return true;
             },
-            building => selectedObjects.Remove(building));
+            building => selectionState.RemoveBuilding(building));
 
         queryController = new BuildingSelectionQueryController(
             mainCamera,
@@ -171,11 +168,11 @@ public class BuildingSelectionController : MonoBehaviour
             pipelinePrefabRuleManager,
             IsSelectable,
             ClearSelection,
-            SelectSingleBuilding,
-            SelectSingleRoad,
-            SelectSingleTaxiway,
-            SelectSinglePipeline,
-            SetSelection,
+            selectionState.SelectSingleBuilding,
+            selectionState.SelectSingleRoad,
+            selectionState.SelectSingleTaxiway,
+            selectionState.SelectSinglePipeline,
+            selectionState.SetSelection,
             RefreshHighlights);
 
         inputGuard = new BuildingSelectionInputGuard(
@@ -202,7 +199,7 @@ public class BuildingSelectionController : MonoBehaviour
             TryGetGridPositionFromMouse,
             screenPosition => queryController?.HandleSingleSelection(screenPosition),
             (start, current) => queryController?.UpdateDragSelection(
-                start, current, selectedPipelineCells),
+                start, current, selectionState.SelectedPipelineCells),
             UpdateSelectionVisuals,
             HideSelectionVisuals,
             ClearSelection,
@@ -286,123 +283,6 @@ public class BuildingSelectionController : MonoBehaviour
 
 
 
-    private void SelectSingleBuilding(GameObject building)
-    {
-        ClearSelection();
-        selectedObjects.Add(building);
-        RefreshHighlights();
-
-        PlacedBuilding placedBuilding =
-            building.GetComponent<PlacedBuilding>();
-
-        if (placedBuilding != null && placedBuilding.Definition != null)
-        {
-            Log($"Selected: {placedBuilding.Definition.displayName}");
-        }
-    }
-
-    private void SelectSingleRoad(Vector2Int cell)
-    {
-        ClearSelection();
-
-        if (roadNetwork == null)
-            return;
-
-        Vector2Int anchor = roadNetwork.GetRoadAnchor(cell);
-
-        for (int x = 0; x < RoadNetwork.RoadModuleSize; x++)
-        {
-            for (int z = 0; z < RoadNetwork.RoadModuleSize; z++)
-            {
-                selectedRoadCells.Add(
-                    anchor + new Vector2Int(x, z));
-            }
-        }
-
-        RefreshHighlights();
-        Log($"Selected road module: {anchor}");
-    }
-
-
-    private void SelectSingleTaxiway(Vector2Int cell)
-    {
-        ClearSelection();
-
-        AddTaxiwayModuleCells(cell, selectedTaxiwayCells);
-
-        RefreshHighlights();
-
-        Log(
-            $"Selected taxiway module containing cell {cell}. " +
-            $"Selected cells: {selectedTaxiwayCells.Count}");
-    }
-
-
-    private void AddTaxiwayModuleCells(
-        Vector2Int cell,
-        HashSet<Vector2Int> destination)
-    {
-        if (taxiwayPrefabRuleManager != null &&
-            taxiwayPrefabRuleManager.TryGetVisualModuleAtCell(
-                cell,
-                out Vector2Int origin,
-                out int width,
-                out int depth))
-        {
-            for (int x = 0; x < width; x++)
-            {
-                for (int z = 0; z < depth; z++)
-                {
-                    destination.Add(
-                        origin + new Vector2Int(x, z));
-                }
-            }
-
-            return;
-        }
-
-        // Fallback if the cell has network data but no visual module.
-        destination.Add(cell);
-    }
-
-
-
-    private void SelectSinglePipeline(Vector2Int cell)
-    {
-        ClearSelection();
-        selectedPipelineCells.Add(cell);
-        RefreshHighlights();
-        Log($"Selected pipeline cell: {cell}");
-    }
-
-
-    private void SetSelection(
-        List<GameObject> newSelection,
-        HashSet<Vector2Int> newRoadSelection,
-        HashSet<Vector2Int> newTaxiwaySelection)
-    {
-        selectedObjects.Clear();
-
-        foreach (GameObject building in newSelection)
-        {
-            if (building != null && !selectedObjects.Contains(building))
-                selectedObjects.Add(building);
-        }
-
-        selectedRoadCells.Clear();
-
-        foreach (Vector2Int cell in newRoadSelection)
-            selectedRoadCells.Add(cell);
-
-        selectedTaxiwayCells.Clear();
-
-        foreach (Vector2Int cell in newTaxiwaySelection)
-            selectedTaxiwayCells.Add(cell);
-
-        RefreshHighlights();
-    }
-
-
     private void RefreshHighlights()
     {
         if (visualController == null)
@@ -423,10 +303,10 @@ public class BuildingSelectionController : MonoBehaviour
         }
 
         visualController.RefreshHighlights(
-            selectedObjects,
-            selectedRoadCells,
-            selectedTaxiwayCells,
-            selectedPipelineCells,
+            selectionState.SelectedObjects,
+            selectionState.SelectedRoadCells,
+            selectionState.SelectedTaxiwayCells,
+            selectionState.SelectedPipelineCells,
             isDragging,
             deleteSelectionMode,
             selectionOrigin,
@@ -450,11 +330,7 @@ public class BuildingSelectionController : MonoBehaviour
 
     private void ClearSelection()
     {
-        selectedObjects.Clear();
-        selectedRoadCells.Clear();
-        selectedTaxiwayCells.Clear();
-        selectedPipelineCells.Clear();
-        ClearHighlights();
+        selectionState?.Clear();
     }
 
     private void ClearHighlights()
@@ -467,20 +343,20 @@ public class BuildingSelectionController : MonoBehaviour
         List<GameObject> buildingsToDelete =
             new List<GameObject>();
 
-        foreach (GameObject building in selectedObjects)
+        foreach (GameObject building in selectionState.SelectedObjects)
         {
             if (building != null)
                 buildingsToDelete.Add(building);
         }
 
         List<Vector2Int> roadsToDelete =
-            new List<Vector2Int>(selectedRoadCells);
+            new List<Vector2Int>(selectionState.SelectedRoadCells);
 
         List<Vector2Int> taxiwaysToDelete =
-            new List<Vector2Int>(selectedTaxiwayCells);
+            new List<Vector2Int>(selectionState.SelectedTaxiwayCells);
 
         List<Vector2Int> pipelinesToDelete =
-            new List<Vector2Int>(selectedPipelineCells);
+            new List<Vector2Int>(selectionState.SelectedPipelineCells);
 
         if (buildingsToDelete.Count == 0 &&
             roadsToDelete.Count == 0 &&
