@@ -1009,11 +1009,12 @@ public class AirportWorldResetController : MonoBehaviour
             }
             else if (!saved.isSurfacePlaced)
             {
-                gridOccupancy.Occupy(
+                BuildingWorldMutationService.RegisterCellOccupancy(
+                    placedObject,
+                    gridOccupancy,
                     origin,
                     Mathf.Max(1, saved.width),
-                    Mathf.Max(1, saved.depth),
-                    placedObject);
+                    Mathf.Max(1, saved.depth));
             }
 
             restoredBuildings++;
