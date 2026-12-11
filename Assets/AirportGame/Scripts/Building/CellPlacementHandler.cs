@@ -316,17 +316,13 @@ public class CellPlacementHandler : IPlacementHandler
             previewObject.transform.rotation
         );
 
-        gridOccupancy.Occupy(
-            currentGridPosition,
-            width,
-            depth,
-            placedObject
-        );
-
         PlacedBuilding placedBuilding =
             placedObject.AddComponent<PlacedBuilding>();
 
-        placedBuilding.Initialize(
+        BuildingWorldMutationService.RegisterCellBuilding(
+            placedObject,
+            placedBuilding,
+            gridOccupancy,
             definition,
             currentGridPosition,
             width,
