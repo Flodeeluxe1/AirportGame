@@ -39,6 +39,26 @@ public static class BuildingWorldMutationService
         gridOccupancy.ReleaseBuilding(building);
     }
 
+    public static void ReleaseEdgeBuilding(
+        GameObject building,
+        EdgeOccupancy edgeOccupancy)
+    {
+        if (building == null || edgeOccupancy == null)
+            return;
+
+        edgeOccupancy.ReleaseBuilding(building);
+    }
+
+    public static void ReleaseEdgeOccupancy(
+        EdgeOccupancy edgeOccupancy,
+        GridEdge edge)
+    {
+        if (edgeOccupancy == null)
+            return;
+
+        edgeOccupancy.Release(edge);
+    }
+
     public static void RegisterCellOccupancy(
         GameObject building,
         GridOccupancy gridOccupancy,
