@@ -72,9 +72,7 @@ public class BuildingSelectionController : MonoBehaviour
     private bool hasValidDragStart;
     private bool mouseDownOnCellBuilding;
     private bool deleteSelectionMode;
-    private bool isWallFencePaintSelection;
-    private BuildCategory wallFencePaintCategory;
-    private PlacedBuilding wallFenceDragStartBuilding;
+    private BuildingSelectionWallFenceGestureController wallFenceGestureController;
     private BuildingSelectionWallFencePaintController wallFencePaintController;
     private BuildingSelectionQueryController queryController;
     private BuildingSelectionInputGuard inputGuard;
@@ -198,6 +196,15 @@ public class BuildingSelectionController : MonoBehaviour
             ResetDragInputState,
             ClearSelection,
             HideSelectionVisuals);
+
+        wallFenceGestureController = new BuildingSelectionWallFenceGestureController(
+            GetFirstSelectableBuildingAtScreenPosition,
+            building => TryGetWallFenceCategory(building, out BuildCategory category)
+                ? category
+                : (BuildCategory?)null,
+            wallFencePaintController,
+            RefreshHighlights,
+            HideSelectionVisuals);
     }
 
     public void BeginDeleteSelectionMode()
@@ -240,24 +247,9 @@ public class BuildingSelectionController : MonoBehaviour
             dragStartScreenPosition = mouse.position.ReadValue();
             dragCurrentScreenPosition = dragStartScreenPosition;
 
-            wallFenceDragStartBuilding =
-                GetFirstSelectableBuildingAtScreenPosition(
-                    dragStartScreenPosition
-                );
-
-            isWallFencePaintSelection =
-                wallFenceDragStartBuilding != null &&
-                TryGetWallFenceCategory(
-                    wallFenceDragStartBuilding,
-                    out wallFencePaintCategory
-                );
-
-            if (isWallFencePaintSelection)
-            {
-                wallFencePaintController.Begin(
-                    dragStartScreenPosition,
-                    wallFencePaintCategory);
-            }
+            bool isWallFencePaintSelection =
+                wallFenceGestureController != null &&
+                wallFenceGestureController.Begin(dragStartScreenPosition);
 
             mouseDownOnCellBuilding =
                 !isWallFencePaintSelection &&
@@ -288,7 +280,7 @@ public class BuildingSelectionController : MonoBehaviour
             Vector2 previousScreenPosition = dragCurrentScreenPosition;
             dragCurrentScreenPosition = mouse.position.ReadValue();
 
-            if (!isWallFencePaintSelection &&
+            if (!wallFenceGestureController.IsActive &&
                 !TryGetGridPositionFromMouse(
                     dragCurrentScreenPosition,
                     out dragCurrentGridPosition))
@@ -308,11 +300,8 @@ public class BuildingSelectionController : MonoBehaviour
                     isDragging = true;
                     ClearSelection();
 
-                    if (isWallFencePaintSelection &&
-                        wallFencePaintController.AddStartingBuilding(wallFenceDragStartBuilding))
-                    {
-                        RefreshHighlights();
-                    }
+                    if (wallFenceGestureController.IsActive)
+                        wallFenceGestureController.AddStartingBuilding();
                 }
             }
 
@@ -320,14 +309,7 @@ public class BuildingSelectionController : MonoBehaviour
             {
                 if (isWallFencePaintSelection)
                 {
-                    if (wallFencePaintController.UpdatePath(
-                            previousScreenPosition,
-                            dragCurrentScreenPosition))
-                    {
-                        RefreshHighlights();
-                    }
-
-                    HideSelectionVisuals();
+                    wallFenceGestureController.UpdatePath(dragCurrentScreenPosition);
                 }
                 else
                 {
@@ -363,16 +345,9 @@ public class BuildingSelectionController : MonoBehaviour
             {
                 HandleSingleSelection();
             }
-            else if (isWallFencePaintSelection)
+            else if (wallFenceGestureController.IsActive)
             {
-                if (wallFencePaintController.UpdatePath(
-                        dragCurrentScreenPosition,
-                        mouse.position.ReadValue()))
-                {
-                    RefreshHighlights();
-                }
-
-                HideSelectionVisuals();
+                wallFenceGestureController.Finish(mouse.position.ReadValue());
             }
             else if (TryGetGridPositionFromMouse(
                          mouse.position.ReadValue(),
@@ -383,8 +358,7 @@ public class BuildingSelectionController : MonoBehaviour
             }
 
             isDragging = false;
-            isWallFencePaintSelection = false;
-            wallFenceDragStartBuilding = null;
+            wallFenceGestureController?.Reset();
         }
 
         if (keyboard.deleteKey.wasPressedThisFrame ||
