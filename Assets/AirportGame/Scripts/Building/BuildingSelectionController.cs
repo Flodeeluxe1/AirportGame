@@ -65,6 +65,7 @@ public class BuildingSelectionController : MonoBehaviour
         new HashSet<Vector2Int>();
 
     private BuildingSelectionVisualController visualController;
+    private BuildingSelectionNetworkDeletionController networkDeletionController;
 
     private bool isDragging;
     private bool hasValidDragStart;
@@ -146,6 +147,15 @@ public class BuildingSelectionController : MonoBehaviour
             selectionBorderColor,
             message => LogError(message));
         visualController.Initialize();
+
+        networkDeletionController = new BuildingSelectionNetworkDeletionController(
+            roadNetwork,
+            gridSurface,
+            roadTilemapController,
+            roadModuleRuleManager,
+            taxiwayNetwork,
+            pipelinePrefabRuleManager,
+            message => Log(message));
     }
 
     public void BeginDeleteSelectionMode()
@@ -1058,7 +1068,7 @@ public class BuildingSelectionController : MonoBehaviour
         if (pipelinePrefabRuleManager != null)
         {
             foreach (Vector2Int cell in pipelinesToDelete)
-                pipelinePrefabRuleManager.RemovePipe(cell);
+                DeletePipelineCell(cell);
         }
 
 
@@ -1072,51 +1082,20 @@ public class BuildingSelectionController : MonoBehaviour
 
     private void DeleteRoadCell(Vector2Int cell)
     {
-        Vector2Int roadAnchor = roadNetwork != null
-            ? roadNetwork.GetRoadAnchor(cell)
-            : cell;
-
-        if (roadNetwork != null)
-            roadNetwork.RemoveRoad(roadAnchor);
-
-        if (gridSurface != null)
-        {
-            gridSurface.UnregisterRoadArea(
-                roadAnchor,
-                RoadNetwork.RoadModuleSize,
-                RoadNetwork.RoadModuleSize);
-        }
-
-        // Clean up any legacy tile at this position, if one remains.
-        if (roadTilemapController != null)
-            roadTilemapController.RemoveRoadTile(cell);
-
-        // The removed cell disappears, and neighboring modules
-        // change shape to reflect their new connections.
-        if (roadModuleRuleManager != null)
-            roadModuleRuleManager.RefreshCellAndNeighbors(cell);
-
-        Log($"Deleted road cell: {cell}");
+        networkDeletionController?.DeleteRoadCell(cell);
     }
-
-
 
 
     private void DeleteTaxiwayCell(Vector2Int cell)
     {
-        if (taxiwayNetwork != null)
-            taxiwayNetwork.RemoveTaxiwayCell(cell);
-
-        if (gridSurface != null)
-            gridSurface.UnregisterTaxiwayCell(cell);
-
-        Log($"Deleted taxiway cell: {cell}");
+        networkDeletionController?.DeleteTaxiwayCell(cell);
     }
 
 
-
-
-
+    private void DeletePipelineCell(Vector2Int cell)
+    {
+        networkDeletionController?.DeletePipelineCell(cell);
+    }
 
 
     private void DeleteBuilding(GameObject building)
