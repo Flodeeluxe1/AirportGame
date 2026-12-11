@@ -284,41 +284,17 @@ public class FuelTruckController : MonoBehaviour
                 return;
 
             Vector3 target = GetRoadWorldPosition(route[pathIndex]);
-            Vector3 offset = target - transform.position;
-            offset.y = 0f;
-            float distance = offset.magnitude;
 
-            if (distance <= 0.03f)
+            if (RoadVehicleMovementUtility.AdvanceTowardsWaypoint(
+                    transform,
+                    target,
+                    trafficAwareSpeed,
+                    rotationSpeed,
+                    0.03f,
+                    ref remainingTime))
             {
-                transform.position = target;
-                pathIndex++;
-                continue;
-            }
-
-            float timeToTarget = distance / trafficAwareSpeed;
-            float segmentTime = Mathf.Min(remainingTime, timeToTarget);
-            float travelDistance = trafficAwareSpeed * segmentTime;
-
-            Quaternion targetRotation = Quaternion.LookRotation(
-                offset.normalized,
-                Vector3.up);
-
-            transform.rotation = Quaternion.Slerp(
-                transform.rotation,
-                targetRotation,
-                Mathf.Clamp01(rotationSpeed * segmentTime));
-
-            if (segmentTime >= timeToTarget)
-            {
-                transform.position = target;
                 pathIndex++;
             }
-            else
-            {
-                transform.position += offset.normalized * travelDistance;
-            }
-
-            remainingTime -= segmentTime;
         }
     }
 
