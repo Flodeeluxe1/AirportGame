@@ -69,11 +69,7 @@ public class GarbageCollectorController : MonoBehaviour
 
     private float collectionRemaining;
     private bool initialized;
-    private bool hasIntersectionReservation;
-    private bool waitingForIntersection;
-    private Vector2Int requestedIntersection;
-    private Vector2Int reservedIntersection;
-    private int reservedIntersectionPathIndex = -1;
+    private RoadIntersectionAgent intersectionAgent;
     private float currentSpeed;
     private bool notifiedSpawner;
 
@@ -96,6 +92,13 @@ public class GarbageCollectorController : MonoBehaviour
         roadNetwork = FindAnyObjectByType<RoadNetwork>();
         gridManager = FindAnyObjectByType<GridManager>();
         intersectionManager = FindAnyObjectByType<IntersectionManager>();
+        intersectionAgent = new RoadIntersectionAgent(
+            this,
+            intersectionManager,
+            roadNetwork,
+            gridManager,
+            intersectionLookAheadModules,
+            intersectionClearModules);
 
         trafficFollowing = GetComponent<TrafficFollowing>();
         if (trafficFollowing == null)
@@ -251,7 +254,7 @@ public class GarbageCollectorController : MonoBehaviour
                 route,
                 roadNetwork,
                 gridManager,
-                hasIntersectionReservation,
+                intersectionAgent != null && intersectionAgent.OwnsCurrentReservation(),
                 out _);
 
             currentSpeed = followingSpeed;
@@ -480,78 +483,10 @@ public class GarbageCollectorController : MonoBehaviour
 
     private bool ShouldWaitForIntersection()
     {
-        if (intersectionManager == null || route.Count == 0)
+        if (route.Count == 0 || intersectionAgent == null)
             return false;
 
-        if (hasIntersectionReservation)
-        {
-            if (pathIndex >= reservedIntersectionPathIndex +
-                             Mathf.Max(1, intersectionClearModules))
-            {
-                intersectionManager.Release(reservedIntersection, this);
-                hasIntersectionReservation = false;
-                reservedIntersectionPathIndex = -1;
-            }
-            else
-            {
-                return false;
-            }
-        }
-
-        int nextIntersectionIndex = -1;
-        Vector2Int nextIntersection = Vector2Int.zero;
-
-        for (int i = pathIndex; i < route.Count; i++)
-        {
-            Vector2Int anchor = roadNetwork.GetRoadAnchor(route[i]);
-            if (!roadNetwork.IsIntersection(anchor))
-                continue;
-
-            nextIntersectionIndex = i;
-            nextIntersection = anchor;
-            break;
-        }
-
-        if (nextIntersectionIndex < 0)
-        {
-            if (waitingForIntersection)
-            {
-                intersectionManager.CancelRequest(this);
-                waitingForIntersection = false;
-            }
-            return false;
-        }
-
-        int holdingIndex = Mathf.Max(
-            0,
-            nextIntersectionIndex - Mathf.Max(0, intersectionLookAheadModules));
-
-        if (pathIndex < holdingIndex)
-            return false;
-
-        if (waitingForIntersection && requestedIntersection != nextIntersection)
-        {
-            intersectionManager.CancelRequest(this);
-            waitingForIntersection = false;
-        }
-
-        if (!waitingForIntersection)
-        {
-            requestedIntersection = nextIntersection;
-            waitingForIntersection = true;
-            intersectionManager.RequestEntry(nextIntersection, this);
-        }
-
-        if (intersectionManager.HasReservation(nextIntersection, this))
-        {
-            reservedIntersection = nextIntersection;
-            reservedIntersectionPathIndex = nextIntersectionIndex;
-            hasIntersectionReservation = true;
-            waitingForIntersection = false;
-            return false;
-        }
-
-        return true;
+        return intersectionAgent.ShouldHold(route, pathIndex);
     }
 
     private void MoveTowards(Vector3 target, float speed)
@@ -645,12 +580,8 @@ public class GarbageCollectorController : MonoBehaviour
 
     private void ReleaseIntersectionReservation()
     {
-        if (intersectionManager != null)
-            intersectionManager.CancelRequest(this);
-
-        hasIntersectionReservation = false;
-        waitingForIntersection = false;
-        reservedIntersectionPathIndex = -1;
+        if (intersectionAgent != null)
+            intersectionAgent.ReleaseAll();
     }
 
     private void OnDisable()
