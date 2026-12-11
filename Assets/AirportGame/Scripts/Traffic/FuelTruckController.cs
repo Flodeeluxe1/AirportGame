@@ -406,25 +406,14 @@ public class FuelTruckController : MonoBehaviour
 
     private void MoveTowards(Vector3 target, float speed)
     {
-        Vector3 offset = target - transform.position;
-        offset.y = 0f;
-
-        if (offset.sqrMagnitude > 0.0001f)
-        {
-            Quaternion targetRotation =
-                Quaternion.LookRotation(offset.normalized, Vector3.up);
-
-            transform.rotation = Quaternion.Slerp(
-                transform.rotation,
-                targetRotation,
-                rotationSpeed * GameTimeManager.SimulationDeltaTime);
-        }
-
-        Vector3 flatTarget = new Vector3(target.x, transform.position.y, target.z);
-        transform.position = Vector3.MoveTowards(
-            transform.position,
-            flatTarget,
-            speed * GameTimeManager.SimulationDeltaTime);
+        RoadVehicleMovementUtility.MoveTowards(
+            transform,
+            target,
+            speed,
+            rotationSpeed,
+            GameTimeManager.SimulationDeltaTime,
+            preserveCurrentHeight: true,
+            clampNegativeSpeed: false);
     }
 
     private void FaceStopPoint()
