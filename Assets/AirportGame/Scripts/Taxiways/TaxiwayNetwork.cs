@@ -291,6 +291,20 @@ public class TaxiwayNetwork : MonoBehaviour
         return runwayCells.ContainsKey(position);
     }
 
+    public bool TryGetRunwayRegistrationAtCell(
+        Vector2Int position,
+        out RunwayNetworkRegistration registration)
+    {
+        if (runwayCells.TryGetValue(position, out RunwayCell cell))
+        {
+            registration = cell.Owner;
+            return registration != null;
+        }
+
+        registration = null;
+        return false;
+    }
+
     public bool IsGroundMovementCell(Vector2Int position)
     {
         return IsTaxiway(position) || IsRunway(position);
