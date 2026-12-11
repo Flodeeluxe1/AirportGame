@@ -6,7 +6,7 @@ using UnityEngine;
 /// shared road, traffic-following and intersection systems.
 /// </summary>
 [DisallowMultipleComponent]
-public class GarbageCollectorController : MonoBehaviour
+public class GarbageCollectorController : MonoBehaviour, IRoadIntersectionParticipant
 {
     [Header("Debug")]
     [SerializeField] private bool logToConsole = false;
