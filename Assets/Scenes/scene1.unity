@@ -4421,7 +4421,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7d3a9c1e5b6248f0a2c6e9d1b4f78305, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::AirportSecurityManager
-  airportSecurity: 1
+  airportSecurity: 0
 --- !u!1 &1522897180
 GameObject:
   m_ObjectHideFlags: 0
