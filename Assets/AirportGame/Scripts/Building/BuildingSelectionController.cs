@@ -78,6 +78,7 @@ public class BuildingSelectionController : MonoBehaviour
     private BuildCategory wallFencePaintCategory;
     private PlacedBuilding wallFenceDragStartBuilding;
     private BuildingSelectionWallFencePaintController wallFencePaintController;
+    private BuildingSelectionQueryController queryController;
 
     private Vector2 dragStartScreenPosition;
     private Vector2 dragCurrentScreenPosition;
@@ -173,6 +174,22 @@ public class BuildingSelectionController : MonoBehaviour
                 return true;
             },
             building => selectedObjects.Remove(building));
+
+        queryController = new BuildingSelectionQueryController(
+            mainCamera,
+            gridManager,
+            roadNetwork,
+            taxiwayNetwork,
+            taxiwayPrefabRuleManager,
+            pipelinePrefabRuleManager,
+            IsSelectable,
+            ClearSelection,
+            SelectSingleBuilding,
+            SelectSingleRoad,
+            SelectSingleTaxiway,
+            SelectSinglePipeline,
+            SetSelection,
+            RefreshHighlights);
     }
 
     public void BeginDeleteSelectionMode()
@@ -438,139 +455,17 @@ public class BuildingSelectionController : MonoBehaviour
 
     private void HandleSingleSelection()
     {
-        if (mainCamera == null)
-        {
-            ClearSelection();
-            return;
-        }
-
-        Vector2 screenPosition =
-            Mouse.current.position.ReadValue();
-
-        if (BuildingPointerHitResolver.TryGetFirstHit(
-                mainCamera,
-                screenPosition,
-                Physics.DefaultRaycastLayers,
-                QueryTriggerInteraction.UseGlobal,
-                out _,
-                out PlacedBuilding building) &&
-            building != null)
-        {
-            if (IsSelectable(building))
-                SelectSingleBuilding(building.gameObject);
-            else
-                ClearSelection();
-
-            return;
-        }
-
-        if (TryGetGridPositionFromMouse(
-                screenPosition,
-                out Vector2Int gridPosition))
-        {
-            if (roadNetwork != null && roadNetwork.IsRoad(gridPosition))
-            {
-                SelectSingleRoad(gridPosition);
-                return;
-            }
-
-            if (taxiwayNetwork != null &&
-                taxiwayNetwork.IsTaxiway(gridPosition))
-            {
-                SelectSingleTaxiway(gridPosition);
-                return;
-            }
-
-            if (pipelinePrefabRuleManager != null &&
-                pipelinePrefabRuleManager.IsPipe(gridPosition))
-            {
-                SelectSinglePipeline(gridPosition);
-                return;
-            }
-        }
-
-        ClearSelection();
+        queryController?.HandleSingleSelection(Mouse.current.position.ReadValue());
     }
 
     private void UpdateDragSelection()
     {
-        GetSelectionGridArea(
-            out Vector2Int origin,
-            out int width,
-            out int depth
-        );
-
-        List<GameObject> newSelection = new List<GameObject>();
-        HashSet<Vector2Int> newRoadSelection = new HashSet<Vector2Int>();
-        HashSet<Vector2Int> newTaxiwaySelection = new HashSet<Vector2Int>();
-
-        PlacedBuilding[] buildings =
-            FindObjectsByType<PlacedBuilding>();
-
-        foreach (PlacedBuilding building in buildings)
-        {
-            if (!IsSelectable(building))
-                continue;
-
-            if (BuildingSelectionGridUtility.IsBuildingInsideGridSelection(
-                    building, origin, width, depth))
-            {
-                newSelection.Add(building.gameObject);
-            }
-        }
-
-        if (roadNetwork != null)
-        {
-            for (int x = origin.x; x < origin.x + width; x++)
-            {
-                for (int z = origin.y; z < origin.y + depth; z++)
-                {
-                    Vector2Int cell = new Vector2Int(x, z);
-
-                    if (roadNetwork.IsRoad(cell))
-                        newRoadSelection.Add(cell);
-                }
-            }
-        }
-
-        if (taxiwayNetwork != null)
-        {
-            for (int x = origin.x; x < origin.x + width; x++)
-            {
-                for (int z = origin.y; z < origin.y + depth; z++)
-                {
-                    Vector2Int cell = new Vector2Int(x, z);
-
-                    if (taxiwayNetwork.IsTaxiway(cell))
-                    {
-                        AddTaxiwayModuleCells(
-                            cell,
-                            newTaxiwaySelection);
-                    }
-                }
-            }
-        }
-
-        selectedPipelineCells.Clear();
-
-        if (pipelinePrefabRuleManager != null)
-        {
-            for (int x = origin.x; x < origin.x + width; x++)
-            {
-                for (int z = origin.y; z < origin.y + depth; z++)
-                {
-                    Vector2Int cell = new Vector2Int(x, z);
-
-                    if (pipelinePrefabRuleManager.IsPipe(cell))
-                        selectedPipelineCells.Add(cell);
-                }
-            }
-        }
-
-        SetSelection(newSelection, newRoadSelection, newTaxiwaySelection);
-        RefreshHighlights();
+        queryController?.UpdateDragSelection(
+            dragStartGridPosition,
+            dragCurrentGridPosition,
+            deleteSelectionMode,
+            selectedPipelineCells);
     }
-
 
     private PlacedBuilding GetFirstSelectableBuildingAtScreenPosition(
         Vector2 screenPosition)
