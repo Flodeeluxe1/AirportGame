@@ -1400,24 +1400,26 @@ public class CargoDeliveryTruck : MonoBehaviour
             if (HandleIntersectionControl())
                 return;
 
-            if (trafficAwareSpeed <= 0.001f)
-            {
-                currentSpeed = 0f;
-                return;
-            }
-
             Vector3 targetPosition =
                 smoothedMovementWaypoints[currentSmoothedWaypointIndex];
 
-            if (RoadVehicleMovementUtility.AdvanceTowardsWaypoint(
+            bool reachedWaypoint =
+                RoadVehicleMovementUtility.AdvanceTowardsWaypoint(
                     transform,
                     targetPosition,
                     trafficAwareSpeed,
                     rotationSpeed,
                     0.03f,
-                    ref remainingTime))
+                    ref remainingTime);
+
+            if (reachedWaypoint)
             {
                 currentSmoothedWaypointIndex++;
+            }
+            else if (trafficAwareSpeed <= 0.001f)
+            {
+                currentSpeed = 0f;
+                return;
             }
         }
 
