@@ -34,6 +34,7 @@ public class BuildController : MonoBehaviour
 
     private BuildCellDragController cellDragController;
     private BuildZoneInputController zoneInputController;
+    private BuildRouteInputController routeInputController;
 
     public bool IsBuilding =>
         isBuilding ||
@@ -93,6 +94,11 @@ public class BuildController : MonoBehaviour
         roadHandler = new RoadPlacementHandler();
         taxiwayHandler = new TaxiwayPlacementHandler();
         pipelineHandler = new PipelinePlacementHandler();
+        routeInputController = new BuildRouteInputController(
+            roadHandler,
+            taxiwayHandler,
+            pipelineHandler,
+            IsPointerOverBuildUI);
 
         cellHandler.Initialize(
             this, gridManager, gridOccupancy, edgeOccupancy
@@ -220,11 +226,11 @@ public class BuildController : MonoBehaviour
         }
         else if (currentDefinition.category == BuildCategory.Taxiways)
         {
-            HandleTaxiwayInput(mouse);
+            routeInputController?.HandleTaxiwayInput(mouse);
         }
         else if (currentDefinition.category == BuildCategory.Pipelines)
         {
-            HandlePipelineInput(mouse);
+            routeInputController?.HandlePipelineInput(mouse);
         }
         else if (currentDefinition.placementType == PlacementType.Area)
         {
@@ -255,7 +261,7 @@ public class BuildController : MonoBehaviour
         }
         else if (currentDefinition.category == BuildCategory.Roads)
         {
-            HandleRoadInput(mouse);
+            routeInputController?.HandleRoadInput(mouse);
         }
         else if (currentDefinition.placementType == PlacementType.Cell)
         {
@@ -518,51 +524,6 @@ public class BuildController : MonoBehaviour
             !IsPointerOverBuildUI())
         {
             wallMountedHandler.TryPlace();
-        }
-    }
-
-    private void HandleRoadInput(Mouse mouse)
-    {
-        if (mouse.leftButton.wasPressedThisFrame &&
-            !IsPointerOverBuildUI())
-        {
-            roadHandler.BeginRoad();
-        }
-
-        if (mouse.leftButton.wasReleasedThisFrame)
-        {
-            roadHandler.EndRoad();
-        }
-    }
-
-    private void HandleTaxiwayInput(Mouse mouse)
-    {
-        if (mouse.leftButton.wasPressedThisFrame &&
-            !IsPointerOverBuildUI())
-        {
-            taxiwayHandler.BeginTaxiway();
-        }
-
-        // Always handle release, even if the cursor is
-        // now over the build UI.
-        if (mouse.leftButton.wasReleasedThisFrame)
-        {
-            taxiwayHandler.EndTaxiway();
-        }
-    }
-
-    private void HandlePipelineInput(Mouse mouse)
-    {
-        if (mouse.leftButton.wasPressedThisFrame &&
-            !IsPointerOverBuildUI())
-        {
-            pipelineHandler.BeginPipeline();
-        }
-
-        // Complete the route even if the cursor is over the build UI on release.
-        if (mouse.leftButton.wasReleasedThisFrame)
-        {
-            pipelineHandler.EndPipeline();
         }
     }
 
