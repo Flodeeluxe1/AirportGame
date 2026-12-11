@@ -32,10 +32,7 @@ public class BuildController : MonoBehaviour
 
     private bool isBuilding;
 
-    private bool isCellDragPlacing;
-    private Vector2 lastCellDragScreenPosition;
-    private Vector2Int lastCellDragGridPosition;
-    private bool hasLastCellDragGridPosition;
+    private BuildCellDragController cellDragController;
 
     public bool IsBuilding =>
         isBuilding ||
@@ -82,6 +79,10 @@ public class BuildController : MonoBehaviour
         }
 
         cellHandler = new CellPlacementHandler();
+        cellDragController = new BuildCellDragController(
+            cellHandler,
+            UpdatePlacementPosition,
+            IsPointerOverBuildUI);
         edgeHandler = new EdgePlacementHandler();
         singleEdgeHandler = new SingleEdgePlacementHandler();
         areaHandler = new AreaPlacementHandler();
@@ -487,76 +488,7 @@ public class BuildController : MonoBehaviour
 
     private void HandleCellDragInput(Mouse mouse)
     {
-        Vector2 currentScreenPosition = mouse.position.ReadValue();
-
-        if (mouse.leftButton.wasPressedThisFrame)
-        {
-            if (IsPointerOverBuildUI())
-                return;
-
-            isCellDragPlacing = true;
-            hasLastCellDragGridPosition = false;
-            lastCellDragScreenPosition = currentScreenPosition;
-            ProcessCellDragSample(currentScreenPosition);
-        }
-        else if (isCellDragPlacing && mouse.leftButton.isPressed)
-        {
-            if (!IsPointerOverBuildUI())
-            {
-                ProcessCellDragSegment(
-                    lastCellDragScreenPosition,
-                    currentScreenPosition);
-            }
-
-            lastCellDragScreenPosition = currentScreenPosition;
-        }
-
-        if (mouse.leftButton.wasReleasedThisFrame)
-        {
-            if (isCellDragPlacing && !IsPointerOverBuildUI())
-            {
-                ProcessCellDragSegment(
-                    lastCellDragScreenPosition,
-                    currentScreenPosition);
-            }
-
-            isCellDragPlacing = false;
-            hasLastCellDragGridPosition = false;
-        }
-    }
-
-    private void ProcessCellDragSegment(Vector2 from, Vector2 to)
-    {
-        const float sampleSpacing = 8f;
-        float distance = Vector2.Distance(from, to);
-        int sampleCount = Mathf.Max(1, Mathf.CeilToInt(distance / sampleSpacing));
-
-        for (int i = 1; i <= sampleCount; i++)
-        {
-            float t = i / (float)sampleCount;
-            ProcessCellDragSample(Vector2.Lerp(from, to, t));
-        }
-    }
-
-    private void ProcessCellDragSample(Vector2 screenPosition)
-    {
-        if (!(currentHandler is CellPlacementHandler) ||
-            !UpdatePlacementPosition(screenPosition))
-        {
-            return;
-        }
-
-        Vector2Int gridPosition = cellHandler.CurrentGridPosition;
-
-        if (hasLastCellDragGridPosition &&
-            gridPosition == lastCellDragGridPosition)
-        {
-            return;
-        }
-
-        lastCellDragGridPosition = gridPosition;
-        hasLastCellDragGridPosition = true;
-        currentHandler.TryPlace();
+        cellDragController?.HandleInput(mouse, currentHandler);
     }
 
     private Vector2 GetMousePosition()
@@ -685,8 +617,7 @@ public class BuildController : MonoBehaviour
         currentHandler = null;
 
         isBuilding = false;
-        isCellDragPlacing = false;
-        hasLastCellDragGridPosition = false;
+        cellDragController?.Reset();
     }
 
     private void Log(object message, UnityEngine.Object context = null) { if (!logToConsole) return; if (context != null) Debug.Log(message, context); else Debug.Log(message); }
