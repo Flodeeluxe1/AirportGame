@@ -20,12 +20,14 @@ public class ParkingSpace : MonoBehaviour
 
     private void OnEnable()
     {
-        activeSpaces.Add(this);
+        if (activeSpaces.Add(this))
+            AvailabilityChanged?.Invoke();
     }
 
     private void OnDisable()
     {
-        activeSpaces.Remove(this);
+        if (activeSpaces.Remove(this))
+            AvailabilityChanged?.Invoke();
     }
     [Header("Debug")]
     [SerializeField] private bool logToConsole = false;
