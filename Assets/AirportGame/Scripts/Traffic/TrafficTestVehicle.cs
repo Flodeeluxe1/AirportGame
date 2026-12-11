@@ -1629,30 +1629,15 @@ private bool ShouldDetectVehicle(TrafficTestVehicle vehicle)
         Vector3 targetPosition,
         float movementSpeed)
     {
-        Vector3 movement =
-            targetPosition - transform.position;
-
-        movement.y = 0f;
-
-        if (movement.sqrMagnitude > 0.001f)
-        {
-            Quaternion targetRotation =
-                Quaternion.LookRotation(
-                    movement.normalized,
-                    Vector3.up);
-
-            transform.rotation =
-                Quaternion.Slerp(
-                    transform.rotation,
-                    targetRotation,
-                    rotationSpeed * GameTimeManager.SimulationDeltaTime);
-        }
-
-        transform.position =
-            Vector3.MoveTowards(
-                transform.position,
-                targetPosition,
-                Mathf.Max(0f, movementSpeed) * GameTimeManager.SimulationDeltaTime);
+        RoadVehicleMovementUtility.MoveTowards(
+            transform,
+            targetPosition,
+            movementSpeed,
+            rotationSpeed,
+            GameTimeManager.SimulationDeltaTime,
+            preserveCurrentHeight: false,
+            clampNegativeSpeed: true,
+            rotationThresholdSqr: 0.001f);
     }
 
     private void LogPath(string title)
