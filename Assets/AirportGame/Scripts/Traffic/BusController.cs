@@ -624,9 +624,8 @@ public class BusController : MonoBehaviour
         transform.position = GetRoadWorldPosition(route[0]);
         InitializeSmoothedMovementPath();
         currentSpeed = 0f;
-        waitingForIntersection = false;
-        hasIntersectionReservation = false;
-        reservedIntersectionPathIndex = -1;
+        if (intersectionAgent != null)
+            intersectionAgent.ReleaseAll();
         stopTimeRemaining = 0f;
         debugPathLength = route.Count;
         debugPathIndex = pathIndex;
