@@ -508,42 +508,21 @@ public class BusController : MonoBehaviour
             }
 
             Vector3 target = smoothedMovementWaypoints[currentSmoothedWaypointIndex];
-            Vector3 offset = target - transform.position;
-            offset.y = 0f;
-            float distance = offset.magnitude;
+            bool reachedWaypoint =
+                RoadVehicleMovementUtility.AdvanceTowardsWaypoint(
+                    transform,
+                    target,
+                    currentSpeed,
+                    rotationSpeed,
+                    waypointTolerance,
+                    ref remainingTime);
 
-            if (distance <= waypointTolerance)
+            if (reachedWaypoint)
             {
-                transform.position = target;
-                ArriveAtSmoothedWaypoint();
-                if (boardingServiceActive)
-                    return;
-                continue;
-            }
-
-            float timeToTarget = distance / currentSpeed;
-            float segmentTime = Mathf.Min(remainingTime, timeToTarget);
-            Vector3 direction = offset / distance;
-            Quaternion targetRotation =
-                Quaternion.LookRotation(direction, Vector3.up);
-
-            transform.rotation = Quaternion.Slerp(
-                transform.rotation, targetRotation,
-                Mathf.Clamp01(rotationSpeed * segmentTime));
-
-            if (segmentTime >= timeToTarget)
-            {
-                transform.position = target;
                 ArriveAtSmoothedWaypoint();
                 if (boardingServiceActive)
                     return;
             }
-            else
-            {
-                transform.position += direction * currentSpeed * segmentTime;
-            }
-
-            remainingTime -= segmentTime;
         }
     }
 
