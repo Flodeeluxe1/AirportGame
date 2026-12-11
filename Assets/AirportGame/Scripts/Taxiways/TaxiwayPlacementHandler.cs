@@ -10,6 +10,10 @@ public class TaxiwayPlacementHandler : IPlacementHandler
     private TaxiwayPrefabRuleManager prefabRuleManager;
     private TaxiwayNetwork taxiwayNetwork;
 
+    [Header("Runway Clearance")]
+    [Min(0)]
+    [SerializeField] private int minimumParallelRunwayClearanceCells = 5;
+
     private BuildableDefinition definition;
     private GameObject previewObject;
     private PlacementPreview placementPreview;
@@ -288,6 +292,12 @@ public class TaxiwayPlacementHandler : IPlacementHandler
             return false;
         }
 
+        if (ViolatesParallelRunwayClearance(
+                origin, areaWidth, areaDepth, out reason))
+        {
+            return false;
+        }
+
         for (int x = 0; x < areaWidth; x++)
         {
             for (int z = 0; z < areaDepth; z++)
@@ -346,6 +356,90 @@ public class TaxiwayPlacementHandler : IPlacementHandler
         }
 
         return true;
+    }
+
+    private bool ViolatesParallelRunwayClearance(
+        Vector2Int origin,
+        int areaWidth,
+        int areaDepth,
+        out string reason)
+    {
+        reason = string.Empty;
+
+        int clearance = Mathf.Max(0, minimumParallelRunwayClearanceCells);
+        if (clearance == 0)
+            return false;
+
+        // Rotation 0 runs along Z; rotation 90 runs along X.
+        Vector2Int taxiwayAxis = rotation == 0
+            ? Vector2Int.up
+            : Vector2Int.right;
+        Vector2Int lateralAxis = rotation == 0
+            ? Vector2Int.right
+            : Vector2Int.up;
+
+        int searchDistance = clearance + 1;
+
+        for (int x = 0; x < areaWidth; x++)
+        {
+            for (int z = 0; z < areaDepth; z++)
+            {
+                Vector2Int taxiwayCell =
+                    origin + new Vector2Int(x, z);
+
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    for (int distance = 1; distance <= searchDistance; distance++)
+                    {
+                        Vector2Int runwayCell = taxiwayCell +
+                            lateralAxis * (side * distance);
+
+                        if (!taxiwayNetwork.TryGetRunwayRegistrationAtCell(
+                                runwayCell,
+                                out RunwayNetworkRegistration registration))
+                        {
+                            continue;
+                        }
+
+                        AircraftRunway runway =
+                            registration.GetComponent<AircraftRunway>();
+
+                        if (runway == null ||
+                            !runway.TryGetGeometry(
+                                gridManager,
+                                out _,
+                                out Vector3 runwayAxis,
+                                out _,
+                                out _))
+                        {
+                            continue;
+                        }
+
+                        Vector3 taxiwayDirection = rotation == 0
+                            ? Vector3.forward
+                            : Vector3.right;
+
+                        // Only parallel taxiways require lateral clearance.
+                        if (Mathf.Abs(Vector3.Dot(
+                                taxiwayDirection, runwayAxis.normalized)) < 0.9f)
+                        {
+                            continue;
+                        }
+
+                        int emptyCellsBetween = distance - 1;
+                        if (emptyCellsBetween < clearance)
+                        {
+                            reason =
+                                $"Parallel taxiways must be at least {clearance} " +
+                                $"grid cells from a runway (currently {emptyCellsBetween}).";
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+
+        return false;
     }
 
     public void Rotate()
