@@ -71,9 +71,9 @@ public sealed class BuildingSelectionBuildingDeletionController
             TarmacTilemapController tarmacTilemapController = null;
             TarmacPedestrianTilemapController pedestrianTarmacTilemapController = null;
             if (isTarmac)
-                tarmacTilemapController = FindAnyObjectByType<TarmacTilemapController>();
+                tarmacTilemapController = UnityEngine.Object.FindAnyObjectByType<TarmacTilemapController>();
             if (isPedestrianTarmac)
-                pedestrianTarmacTilemapController = FindAnyObjectByType<TarmacPedestrianTilemapController>();
+                pedestrianTarmacTilemapController = UnityEngine.Object.FindAnyObjectByType<TarmacPedestrianTilemapController>();
 
             for (int x = 0; x < selectionWidth; x++)
             {
@@ -91,7 +91,7 @@ public sealed class BuildingSelectionBuildingDeletionController
                     if (!isTarmac)
                     {
                         FloorFinishRenderer finishRenderer =
-                            FindAnyObjectByType<FloorFinishRenderer>();
+                            UnityEngine.Object.FindAnyObjectByType<FloorFinishRenderer>();
 
                         if (finishRenderer != null)
                             finishRenderer.ClearFinish(cell);
@@ -150,7 +150,7 @@ public sealed class BuildingSelectionBuildingDeletionController
             if (!string.IsNullOrWhiteSpace(gateStableId))
             {
                 FlightManagementUIController flightManagement =
-                    FindAnyObjectByType<FlightManagementUIController>();
+                    UnityEngine.Object.FindAnyObjectByType<FlightManagementUIController>();
 
                 if (flightManagement != null)
                 {
