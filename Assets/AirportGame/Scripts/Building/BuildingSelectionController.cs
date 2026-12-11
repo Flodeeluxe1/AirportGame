@@ -72,13 +72,12 @@ public class BuildingSelectionController : MonoBehaviour
     private bool hasValidDragStart;
     private bool mouseDownOnCellBuilding;
     private bool deleteSelectionMode;
-    private bool floorFinishInputSuppressed;
-    private bool buildInputSuppressed;
     private bool isWallFencePaintSelection;
     private BuildCategory wallFencePaintCategory;
     private PlacedBuilding wallFenceDragStartBuilding;
     private BuildingSelectionWallFencePaintController wallFencePaintController;
     private BuildingSelectionQueryController queryController;
+    private BuildingSelectionInputGuard inputGuard;
 
     private Vector2 dragStartScreenPosition;
     private Vector2 dragCurrentScreenPosition;
@@ -190,6 +189,15 @@ public class BuildingSelectionController : MonoBehaviour
             SelectSinglePipeline,
             SetSelection,
             RefreshHighlights);
+
+        inputGuard = new BuildingSelectionInputGuard(
+            buildController,
+            floorFinishPainter,
+            wallFinishPainter,
+            doorInfoPanel,
+            ResetDragInputState,
+            ClearSelection,
+            HideSelectionVisuals);
     }
 
     public void BeginDeleteSelectionMode()
@@ -210,89 +218,22 @@ public class BuildingSelectionController : MonoBehaviour
         );
     }
 
+    private void ResetDragInputState()
+    {
+        isDragging = false;
+        hasValidDragStart = false;
+        mouseDownOnCellBuilding = false;
+    }
+
     private void Update()
     {
-        if (BoardingDeskInfoPanelUIController.IsGateSelectionMode)
-        {
-            isDragging = false;
-            hasValidDragStart = false;
-            mouseDownOnCellBuilding = false;
-            HideSelectionVisuals();
+        if (inputGuard != null && inputGuard.ShouldSkipSelectionUpdate())
             return;
-        }
 
-        // Floor and wall painting use the same mouse drag as building selection.
-        // Suppress selection input and remove any existing wall tint while painting.
-        bool finishPaintingActive =
-            (floorFinishPainter != null && floorFinishPainter.IsActive) ||
-            (wallFinishPainter != null && wallFinishPainter.IsActive);
-
-        if (finishPaintingActive)
-        {
-            if (!floorFinishInputSuppressed)
-            {
-                ClearSelection();
-                HideSelectionVisuals();
-                isDragging = false;
-                hasValidDragStart = false;
-                mouseDownOnCellBuilding = false;
-                floorFinishInputSuppressed = true;
-            }
-
-            return;
-        }
-
-        floorFinishInputSuppressed = false;
         Keyboard keyboard = Keyboard.current;
         Mouse mouse = Mouse.current;
-
         if (keyboard == null || mouse == null)
             return;
-
-        if (doorInfoPanel != null &&
-            doorInfoPanel.IsPointerOverPanel(mouse.position.ReadValue()))
-        {
-            if (mouse.leftButton.wasPressedThisFrame ||
-                mouse.leftButton.wasReleasedThisFrame)
-            {
-                isDragging = false;
-                hasValidDragStart = false;
-                mouseDownOnCellBuilding = false;
-                HideSelectionVisuals();
-            }
-
-            return;
-        }
-
-        // Do not let a mouse drag that began during build mode become a
-        // selection drag on the frame wall/build placement is cancelled.
-        if (buildController != null && buildController.IsBuilding)
-        {
-            if (!buildInputSuppressed)
-            {
-                isDragging = false;
-                hasValidDragStart = false;
-                mouseDownOnCellBuilding = false;
-                buildInputSuppressed = true;
-            }
-
-            return;
-        }
-
-        if (buildInputSuppressed)
-        {
-            // Wait for the left button to be released before re-enabling
-            // selection. This prevents the cancelled wall gesture from
-            // carrying over into building selection.
-            if (mouse.leftButton.isPressed)
-                return;
-
-            buildInputSuppressed = false;
-            isDragging = false;
-            hasValidDragStart = false;
-            mouseDownOnCellBuilding = false;
-            return;
-        }
 
         if (mouse.leftButton.wasPressedThisFrame)
         {
