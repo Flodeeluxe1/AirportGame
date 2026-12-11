@@ -355,6 +355,81 @@ public sealed class TrafficFollowing : MonoBehaviour
         return CurrentSpeed;
     }
 
+    private void EnsureRouteCache()
+    {
+        int routeCount = currentRoute != null ? currentRoute.Count : 0;
+        bool rebuild =
+            cachedRoadNetwork != roadNetwork ||
+            cachedGridManager != gridManager ||
+            cachedTopologyVersion !=
+                (roadNetwork != null ? roadNetwork.TopologyVersion : -1) ||
+            cachedRouteCells.Length != routeCount;
+
+        if (!rebuild)
+        {
+            for (int i = 0; i < routeCount; i++)
+            {
+                if (cachedRouteCells[i] != currentRoute[i])
+                {
+                    rebuild = true;
+                    break;
+                }
+            }
+        }
+
+        if (!rebuild)
+            return;
+
+        cachedRoadNetwork = roadNetwork;
+        cachedGridManager = gridManager;
+        cachedTopologyVersion =
+            roadNetwork != null ? roadNetwork.TopologyVersion : -1;
+
+        cachedRouteCells = new Vector2Int[routeCount];
+        cachedSegments.Clear();
+        cachedDirectedSegments.Clear();
+
+        if (routeCount == 0 || roadNetwork == null || gridManager == null)
+            return;
+
+        Vector3[] positions = new Vector3[routeCount];
+        for (int i = 0; i < routeCount; i++)
+        {
+            Vector2Int cell = currentRoute[i];
+            cachedRouteCells[i] = cell;
+
+            Vector3 position =
+                roadNetwork.GetRoadCenterWorldPosition(cell, gridManager);
+            position.y = 0f;
+            positions[i] = position;
+        }
+
+        float cumulativeDistance = 0f;
+        for (int i = 0; i < routeCount - 1; i++)
+        {
+            Vector3 segment = positions[i + 1] - positions[i];
+            segment.y = 0f;
+            float length = segment.magnitude;
+            if (length <= 0.001f)
+                continue;
+
+            DirectedSegment key =
+                new DirectedSegment(currentRoute[i], currentRoute[i + 1]);
+
+            cachedSegments.Add(new RouteSegment
+            {
+                Start = positions[i],
+                Direction = segment / length,
+                Length = length,
+                CumulativeStart = cumulativeDistance,
+                Key = key
+            });
+
+            cachedDirectedSegments.Add(key);
+            cumulativeDistance += length;
+        }
+    }
+
     private bool TryGetLeaderProgressOnRoute(
         TrafficFollowing leader,
         out float leaderProgress,
