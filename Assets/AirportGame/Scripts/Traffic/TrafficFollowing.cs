@@ -284,7 +284,7 @@ public sealed class TrafficFollowing : MonoBehaviour
         if (!skipFollowing &&
             cachedSegments.Count > 0 &&
             TryGetRouteProgress(transform.position, transform.forward,
-                out float ownProgress, out Vector3 ownDirection, out _, out int ownSegmentIndex))
+                out float ownProgress, out Vector3 ownDirection, out int ownSegmentIndex))
         {
             foreach (TrafficFollowing other in ActiveVehicles)
             {
@@ -489,12 +489,10 @@ public sealed class TrafficFollowing : MonoBehaviour
         Vector3 forward,
         out float progress,
         out Vector3 routeDirection,
-        out float distanceToRoute,
         out int nearestSegmentIndex)
     {
         progress = 0f;
         routeDirection = Vector3.zero;
-        distanceToRoute = float.PositiveInfinity;
         nearestSegmentIndex = -1;
         float bestDistanceSqr = float.PositiveInfinity;
         bool found = false;
@@ -531,7 +529,6 @@ public sealed class TrafficFollowing : MonoBehaviour
             }
         }
 
-        distanceToRoute = Mathf.Sqrt(bestDistanceSqr);
         return found &&
                bestDistanceSqr <= routeMatchTolerance * routeMatchTolerance;
     }
