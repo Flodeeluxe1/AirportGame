@@ -23,6 +23,7 @@ public class CellBuildingMoveController : MonoBehaviour
 
     private GameObject previewObject;
     private PlacementPreview placementPreview;
+    private BoxCollider previewCollider;
 
     private BuildableDefinition definition;
 
@@ -234,6 +235,9 @@ public class CellBuildingMoveController : MonoBehaviour
                 definition.prefab
             );
 
+        previewCollider =
+            previewObject.GetComponentInChildren<BoxCollider>(true);
+
         placementPreview =
             previewObject.AddComponent<PlacementPreview>();
 
@@ -310,15 +314,24 @@ public class CellBuildingMoveController : MonoBehaviour
                     0.5f
             );
 
-        previewObject.transform.position =
-            position;
-
         previewObject.transform.rotation =
             Quaternion.Euler(
                 0f,
                 currentRotation,
                 0f
             );
+
+        previewObject.transform.position =
+            position;
+
+        // Match new placement: align the BoxCollider's bottom with ground height.
+        if (previewCollider != null && previewCollider.enabled)
+        {
+            float colliderBottomY = previewCollider.bounds.min.y;
+            float verticalOffset = position.y - colliderBottomY;
+            position.y += verticalOffset;
+            previewObject.transform.position = position;
+        }
     }
 
     private void UpdatePreviewValidity()
@@ -574,6 +587,7 @@ public class CellBuildingMoveController : MonoBehaviour
 
         previewObject = null;
         placementPreview = null;
+        previewCollider = null;
     }
 
     private void ClearMoveState()
