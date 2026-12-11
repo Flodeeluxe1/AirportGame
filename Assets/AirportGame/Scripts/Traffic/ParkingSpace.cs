@@ -279,14 +279,14 @@ public class ParkingSpace : MonoBehaviour
     private void CleanWaitingVehicles()
     {
         int previousCount = waitingVehicles.Count;
+        bool availabilityChanged = false;
 
         waitingVehicles.RemoveAll(
             vehicle => vehicle == null);
 
         if (waitingVehicles.Count != previousCount)
         {
-            RefreshDebugQueueStatus(
-                "CLEANUP: Removed destroyed vehicles from queue.");
+            availabilityChanged = true;
 
             LogWarning(
                 $"PARKING QUEUE CLEANUP | Space: {name} | " +
@@ -296,10 +296,21 @@ public class ParkingSpace : MonoBehaviour
         }
 
         // Unity's destroyed-object null check also detects
-        // destroyed parked vehicles.
-        if (parkedVehicle == null)
+        // destroyed parked vehicles. Clear the old reservation time
+        // and notify listeners when the occupied vehicle no longer exists.
+        if (parkedVehicle == null && occupiedUntil != 0d)
         {
             parkedVehicle = null;
+            occupiedUntil = 0d;
+            availabilityChanged = true;
+        }
+
+        if (availabilityChanged)
+        {
+            RefreshDebugQueueStatus(
+                "CLEANUP: Removed destroyed vehicle state.");
+
+            AvailabilityChanged?.Invoke();
         }
     }
 
