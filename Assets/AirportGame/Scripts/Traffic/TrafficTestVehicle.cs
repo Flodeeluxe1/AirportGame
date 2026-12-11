@@ -1374,168 +1374,49 @@ public class TrafficTestVehicle : MonoBehaviour
 
     private bool HandleIntersectionControl()
     {
-        if (intersectionManager == null ||
-            roadNetwork == null ||
-            gridManager == null ||
-            path == null ||
-            path.Count == 0)
-        {
+        if (intersectionAgent == null || path == null || path.Count == 0)
             return false;
-        }
 
-        int nearestPathIndex = GetNearestPathIndex();
-        bool releasedReservationThisFrame = false;
+        bool hadReservation = intersectionAgent.HasReservation;
+        bool wasWaiting = intersectionAgent.IsWaitingForIntersection;
+        Vector2Int previousReservation = intersectionAgent.ReservedIntersection;
 
-        // Keep the reservation until the vehicle has moved completely past
-        // the junction along its route. Releasing it earlier can allow a
-        // crossing vehicle to visually overlap this vehicle.
-        if (hasIntersectionReservation)
-        {
-            int releaseIndex = reservedIntersectionPathIndex +
-                               Mathf.Max(1, intersectionClearModules);
-
-            bool routeCleared = nearestPathIndex >= releaseIndex;
-            bool pathEnded = nearestPathIndex >= path.Count - 1;
-
-            if (routeCleared || pathEnded)
-            {
-                intersectionManager.Release(
-                    reservedIntersection,
-                    this);
-
-                Log(
-                    $"INTERSECTION RELEASED | Vehicle: {name} | " +
-                    $"Intersection: {reservedIntersection}");
-
-                hasIntersectionReservation = false;
-                reservedIntersectionPathIndex = -1;
-                releasedReservationThisFrame = true;
-            }
-            else
-            {
-                // This vehicle may continue through the intersection it owns.
-                return false;
-            }
-        }
-
-        // Find the next intersection on the remaining route.
-        int nextIntersectionIndex = -1;
-        Vector2Int nextIntersection = Vector2Int.zero;
-
-        int scanStart = Mathf.Max(
+        bool shouldHold = intersectionAgent.ShouldHold(
+            path,
             0,
-            nearestPathIndex + (releasedReservationThisFrame ? 1 : 0));
+            useNearestRouteIndex: true,
+            releaseAtPathEnd: true,
+            skipCurrentIntersectionAfterRelease: true);
 
-        for (int i = scanStart; i < path.Count; i++)
+        if (hadReservation &&
+            (!intersectionAgent.HasReservation ||
+             previousReservation != intersectionAgent.ReservedIntersection))
         {
-            Vector2Int anchor = roadNetwork.GetRoadAnchor(path[i]);
-
-            if (!roadNetwork.IsIntersection(anchor))
-                continue;
-
-            nextIntersectionIndex = i;
-            nextIntersection = anchor;
-            break;
+            Log($"INTERSECTION RELEASED | Vehicle: {name} | Intersection: {previousReservation}");
         }
 
-        if (nextIntersectionIndex < 0)
+        if (!wasWaiting && intersectionAgent.IsWaitingForIntersection)
         {
-            if (waitingForIntersection)
-            {
-                intersectionManager.CancelRequest(this);
-                waitingForIntersection = false;
-                requestedIntersectionPathIndex = -1;
-            }
-
-            return false;
+            Log($"INTERSECTION REQUESTED | Vehicle: {name} | Intersection: {intersectionAgent.RequestedIntersection} | Holding Path Index: {intersectionAgent.RequestedPathIndex}");
         }
 
-        int holdingPathIndex = Mathf.Max(
-            0,
-            nextIntersectionIndex - Mathf.Max(0, intersectionLookAheadModules));
-
-        // Before the holding area, let normal smoothed movement continue.
-        if (nearestPathIndex < holdingPathIndex)
-            return false;
-
-        // If the next intersection changed because the route changed, cancel
-        // the old request before submitting the new one.
-        if (waitingForIntersection &&
-            requestedIntersection != nextIntersection)
+        if ((!hadReservation ||
+             previousReservation != intersectionAgent.ReservedIntersection) &&
+            intersectionAgent.HasReservation)
         {
-            intersectionManager.CancelRequest(this);
-            waitingForIntersection = false;
+            Log($"INTERSECTION GRANTED | Vehicle: {name} | Intersection: {intersectionAgent.ReservedIntersection}");
         }
 
-        if (!waitingForIntersection)
+        if (shouldHold)
         {
-            requestedIntersection = nextIntersection;
-            requestedIntersectionPathIndex = nextIntersectionIndex;
-            waitingForIntersection = true;
-
-            intersectionManager.RequestEntry(
-                requestedIntersection,
-                this);
-
-            Log(
-                $"INTERSECTION REQUESTED | Vehicle: {name} | " +
-                $"Intersection: {requestedIntersection} | " +
-                $"Holding Path Index: {holdingPathIndex}");
+            currentSpeed = trafficFollowing.BrakeToStop(currentSpeed);
+            debugTrafficDecision = $"Waiting for intersection {intersectionAgent.RequestedIntersection}";
         }
 
-        if (intersectionManager.HasReservation(
-                requestedIntersection,
-                this))
-        {
-            reservedIntersection = requestedIntersection;
-            reservedIntersectionPathIndex = requestedIntersectionPathIndex;
-            hasIntersectionReservation = true;
-            waitingForIntersection = false;
-            requestedIntersectionPathIndex = -1;
-
-            Log(
-                $"INTERSECTION GRANTED | Vehicle: {name} | " +
-                $"Intersection: {reservedIntersection}");
-
-            // Permission has been granted, so movement may continue this frame.
-            return false;
-        }
-
-        // Brake while waiting. Do not advance the movement waypoint index.
-        currentSpeed = trafficFollowing.BrakeToStop(currentSpeed);
-
-        debugTrafficDecision =
-            $"Waiting for intersection {requestedIntersection}";
-
-        return true;
+        return shouldHold;
     }
 
-    private int GetNearestPathIndex()
-    {
-        if (path == null || path.Count == 0 || roadNetwork == null || gridManager == null)
-            return 0;
-
-        int nearestIndex = 0;
-        float nearestDistance = float.MaxValue;
-        Vector3 currentPosition = transform.position;
-        currentPosition.y = 0f;
-
-        for (int i = 0; i < path.Count; i++)
-        {
-            Vector3 roadPosition = GetRoadWorldPosition(path[i]);
-            roadPosition.y = 0f;
-
-            float distance = (roadPosition - currentPosition).sqrMagnitude;
-
-            if (distance < nearestDistance)
-            {
-                nearestDistance = distance;
-                nearestIndex = i;
-            }
-        }
-
-        return nearestIndex;
-    }
+    
 
     private void OnDisable()
     {
