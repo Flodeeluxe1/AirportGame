@@ -946,15 +946,13 @@ public class EdgePlacementHandler : IPlacementHandler
             PlacedBuilding placedBuilding =
                 placedObject.AddComponent<PlacedBuilding>();
 
-            placedBuilding.Initialize(
+            BuildingWorldMutationService.RegisterEdgeBuilding(
+                placedObject,
+                placedBuilding,
+                edgeOccupancy,
                 definition,
-                edge.cell,
-                1,
-                1,
-                edge.direction == EdgeDirection.Horizontal ? 0 : 90
+                edge
             );
-
-            edgeOccupancy.Occupy(edge, placedObject);
         }
 
         Debug.Log(
