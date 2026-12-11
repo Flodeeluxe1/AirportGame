@@ -286,12 +286,13 @@ public sealed class TrafficFollowing : MonoBehaviour
             TryGetRouteProgress(transform.position, transform.forward,
                 out float ownProgress, out Vector3 ownDirection, out int ownSegmentIndex))
         {
+            float followerFrontExtent = 0f;
             bool hasFollowerColliderExtent =
                 vehicleCollider != null &&
                 TryGetProjectedColliderExtents(
                     ownDirection,
                     out _,
-                    out float followerFrontExtent);
+                    out followerFrontExtent);
 
             foreach (TrafficFollowing other in ActiveVehicles)
             {
