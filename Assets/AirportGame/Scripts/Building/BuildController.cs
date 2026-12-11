@@ -37,6 +37,7 @@ public class BuildController : MonoBehaviour
     private BuildRouteInputController routeInputController;
     private BuildAreaEdgeInputController areaEdgeInputController;
     private BuildSpecialPlacementInputController specialPlacementInputController;
+    private BuildClickPlacementInputController clickPlacementInputController;
 
     public bool IsBuilding =>
         isBuilding ||
@@ -112,6 +113,8 @@ public class BuildController : MonoBehaviour
             surfaceHandler,
             wallMountedHandler,
             doorHandler);
+        clickPlacementInputController = new BuildClickPlacementInputController(
+            IsPointerOverBuildUI);
 
         cellHandler.Initialize(
             this, gridManager, gridOccupancy, edgeOccupancy
@@ -231,11 +234,7 @@ public class BuildController : MonoBehaviour
 
         if (currentDefinition.canBePlacedOnSurface)
         {
-            if (mouse.leftButton.wasPressedThisFrame &&
-                !IsPointerOverBuildUI())
-            {
-                currentHandler?.TryPlace();
-            }
+            clickPlacementInputController?.HandleInput(mouse, currentHandler);
         }
         else if (currentDefinition.category == BuildCategory.Taxiways)
         {
@@ -261,11 +260,7 @@ public class BuildController : MonoBehaviour
             }
             else if (currentDefinition.isSingleEdgePlacement)
             {
-                if (mouse.leftButton.wasPressedThisFrame &&
-                    !IsPointerOverBuildUI())
-                {
-                    singleEdgeHandler.TryPlace();
-                }
+                clickPlacementInputController?.HandleInput(mouse, singleEdgeHandler);
             }
             else
             {
@@ -282,11 +277,7 @@ public class BuildController : MonoBehaviour
         }
         else
         {
-            if (mouse.leftButton.wasPressedThisFrame &&
-                !IsPointerOverBuildUI())
-            {
-                currentHandler?.TryPlace();
-            }
+            clickPlacementInputController?.HandleInput(mouse, currentHandler);
         }
 
         if (mouse.rightButton.wasPressedThisFrame ||
