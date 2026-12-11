@@ -222,6 +222,7 @@ public class GameTimeManager : MonoBehaviour
         NotifyGameTimeAdvanced(previousAbsoluteSecond);
     }
 
+    [ContextMenu("Reset to Initial Game Time")]
     public void ResetToStartTime()
     {
         long previousAbsoluteSecond = GetAbsoluteGameSecond();
