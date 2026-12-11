@@ -1086,6 +1086,8 @@ public class BuildingSelectionController : MonoBehaviour
         HideSelectionVisuals();
         isDragging = false;
         hasValidDragStart = false;
+    }
+
     private void DeleteBuilding(GameObject building)
     {
         GetSelectionGridArea(
