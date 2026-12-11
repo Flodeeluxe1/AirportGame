@@ -72,10 +72,24 @@
         enabled="true"
         class="game-time-panel">
 
-      <ui:Label
-          text="08:00:00"
-          name="game-time-label"
-          class="game-time-label"/>
+      <ui:VisualElement name="game-time-header" class="game-time-header">
+        <ui:Label
+            text="08:00:00"
+            name="game-time-label"
+            class="game-time-label"/>
+        <ui:Button
+            text="⋮"
+            name="game-time-menu-button"
+            class="game-time-menu-button"
+            tooltip="Game time options"/>
+      </ui:VisualElement>
+
+      <ui:VisualElement name="game-time-menu" class="game-time-menu">
+        <ui:Button
+            text="Reset to Initial Game Time"
+            name="reset-initial-game-time-button"
+            class="game-time-menu-item"/>
+      </ui:VisualElement>
 
       <ui:VisualElement name="game-time-controls" class="game-time-controls">
 
