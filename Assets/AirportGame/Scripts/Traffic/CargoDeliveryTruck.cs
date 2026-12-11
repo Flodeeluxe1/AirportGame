@@ -211,17 +211,16 @@ public class CargoDeliveryTruck : MonoBehaviour
         return HasAvailableCargoZoneForFlight(operationId, out _);
     }
 
-    // Intersection reservation currently held by this truck.
-    private bool hasIntersectionReservation;
-    private Vector2Int reservedIntersection;
-    private int reservedIntersectionPathIndex = -1;
+    private RoadIntersectionAgent intersectionAgent;
 
-    // Intersection this truck is currently waiting to enter.
-    private bool waitingForIntersection;
-    private Vector2Int requestedIntersection;
-    private int requestedIntersectionPathIndex = -1;
-    public bool IsWaitingForIntersection => waitingForIntersection;
-    public Vector2Int RequestedIntersection => requestedIntersection;
+    public bool IsWaitingForIntersection =>
+        intersectionAgent != null &&
+        intersectionAgent.IsWaitingForIntersection;
+
+    public Vector2Int RequestedIntersection =>
+        intersectionAgent != null
+            ? intersectionAgent.RequestedIntersection
+            : Vector2Int.zero;
 
 
     private List<Vector2Int> currentPath = new List<Vector2Int>();
@@ -375,6 +374,14 @@ public class CargoDeliveryTruck : MonoBehaviour
 
         if (intersectionManager == null)
             intersectionManager = FindAnyObjectByType<IntersectionManager>();
+
+        intersectionAgent = new RoadIntersectionAgent(
+            this,
+            intersectionManager,
+            roadNetwork,
+            gridManager,
+            intersectionLookAheadModules,
+            intersectionClearModules);
 
         truckRenderers = GetComponentsInChildren<Renderer>(true);
         truckColliders = GetComponentsInChildren<Collider>(true);
@@ -1680,7 +1687,7 @@ public class CargoDeliveryTruck : MonoBehaviour
         if (other == null)
             return false;
 
-        if (!hasIntersectionReservation)
+        if (intersectionAgent == null || !intersectionAgent.HasReservation)
             return false;
 
         if (intersectionManager == null)
@@ -1713,12 +1720,10 @@ public class CargoDeliveryTruck : MonoBehaviour
         if (!otherIsWaiting)
             return false;
 
-        if (reservedIntersection != otherIntersection)
+        if (intersectionAgent.ReservedIntersection != otherIntersection)
             return false;
 
-        return intersectionManager.HasReservation(
-            reservedIntersection,
-            this);
+        return intersectionAgent.OwnsCurrentReservation();
     }
 
     // ---------------------------------------------------------
@@ -1726,175 +1731,57 @@ public class CargoDeliveryTruck : MonoBehaviour
     // ---------------------------------------------------------
     private bool HandleIntersectionControl()
     {
-        if (intersectionManager == null ||
-            roadNetwork == null ||
-            gridManager == null ||
+        if (intersectionAgent == null ||
             currentPath == null ||
             currentPath.Count == 0)
         {
             return false;
         }
 
-        int nearestPathIndex = GetNearestPathIndex();
-        bool releasedReservationThisFrame = false;
+        bool hadReservation = intersectionAgent.HasReservation;
+        bool wasWaiting = intersectionAgent.IsWaitingForIntersection;
+        Vector2Int previousReservation =
+            intersectionAgent.ReservedIntersection;
 
-        // Keep the reservation until the truck has cleared the junction.
-        if (hasIntersectionReservation)
-        {
-            int releaseIndex =
-                reservedIntersectionPathIndex +
-                Mathf.Max(1, intersectionClearModules);
-
-            bool routeCleared = nearestPathIndex >= releaseIndex;
-            bool pathEnded = nearestPathIndex >= currentPath.Count - 1;
-
-            if (routeCleared || pathEnded)
-            {
-                intersectionManager.Release(
-                    reservedIntersection,
-                    this);
-
-                hasIntersectionReservation = false;
-                reservedIntersectionPathIndex = -1;
-                releasedReservationThisFrame = true;
-
-                debugMessage =
-                    $"Released intersection {reservedIntersection}.";
-            }
-            else
-            {
-                // Continue through the intersection this truck owns.
-                return false;
-            }
-        }
-
-        int nextIntersectionIndex = -1;
-        Vector2Int nextIntersection = Vector2Int.zero;
-
-        int scanStart = Mathf.Max(
+        bool shouldHold = intersectionAgent.ShouldHold(
+            currentPath,
             0,
-            nearestPathIndex + (releasedReservationThisFrame ? 1 : 0));
+            useNearestRouteIndex: true,
+            releaseAtPathEnd: true,
+            skipCurrentIntersectionAfterRelease: true);
 
-        for (int i = scanStart; i < currentPath.Count; i++)
+        if (hadReservation &&
+            (!intersectionAgent.HasReservation ||
+             previousReservation != intersectionAgent.ReservedIntersection))
         {
-            Vector2Int anchor =
-                roadNetwork.GetRoadAnchor(currentPath[i]);
-
-            if (!roadNetwork.IsIntersection(anchor))
-                continue;
-
-            nextIntersectionIndex = i;
-            nextIntersection = anchor;
-            break;
+            debugMessage = $"Released intersection {previousReservation}.";
         }
 
-        if (nextIntersectionIndex < 0)
+        if (!wasWaiting && intersectionAgent.IsWaitingForIntersection)
         {
-            if (waitingForIntersection)
-            {
-                intersectionManager.CancelRequest(this);
-                waitingForIntersection = false;
-                requestedIntersectionPathIndex = -1;
-            }
-
-            return false;
-        }
-
-        int holdingPathIndex = Mathf.Max(
-            0,
-            nextIntersectionIndex -
-            Mathf.Max(0, intersectionLookAheadModules));
-
-        // Continue driving until reaching the holding point.
-        if (nearestPathIndex < holdingPathIndex)
-            return false;
-
-        // Cancel an outdated request if the next intersection changed.
-        if (waitingForIntersection &&
-            requestedIntersection != nextIntersection)
-        {
-            intersectionManager.CancelRequest(this);
-            waitingForIntersection = false;
-            requestedIntersectionPathIndex = -1;
-        }
-
-        if (!waitingForIntersection)
-        {
-            requestedIntersection = nextIntersection;
-            requestedIntersectionPathIndex = nextIntersectionIndex;
-            waitingForIntersection = true;
-
-            intersectionManager.RequestEntry(
-                requestedIntersection,
-                this);
-
             debugMessage =
-                $"Waiting for intersection {requestedIntersection}.";
+                $"Waiting for intersection {intersectionAgent.RequestedIntersection}.";
         }
 
-        if (intersectionManager.HasReservation(
-                requestedIntersection,
-                this))
+        if ((!hadReservation ||
+             previousReservation != intersectionAgent.ReservedIntersection) &&
+            intersectionAgent.HasReservation)
         {
-            reservedIntersection = requestedIntersection;
-            reservedIntersectionPathIndex =
-                requestedIntersectionPathIndex;
-
-            hasIntersectionReservation = true;
-            waitingForIntersection = false;
-            requestedIntersectionPathIndex = -1;
-
             debugMessage =
-                $"Granted intersection {reservedIntersection}.";
-
-            // Permission granted; normal movement may continue this frame.
-            return false;
+                $"Granted intersection {intersectionAgent.ReservedIntersection}.";
         }
 
-        // Hold position while waiting for permission.
-        currentSpeed = trafficFollowing.BrakeToStop(currentSpeed);
+        if (shouldHold)
+        {
+            currentSpeed = trafficFollowing.BrakeToStop(currentSpeed);
+            debugTrafficDecision =
+                $"Waiting for intersection {intersectionAgent.RequestedIntersection}";
+        }
 
-        debugTrafficDecision =
-            $"Waiting for intersection {requestedIntersection}";
-
-        return true;
+        return shouldHold;
     }
 
-    private int GetNearestPathIndex()
-    {
-        if (currentPath == null ||
-            currentPath.Count == 0 ||
-            roadNetwork == null ||
-            gridManager == null)
-        {
-            return 0;
-        }
-
-        int nearestIndex = 0;
-        float nearestDistance = float.MaxValue;
-
-        Vector3 currentPosition = transform.position;
-        currentPosition.y = 0f;
-
-        for (int i = 0; i < currentPath.Count; i++)
-        {
-            Vector3 roadPosition =
-                GetRoadWorldPosition(currentPath[i]);
-
-            roadPosition.y = 0f;
-
-            float distance =
-                (roadPosition - currentPosition).sqrMagnitude;
-
-            if (distance < nearestDistance)
-            {
-                nearestDistance = distance;
-                nearestIndex = i;
-            }
-        }
-
-        return nearestIndex;
-    }
+    
 
 
     // ---------------------------------------------------------
@@ -2087,22 +1974,8 @@ public class CargoDeliveryTruck : MonoBehaviour
             ResolveCollectedIncomingPackages(false);
         }
 
-        if (intersectionManager != null)
-        {
-            intersectionManager.CancelRequest(this);
-
-            if (hasIntersectionReservation)
-            {
-                intersectionManager.Release(
-                    reservedIntersection,
-                    this);
-            }
-        }
-
-        hasIntersectionReservation = false;
-        waitingForIntersection = false;
-        reservedIntersectionPathIndex = -1;
-        requestedIntersectionPathIndex = -1;
+        if (intersectionAgent != null)
+            intersectionAgent.ReleaseAll();
 
         ReleaseCargoZone();
     }
