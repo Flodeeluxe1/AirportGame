@@ -39,6 +39,19 @@ public static class BuildingWorldMutationService
         gridOccupancy.ReleaseBuilding(building);
     }
 
+    public static void RegisterCellOccupancy(
+        GameObject building,
+        GridOccupancy gridOccupancy,
+        Vector2Int origin,
+        int width,
+        int depth)
+    {
+        if (building == null || gridOccupancy == null)
+            return;
+
+        gridOccupancy.Occupy(origin, width, depth, building);
+    }
+
     public static void RegisterCellBuilding(
         GameObject building,
         PlacedBuilding placedBuilding,
