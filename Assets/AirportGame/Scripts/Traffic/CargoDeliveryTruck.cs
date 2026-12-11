@@ -2,7 +2,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-public class CargoDeliveryTruck : MonoBehaviour
+public class CargoDeliveryTruck : MonoBehaviour, IRoadIntersectionParticipant
 {
     [Header("Debug")]
     [SerializeField] private bool logToConsole = false;
