@@ -12,6 +12,7 @@ public sealed class BuildingSelectionDeletionCoordinator
     private readonly BuildingSelectionNetworkDeletionController networkDeletionController;
     private readonly BuildingSelectionBuildingDeletionController buildingDeletionController;
     private readonly TaxiwayPrefabRuleManager taxiwayPrefabRuleManager;
+    private readonly PipelinePrefabRuleManager pipelinePrefabRuleManager;
     private readonly Action clearSelection;
     private readonly Action hideSelectionVisuals;
     private readonly Action resetDragInput;
@@ -24,6 +25,7 @@ public sealed class BuildingSelectionDeletionCoordinator
         BuildingSelectionNetworkDeletionController networkDeletionController,
         BuildingSelectionBuildingDeletionController buildingDeletionController,
         TaxiwayPrefabRuleManager taxiwayPrefabRuleManager,
+        PipelinePrefabRuleManager pipelinePrefabRuleManager,
         Action clearSelection,
         Action hideSelectionVisuals,
         Action resetDragInput,
@@ -35,6 +37,7 @@ public sealed class BuildingSelectionDeletionCoordinator
         this.networkDeletionController = networkDeletionController;
         this.buildingDeletionController = buildingDeletionController;
         this.taxiwayPrefabRuleManager = taxiwayPrefabRuleManager;
+        this.pipelinePrefabRuleManager = pipelinePrefabRuleManager;
         this.clearSelection = clearSelection;
         this.hideSelectionVisuals = hideSelectionVisuals;
         this.resetDragInput = resetDragInput;
@@ -115,11 +118,8 @@ public sealed class BuildingSelectionDeletionCoordinator
             }
         }
 
-        if (pipelinesToDelete.Count > 0 &&
-            taxiwayPrefabRuleManager != null)
+        if (pipelinePrefabRuleManager != null)
         {
-            // Pipeline availability is checked independently below by the
-            // network deletion controller's configured manager.
             foreach (Vector2Int cell in pipelinesToDelete)
                 networkDeletionController?.DeletePipelineCell(cell);
         }
