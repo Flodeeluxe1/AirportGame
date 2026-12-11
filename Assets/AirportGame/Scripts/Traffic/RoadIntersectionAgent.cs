@@ -69,7 +69,7 @@ public sealed class RoadIntersectionAgent
 
         int routeIndex = useNearestRouteIndex
             ? GetNearestPathIndex(route)
-            : Mathf.Clamp(currentPathIndex, 0, route.Count - 1);
+            : Mathf.Max(0, currentPathIndex);
 
         bool releasedReservationThisCall = false;
 
