@@ -957,23 +957,25 @@ public class AirportWorldResetController : MonoBehaviour
                     // New saves store the actual remaining cells.
                     foreach (Vector2Int cell in saved.foundationCells)
                     {
-                        gridSurface.SetSurfaceArea(
+                        BuildingWorldMutationService.RegisterAreaSurface(
+                            gridSurface,
+                            placedObject,
                             cell,
                             1,
                             1,
-                            areaSurface,
-                            placedObject);
+                            areaSurface);
                     }
                 }
                 else
                 {
                     // Backward compatibility for older saves.
-                    gridSurface.SetSurfaceArea(
+                    BuildingWorldMutationService.RegisterAreaSurface(
+                        gridSurface,
+                        placedObject,
                         origin,
                         Mathf.Max(1, saved.width),
                         Mathf.Max(1, saved.depth),
-                        areaSurface,
-                        placedObject);
+                        areaSurface);
                 }
 
                 if (isPedestrianTarmac)
