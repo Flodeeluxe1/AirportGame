@@ -1866,28 +1866,15 @@ public class CargoDeliveryTruck : MonoBehaviour
         Vector3 targetPosition,
         float speed)
     {
-        Vector3 direction = targetPosition - transform.position;
-
-        Vector3 flatDirection = direction;
-        flatDirection.y = 0f;
-
-        if (flatDirection.sqrMagnitude > 0.001f)
-        {
-            Quaternion targetRotation =
-                Quaternion.LookRotation(
-                    flatDirection.normalized,
-                    Vector3.up);
-
-            transform.rotation = Quaternion.Slerp(
-                transform.rotation,
-                targetRotation,
-                rotationSpeed * GameTimeManager.SimulationDeltaTime);
-        }
-
-        transform.position = Vector3.MoveTowards(
-            transform.position,
+        RoadVehicleMovementUtility.MoveTowards(
+            transform,
             targetPosition,
-            Mathf.Max(0f, speed) * GameTimeManager.SimulationDeltaTime);
+            speed,
+            rotationSpeed,
+            GameTimeManager.SimulationDeltaTime,
+            preserveCurrentHeight: false,
+            clampNegativeSpeed: true,
+            rotationThresholdSqr: 0.001f);
 
         return Vector3.Distance(
             transform.position,
