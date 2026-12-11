@@ -32,7 +32,7 @@ public sealed class BuildingSelectionDragInputController
     public Vector2 DragCurrentScreenPosition { get; private set; }
     public Vector2Int DragStartGridPosition { get; private set; }
     private Vector2Int dragCurrentGridPosition;
-    public Vector2Int dragCurrentGridPosition => dragCurrentGridPosition;
+    public Vector2Int DragCurrentGridPosition => dragCurrentGridPosition;
 
     public BuildingSelectionDragInputController(
         CellBuildingMoveController moveController,
