@@ -1,7 +1,5 @@
 
-using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 public class BuildingSelectionController : MonoBehaviour
 {
@@ -291,12 +289,6 @@ public class BuildingSelectionController : MonoBehaviour
         return true;
     }
 
-
-
-
-
-
-
     private void RefreshHighlights()
     {
         if (visualController == null)
@@ -327,15 +319,6 @@ public class BuildingSelectionController : MonoBehaviour
             selectionWidth,
             selectionDepth);
     }
-
-
-
-
-
-
-
-
-
 
     public void RefreshSelectionHighlights()
     {
@@ -414,12 +397,6 @@ public class BuildingSelectionController : MonoBehaviour
         visualController?.HideSelectionVisuals();
     }
 
-
-
-
-
-
-
     private void OnDestroy()
     {
         ClearSelection();
@@ -429,5 +406,4 @@ public class BuildingSelectionController : MonoBehaviour
     private void Log(object message, UnityEngine.Object context = null) { if (!logToConsole) return; if (context != null) Debug.Log(message, context); else Debug.Log(message); }
     private void LogWarning(object message, UnityEngine.Object context = null) { if (!logToConsole) return; if (context != null) Debug.LogWarning(message, context); else Debug.LogWarning(message); }
     private void LogError(object message, UnityEngine.Object context = null) { if (!logToConsole) return; if (context != null) Debug.LogError(message, context); else Debug.LogError(message); }
-    private void LogException(System.Exception exception, UnityEngine.Object context = null) { if (!logToConsole) return; if (context != null) Debug.LogException(exception, context); else Debug.LogException(exception); }
 }
