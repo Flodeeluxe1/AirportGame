@@ -393,6 +393,13 @@ public class TrafficTestVehicle : MonoBehaviour
         if (parkingSpaces.Length == 0)
             return false;
 
+        // One breadth-first search gives shortest routes to every reachable
+        // parking approach cell. Avoid running A* separately for each side
+        // of every parking space.
+        RoadNetwork.RoadPathTree pathTree =
+            roadNetwork.BuildForwardPathTree(startCell);
+
+        List<Vector2Int> approachCells = new List<Vector2Int>();
         ParkingSpace bestFreeSpace = null;
         Vector2Int bestFreeApproach = Vector2Int.zero;
         int bestFreePathLength = int.MaxValue;
@@ -406,27 +413,20 @@ public class TrafficTestVehicle : MonoBehaviour
                 continue;
             }
 
-            if (!TryGetApproachCells(
-                    candidate,
-                    out List<Vector2Int> approachCells))
-            {
+            if (!TryGetApproachCells(candidate, approachCells))
                 continue;
-            }
 
             foreach (Vector2Int approachCell in approachCells)
             {
-                List<Vector2Int> candidatePath =
-                    roadNetwork.FindPath(startCell, approachCell);
+                int candidatePathLength =
+                    pathTree.GetPathLength(approachCell);
 
-                if (candidatePath == null ||
-                    candidatePath.Count == 0)
-                {
+                if (candidatePathLength <= 0)
                     continue;
-                }
 
-                if (candidatePath.Count < bestFreePathLength)
+                if (candidatePathLength < bestFreePathLength)
                 {
-                    bestFreePathLength = candidatePath.Count;
+                    bestFreePathLength = candidatePathLength;
                     bestFreeSpace = candidate;
                     bestFreeApproach = approachCell;
                 }
@@ -453,26 +453,19 @@ public class TrafficTestVehicle : MonoBehaviour
             if (candidate == null)
                 continue;
 
-            if (!TryGetApproachCells(
-                    candidate,
-                    out List<Vector2Int> approachCells))
-            {
+            if (!TryGetApproachCells(candidate, approachCells))
                 continue;
-            }
 
             double availableTime =
                 candidate.GetEstimatedAvailableTime(parkingDuration);
 
             foreach (Vector2Int approachCell in approachCells)
             {
-                List<Vector2Int> candidatePath =
-                    roadNetwork.FindPath(startCell, approachCell);
+                int candidatePathLength =
+                    pathTree.GetPathLength(approachCell);
 
-                if (candidatePath == null ||
-                    candidatePath.Count == 0)
-                {
+                if (candidatePathLength <= 0)
                     continue;
-                }
 
                 bool isBetterAvailability =
                     bestFutureSpace == null ||
@@ -483,10 +476,10 @@ public class TrafficTestVehicle : MonoBehaviour
 
                 if (isBetterAvailability ||
                     (sameAvailability &&
-                     candidatePath.Count < bestFuturePathLength))
+                     candidatePathLength < bestFuturePathLength))
                 {
                     bestAvailableTime = availableTime;
-                    bestFuturePathLength = candidatePath.Count;
+                    bestFuturePathLength = candidatePathLength;
                     bestFutureSpace = candidate;
                     bestFutureApproach = approachCell;
                 }
@@ -512,9 +505,9 @@ public class TrafficTestVehicle : MonoBehaviour
 
     private bool TryGetApproachCells(
         ParkingSpace space,
-        out List<Vector2Int> approachCells)
+        List<Vector2Int> approachCells)
     {
-        approachCells = new List<Vector2Int>();
+        approachCells.Clear();
 
         if (space == null || roadNetwork == null)
             return false;
