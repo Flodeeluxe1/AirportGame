@@ -28,4 +28,21 @@ public static class BuildingWorldMutationService
             gridSurface.ReleaseObstacleOwner(building);
         }
     }
+
+    public static void RegisterCellBuilding(
+        GameObject building,
+        PlacedBuilding placedBuilding,
+        GridOccupancy gridOccupancy,
+        BuildableDefinition definition,
+        Vector2Int origin,
+        int width,
+        int depth,
+        int rotation)
+    {
+        if (building == null || placedBuilding == null || gridOccupancy == null)
+            return;
+
+        gridOccupancy.Occupy(origin, width, depth, building);
+        placedBuilding.Initialize(definition, origin, width, depth, rotation);
+    }
 }
