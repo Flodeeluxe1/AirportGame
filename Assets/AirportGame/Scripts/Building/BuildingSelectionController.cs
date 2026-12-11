@@ -1086,7 +1086,7 @@ public class BuildingSelectionController : MonoBehaviour
         HideSelectionVisuals();
         isDragging = false;
         hasValidDragStart = false;
-       private void DeleteBuilding(GameObject building)
+    private void DeleteBuilding(GameObject building)
     {
         GetSelectionGridArea(
             out Vector2Int selectionOrigin,
@@ -1100,27 +1100,6 @@ public class BuildingSelectionController : MonoBehaviour
             selectionWidth,
             selectionDepth);
     }
-
-
-ting {displayName}, but no " +
-                        "FlightManagementUIController was found."
-                    );
-                }
-            }
-        }
-
-        BuildingWorldMutationService.ReleaseBuildingOwnership(
-            building,
-            gridOccupancy,
-            edgeOccupancy,
-            gridSurface);
-
-        Log($"Deleted building: {displayName}");
-        Destroy(building);
-    }
-
-
-
 
 
     private bool TryGetGridPositionFromMouse(
