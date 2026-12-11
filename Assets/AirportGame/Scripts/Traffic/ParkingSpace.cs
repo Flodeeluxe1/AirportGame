@@ -4,7 +4,29 @@ using UnityEngine;
 
 public class ParkingSpace : MonoBehaviour
 {
+    private static readonly HashSet<ParkingSpace> activeSpaces =
+        new HashSet<ParkingSpace>();
+
+    public static IEnumerable<ParkingSpace> ActiveSpaces => activeSpaces;
+    public static bool HasActiveSpaces => activeSpaces.Count > 0;
+
     public static event System.Action AvailabilityChanged;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetActiveSpaces()
+    {
+        activeSpaces.Clear();
+    }
+
+    private void OnEnable()
+    {
+        activeSpaces.Add(this);
+    }
+
+    private void OnDisable()
+    {
+        activeSpaces.Remove(this);
+    }
     [Header("Debug")]
     [SerializeField] private bool logToConsole = false;
 
