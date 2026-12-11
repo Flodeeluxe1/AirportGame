@@ -66,6 +66,7 @@ public class BuildingSelectionController : MonoBehaviour
 
     private BuildingSelectionVisualController visualController;
     private BuildingSelectionNetworkDeletionController networkDeletionController;
+    private BuildingSelectionBuildingDeletionController buildingDeletionController;
 
     private bool isDragging;
     private bool hasValidDragStart;
@@ -156,6 +157,15 @@ public class BuildingSelectionController : MonoBehaviour
             taxiwayNetwork,
             pipelinePrefabRuleManager,
             message => Log(message));
+
+        buildingDeletionController = new BuildingSelectionBuildingDeletionController(
+            gridOccupancy,
+            edgeOccupancy,
+            gridSurface,
+            foundationTilemapController,
+            message => Log(message),
+            message => LogWarning(message),
+            building => Destroy(building));
     }
 
     public void BeginDeleteSelectionMode()
@@ -1076,155 +1086,23 @@ public class BuildingSelectionController : MonoBehaviour
         HideSelectionVisuals();
         isDragging = false;
         hasValidDragStart = false;
-        deleteSelectionMode = false;
+       private void DeleteBuilding(GameObject building)
+    {
+        GetSelectionGridArea(
+            out Vector2Int selectionOrigin,
+            out int selectionWidth,
+            out int selectionDepth);
+
+        buildingDeletionController?.DeleteBuilding(
+            building,
+            deleteSelectionMode,
+            selectionOrigin,
+            selectionWidth,
+            selectionDepth);
     }
 
 
-    private void DeleteRoadCell(Vector2Int cell)
-    {
-        networkDeletionController?.DeleteRoadCell(cell);
-    }
-
-
-    private void DeleteTaxiwayCell(Vector2Int cell)
-    {
-        networkDeletionController?.DeleteTaxiwayCell(cell);
-    }
-
-
-    private void DeletePipelineCell(Vector2Int cell)
-    {
-        networkDeletionController?.DeletePipelineCell(cell);
-    }
-
-
-    private void DeleteBuilding(GameObject building)
-    {
-        if (building == null)
-            return;
-
-        PlacedBuilding placedBuilding =
-            building.GetComponent<PlacedBuilding>();
-
-        string displayName =
-            placedBuilding != null && placedBuilding.Definition != null
-                ? placedBuilding.Definition.displayName
-                : building.name;
-
-        bool isArea =
-            placedBuilding != null &&
-            placedBuilding.Definition != null &&
-            placedBuilding.Definition.placementType == PlacementType.Area;
-
-        bool isPedestrianTarmac = isArea &&
-            placedBuilding.Definition.category == BuildCategory.PedestrianTarmac;
-        bool isTarmac = isArea &&
-            (placedBuilding.Definition.category == BuildCategory.Tarmac || isPedestrianTarmac);
-
-        if (isArea && deleteSelectionMode && gridSurface != null)
-        {
-            GetSelectionGridArea(
-                out Vector2Int selectionOrigin,
-                out int selectionWidth,
-                out int selectionDepth
-            );
-
-            int removedCells = 0;
-
-            TarmacTilemapController tarmacTilemapController = null;
-            TarmacPedestrianTilemapController pedestrianTarmacTilemapController = null;
-            if (isTarmac)
-                tarmacTilemapController = FindAnyObjectByType<TarmacTilemapController>();
-            if (isPedestrianTarmac)
-                pedestrianTarmacTilemapController = FindAnyObjectByType<TarmacPedestrianTilemapController>();
-
-            for (int x = 0; x < selectionWidth; x++)
-            {
-                for (int z = 0; z < selectionDepth; z++)
-                {
-                    Vector2Int cell =
-                        selectionOrigin + new Vector2Int(x, z);
-
-                    if (!gridSurface.IsSurfaceOwner(cell, building))
-                        continue;
-
-                    if (!gridSurface.RemoveSurfaceCell(cell, building))
-                        continue;
-
-                    if (!isTarmac)
-                    {
-                        FloorFinishRenderer finishRenderer =
-                            FindAnyObjectByType<FloorFinishRenderer>();
-
-                        if (finishRenderer != null)
-                            finishRenderer.ClearFinish(cell);
-                    }
-
-                    if (isPedestrianTarmac)
-                    {
-                        if (pedestrianTarmacTilemapController != null)
-                            pedestrianTarmacTilemapController.RemovePedestrianTarmacTile(cell);
-                    }
-                    else if (isTarmac)
-                    {
-                        if (tarmacTilemapController != null)
-                            tarmacTilemapController.RemoveTarmacTile(cell);
-                    }
-                    else
-                    {
-                        if (foundationTilemapController != null)
-                        {
-                            foundationTilemapController.RemoveFoundationTile(cell);
-                        }
-                    }
-
-                    removedCells++;
-                }
-            }
-
-            if (removedCells == 0)
-                return;
-
-            Log(
-                $"Removed {removedCells} {(isTarmac ? "tarmac" : "foundation")} " +
-                $"tile(s) from {displayName}."
-            );
-
-            if (gridSurface.HasSurfaceCellsOwnedBy(building))
-                return;
-
-            BuildingWorldMutationService.ReleaseBuildingOwnership(
-                building,
-                gridOccupancy,
-                edgeOccupancy,
-                gridSurface);
-
-            Log($"Deleted remaining area object: {displayName}");
-            Destroy(building);
-            return;
-        }
-
-        AircraftGate aircraftGate = building.GetComponent<AircraftGate>();
-
-        if (aircraftGate != null)
-        {
-            string gateStableId = aircraftGate.StableId;
-
-            if (!string.IsNullOrWhiteSpace(gateStableId))
-            {
-                FlightManagementUIController flightManagement =
-                    FindAnyObjectByType<FlightManagementUIController>();
-
-                if (flightManagement != null)
-                {
-                    flightManagement.CancelScheduledFlightsForGate(
-                        gateStableId
-                    );
-                }
-                else
-                {
-                    LogWarning(
-                        $"Deleting {displayName}, but no " +
+ting {displayName}, but no " +
                         "FlightManagementUIController was found."
                     );
                 }
