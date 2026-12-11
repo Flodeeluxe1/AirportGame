@@ -387,10 +387,7 @@ public class TrafficTestVehicle : MonoBehaviour
 
     private bool TryFindParkingSpace()
     {
-        ParkingSpace[] parkingSpaces =
-            FindObjectsByType<ParkingSpace>();
-
-        if (parkingSpaces.Length == 0)
+        if (!ParkingSpace.HasActiveSpaces)
             return false;
 
         // One breadth-first search gives shortest routes to every reachable
@@ -404,7 +401,7 @@ public class TrafficTestVehicle : MonoBehaviour
         Vector2Int bestFreeApproach = Vector2Int.zero;
         int bestFreePathLength = int.MaxValue;
 
-        foreach (ParkingSpace candidate in parkingSpaces)
+        foreach (ParkingSpace candidate in ParkingSpace.ActiveSpaces)
         {
             if (candidate == null ||
                 candidate.IsOccupied ||
@@ -448,7 +445,7 @@ public class TrafficTestVehicle : MonoBehaviour
         double bestAvailableTime = double.MaxValue;
         int bestFuturePathLength = int.MaxValue;
 
-        foreach (ParkingSpace candidate in parkingSpaces)
+        foreach (ParkingSpace candidate in ParkingSpace.ActiveSpaces)
         {
             if (candidate == null)
                 continue;
