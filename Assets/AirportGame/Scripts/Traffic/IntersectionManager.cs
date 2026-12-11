@@ -16,11 +16,16 @@ public class IntersectionManager : MonoBehaviour
     private class EntryRequest
     {
         public Component Vehicle;
+        public VehicleSpawnID SpawnID;
         public long RequestOrder;
 
-        public EntryRequest(Component vehicle, long requestOrder)
+        public EntryRequest(
+            Component vehicle,
+            VehicleSpawnID spawnID,
+            long requestOrder)
         {
             Vehicle = vehicle;
+            SpawnID = spawnID;
             RequestOrder = requestOrder;
         }
     }
@@ -61,7 +66,10 @@ public class IntersectionManager : MonoBehaviour
         }
 
         state.Waiting.Add(
-            new EntryRequest(vehicle, nextRequestOrder++));
+            new EntryRequest(
+                vehicle,
+                vehicle.GetComponent<VehicleSpawnID>(),
+                nextRequestOrder++));
         dirtyIntersections.Add(intersection);
     }
 
@@ -162,7 +170,7 @@ public class IntersectionManager : MonoBehaviour
                     return -1;
 
                 int priorityComparison =
-                    CompareVehiclePriority(a.Vehicle, b.Vehicle);
+                    CompareVehiclePriority(a, b);
 
                 if (priorityComparison != 0)
                     return priorityComparison;
@@ -182,16 +190,10 @@ public class IntersectionManager : MonoBehaviour
 
 
     private int CompareVehiclePriority(
-        Component a,
-        Component b)
+        EntryRequest a,
+        EntryRequest b)
     {
-        VehicleSpawnID aSpawnID =
-            a.GetComponent<VehicleSpawnID>();
-
-        VehicleSpawnID bSpawnID =
-            b.GetComponent<VehicleSpawnID>();
-
-        if (aSpawnID == null || bSpawnID == null)
+        if (a.SpawnID == null || b.SpawnID == null)
         {
             LogError(
                 "IntersectionManager: A vehicle is missing VehicleSpawnID."
@@ -200,7 +202,7 @@ public class IntersectionManager : MonoBehaviour
             return 0;
         }
 
-        return aSpawnID.SpawnID.CompareTo(bSpawnID.SpawnID);
+        return a.SpawnID.SpawnID.CompareTo(b.SpawnID.SpawnID);
     }
 
 
