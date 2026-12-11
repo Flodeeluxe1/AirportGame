@@ -255,7 +255,13 @@ public class AreaPlacementHandler : IPlacementHandler
         if (IsPedestrianTarmac)
         {
             DisableFoundationVisuals(placedObject);
-            gridSurface.SetSurfaceArea(origin, width, depth, BuildSurface.PedestrianTarmac, placedObject);
+            BuildingWorldMutationService.RegisterAreaSurface(
+                gridSurface,
+                placedObject,
+                origin,
+                width,
+                depth,
+                BuildSurface.PedestrianTarmac);
             for (int x = 0; x < width; x++)
             {
                 for (int z = 0; z < depth; z++)
@@ -276,7 +282,13 @@ public class AreaPlacementHandler : IPlacementHandler
         else if (IsTarmac)
         {
             DisableFoundationVisuals(placedObject);
-            gridSurface.SetSurfaceArea(origin, width, depth, BuildSurface.Tarmac, placedObject);
+            BuildingWorldMutationService.RegisterAreaSurface(
+                gridSurface,
+                placedObject,
+                origin,
+                width,
+                depth,
+                BuildSurface.Tarmac);
             PaintTarmacTiles(origin, width, depth);
             Debug.Log("Placed tarmac: " + definition.displayName + " (" +
                 width + " x " + depth + "). Cost: $" +
@@ -288,7 +300,13 @@ public class AreaPlacementHandler : IPlacementHandler
             FoundationBoundaryOwnership boundaryOwnership =
                 placedObject.AddComponent<FoundationBoundaryOwnership>();
             boundaryOwnership.Initialize(edgeOccupancy);
-            gridSurface.SetSurfaceArea(origin, width, depth, BuildSurface.Foundation, placedObject);
+            BuildingWorldMutationService.RegisterAreaSurface(
+                gridSurface,
+                placedObject,
+                origin,
+                width,
+                depth,
+                BuildSurface.Foundation);
             PaintFoundationTiles(origin, width, depth);
             BuildAutomaticFoundationWalls(origin, width, depth, boundaryOwnership);
             Debug.Log("Placed foundation: " + definition.displayName + " (" +
