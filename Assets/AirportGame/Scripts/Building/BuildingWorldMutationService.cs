@@ -91,6 +91,17 @@ public static class BuildingWorldMutationService
         edgeOccupancy.Occupy(edge, building);
     }
 
+    public static void RegisterEdgeOccupancy(
+        GameObject building,
+        EdgeOccupancy edgeOccupancy,
+        GridEdge edge)
+    {
+        if (building == null || edgeOccupancy == null)
+            return;
+
+        edgeOccupancy.Occupy(edge, building);
+    }
+
     public static void RegisterAreaSurface(
         GridSurface gridSurface,
         GameObject owner,
