@@ -36,6 +36,10 @@ public class IntersectionManager : MonoBehaviour
     private readonly Dictionary<Vector2Int, IntersectionState> intersections =
         new Dictionary<Vector2Int, IntersectionState>();
 
+    // Only intersections whose queues or reservations changed need arbitration.
+    private readonly HashSet<Vector2Int> dirtyIntersections =
+        new HashSet<Vector2Int>();
+
     private long nextRequestOrder;
 
     public void RequestEntry(
@@ -58,6 +62,7 @@ public class IntersectionManager : MonoBehaviour
 
         state.Waiting.Add(
             new EntryRequest(vehicle, nextRequestOrder++));
+        dirtyIntersections.Add(intersection);
     }
 
     public bool HasReservation(
@@ -93,10 +98,16 @@ public class IntersectionManager : MonoBehaviour
             return;
         }
 
+        bool changed = false;
         if (state.ReservedBy == vehicle)
+        {
             state.ReservedBy = null;
+            changed = true;
+        }
 
-        RemoveRequest(state, vehicle);
+        changed |= RemoveRequest(state, vehicle);
+        if (changed)
+            dirtyIntersections.Add(intersection);
     }
 
     public void CancelRequest(Component vehicle)
@@ -104,25 +115,37 @@ public class IntersectionManager : MonoBehaviour
         if (vehicle == null)
             return;
 
-        foreach (IntersectionState state in intersections.Values)
+        foreach (KeyValuePair<Vector2Int, IntersectionState> pair in intersections)
         {
-            RemoveRequest(state, vehicle);
+            IntersectionState state = pair.Value;
+            bool changed = RemoveRequest(state, vehicle);
 
             // Clean up reservations if a vehicle is disabled or destroyed.
             if (state.ReservedBy == vehicle)
+            {
                 state.ReservedBy = null;
+                changed = true;
+            }
+
+            if (changed)
+                dirtyIntersections.Add(pair.Key);
         }
     }
 
     private void LateUpdate()
     {
-        foreach (KeyValuePair<Vector2Int, IntersectionState> pair
-                 in intersections)
-        {
-            IntersectionState state = pair.Value;
+        if (dirtyIntersections.Count == 0)
+            return;
 
-            if (state.ReservedBy != null)
+        foreach (Vector2Int intersection in dirtyIntersections)
+        {
+            if (!intersections.TryGetValue(
+                    intersection,
+                    out IntersectionState state) ||
+                state.ReservedBy != null)
+            {
                 continue;
+            }
 
             state.Waiting.RemoveAll(
                 request => !IsValidVehicle(request.Vehicle));
@@ -153,6 +176,8 @@ public class IntersectionManager : MonoBehaviour
             if (IsValidVehicle(winner.Vehicle))
                 state.ReservedBy = winner.Vehicle;
         }
+
+        dirtyIntersections.Clear();
     }
 
 
@@ -204,13 +229,15 @@ public class IntersectionManager : MonoBehaviour
         return state;
     }
 
-    private void RemoveRequest(
+    private bool RemoveRequest(
         IntersectionState state,
         Component vehicle)
     {
+        int previousCount = state.Waiting.Count;
         state.Waiting.RemoveAll(
             request => request.Vehicle == null ||
                        request.Vehicle == vehicle);
+        return state.Waiting.Count != previousCount;
     }
 
     private void Log(object message, UnityEngine.Object context = null) { if (!logToConsole) return; if (context != null) Debug.Log(message, context); else Debug.Log(message); }
