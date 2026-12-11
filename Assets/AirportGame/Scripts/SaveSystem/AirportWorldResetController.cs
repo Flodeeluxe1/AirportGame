@@ -999,9 +999,10 @@ public class AirportWorldResetController : MonoBehaviour
                         else
                             edgeCell.y += i;
 
-                        edgeOccupancy.Occupy(
-                            new GridEdge(edgeCell, edgeDirection),
-                            placedObject);
+                        BuildingWorldMutationService.RegisterEdgeOccupancy(
+                            placedObject,
+                            edgeOccupancy,
+                            new GridEdge(edgeCell, edgeDirection));
                     }
 
                     restoredEdges++;
