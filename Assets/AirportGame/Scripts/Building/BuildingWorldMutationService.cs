@@ -29,6 +29,16 @@ public static class BuildingWorldMutationService
         }
     }
 
+    public static void ReleaseCellBuilding(
+        GameObject building,
+        GridOccupancy gridOccupancy)
+    {
+        if (building == null || gridOccupancy == null)
+            return;
+
+        gridOccupancy.ReleaseBuilding(building);
+    }
+
     public static void RegisterCellBuilding(
         GameObject building,
         PlacedBuilding placedBuilding,
