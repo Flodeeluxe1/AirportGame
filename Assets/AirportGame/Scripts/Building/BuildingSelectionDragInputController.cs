@@ -79,8 +79,7 @@ public sealed class BuildingSelectionDragInputController
             Vector2Int gridStart = DragStartGridPosition;
             bool hasGridStart = tryGetGridPosition != null &&
                 tryGetGridPosition(DragStartScreenPosition, out gridStart);
-            if (hasGridStart)
-                DragStartGridPosition = gridStart;
+            DragStartGridPosition = gridStart;
 
             HasValidDragStart = hasGridStart || isWallFencePaintSelection;
             DragCurrentGridPosition = DragStartGridPosition;
