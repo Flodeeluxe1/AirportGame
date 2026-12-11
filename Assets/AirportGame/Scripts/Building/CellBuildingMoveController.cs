@@ -497,14 +497,10 @@ public class CellBuildingMoveController : MonoBehaviour
         movingObject.transform.rotation =
             previewObject.transform.rotation;
 
-        gridOccupancy.Occupy(
-            currentGridPosition,
-            currentWidth,
-            currentDepth,
-            movingObject
-        );
-
-        movingBuilding.Initialize(
+        BuildingWorldMutationService.RegisterCellBuilding(
+            movingObject,
+            movingBuilding,
+            gridOccupancy,
             definition,
             currentGridPosition,
             currentWidth,
