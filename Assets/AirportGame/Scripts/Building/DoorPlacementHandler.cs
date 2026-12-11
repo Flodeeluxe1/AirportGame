@@ -430,7 +430,12 @@ public class DoorPlacementHandler : IPlacementHandler
 
         // The door now owns all edges across its configured length.
         foreach (GridEdge edge in previewEdges)
-            edgeOccupancy.Occupy(edge, placedDoor);
+        {
+            BuildingWorldMutationService.RegisterEdgeOccupancy(
+                placedDoor,
+                edgeOccupancy,
+                edge);
+        }
 
         Debug.Log(
             $"Placed door: {definition.displayName} " +
