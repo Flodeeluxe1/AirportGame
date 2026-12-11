@@ -374,16 +374,13 @@ public class AreaPlacementHandler : IPlacementHandler
         PlacedBuilding placedWall =
             wallObject.AddComponent<PlacedBuilding>();
 
-        placedWall.InitializeEdge(
+        BuildingWorldMutationService.RegisterFoundationBoundaryWall(
+            wallObject,
+            placedWall,
+            edgeOccupancy,
             automaticWallDefinition,
-            edge.cell,
-            1,
-            edge.direction);
-
-        edgeOccupancy.Occupy(edge, wallObject);
-
-        if (boundaryOwnership != null)
-            boundaryOwnership.RegisterBoundaryObject(wallObject);
+            edge,
+            boundaryOwnership);
     }
 
     private void ApplyWallTransform(GameObject wallObject, GridEdge edge)
