@@ -487,8 +487,9 @@ public class CellBuildingMoveController : MonoBehaviour
             return;
         }
 
-        gridOccupancy.ReleaseBuilding(
-            movingObject
+        BuildingWorldMutationService.ReleaseCellBuilding(
+            movingObject,
+            gridOccupancy
         );
 
         movingObject.transform.position =
