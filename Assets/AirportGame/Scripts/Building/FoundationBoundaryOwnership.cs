@@ -146,8 +146,9 @@ public class FoundationBoundaryOwnership : MonoBehaviour
                 }
             }
 
-            if (edgeOccupancy != null)
-                edgeOccupancy.ReleaseBuilding(boundaryObject);
+            BuildingWorldMutationService.ReleaseEdgeBuilding(
+                boundaryObject,
+                edgeOccupancy);
 
             Destroy(boundaryObject);
         }
