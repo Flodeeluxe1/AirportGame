@@ -71,7 +71,7 @@ public sealed class BuildingSelectionDeletionCoordinator
             taxiwaysToDelete.Count == 0 &&
             pipelinesToDelete.Count == 0)
         {
-            FinishDeletion(clearSelection: true);
+            FinishDeletion();
             exitDeleteSelectionMode?.Invoke();
             return;
         }
@@ -124,20 +124,13 @@ public sealed class BuildingSelectionDeletionCoordinator
                 networkDeletionController?.DeletePipelineCell(cell);
         }
 
-        FinishDeletion(clearSelection: true);
+        FinishDeletion();
     }
 
-    private void FinishDeletion(bool clearSelection)
-    {
-        if (clearSelection)
-            clearSelectionCallback();
-
-        hideSelectionVisuals?.Invoke();
-        resetDragInput?.Invoke();
-    }
-
-    private void clearSelectionCallback()
+    private void FinishDeletion()
     {
         clearSelection?.Invoke();
+        hideSelectionVisuals?.Invoke();
+        resetDragInput?.Invoke();
     }
 }
