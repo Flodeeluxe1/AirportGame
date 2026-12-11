@@ -435,39 +435,18 @@ public class BuildController : MonoBehaviour
     private IPlacementHandler GetHandler(
         BuildableDefinition definition)
     {
-        if (definition == null)
-            return null;
-
-        if (definition.canBePlacedOnSurface)
-            return surfaceHandler;
-
-        if (definition.category == BuildCategory.Taxiways)
-            return taxiwayHandler;
-
-        if (definition.category == BuildCategory.Pipelines)
-            return pipelineHandler;
-
-        if (definition.placementType == PlacementType.Area)
-            return areaHandler;
-
-        if (definition.placementType == PlacementType.Edge)
-        {
-            if (definition.isWallMounted)
-                return wallMountedHandler;
-
-            if (definition.requiresExistingWall)
-                return doorHandler;
-
-            if (definition.isSingleEdgePlacement)
-                return singleEdgeHandler;
-
-            return edgeHandler;
-        }
-
-        if (definition.category == BuildCategory.Roads)
-            return roadHandler;
-
-        return cellHandler;
+        return BuildPlacementHandlerResolver.Resolve(
+            definition,
+            surfaceHandler,
+            taxiwayHandler,
+            pipelineHandler,
+            areaHandler,
+            wallMountedHandler,
+            doorHandler,
+            singleEdgeHandler,
+            edgeHandler,
+            roadHandler,
+            cellHandler);
     }
 
     private void UpdatePlacementPosition()
@@ -676,20 +655,10 @@ public class BuildController : MonoBehaviour
 
     private bool IsPointerOverBuildUI()
     {
-        bool hasBuildWindow =
-            buildWindow != null && buildWindow.panel != null;
-        bool hasBottomBar =
-            bottomBar != null && bottomBar.panel != null;
-
-        if (!hasBuildWindow && !hasBottomBar)
-            return false;
-
-        Vector2 mousePosition = GetMousePosition();
-
-        return (hasBuildWindow &&
-                buildWindow.worldBound.Contains(mousePosition)) ||
-               (hasBottomBar &&
-                bottomBar.worldBound.Contains(mousePosition));
+        return BuildPointerUIBlocker.IsPointerOverBuildUI(
+            buildWindow,
+            bottomBar,
+            GetMousePosition());
     }
 
     public void CancelBuilding()
