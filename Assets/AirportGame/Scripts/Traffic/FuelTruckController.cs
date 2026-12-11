@@ -6,7 +6,7 @@ using UnityEngine;
 /// its stop point, then returns to the road and follows the route to the exit.
 /// </summary>
 [DisallowMultipleComponent]
-public class FuelTruckController : MonoBehaviour
+public class FuelTruckController : MonoBehaviour, IRoadIntersectionParticipant
 {
     [Header("Debug")]
     [SerializeField] private bool logToConsole = false;
