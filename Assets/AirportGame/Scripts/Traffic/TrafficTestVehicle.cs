@@ -132,14 +132,11 @@ public class TrafficTestVehicle : MonoBehaviour
     public event Action<TrafficTestVehicle> Exited;
 
     // Intersection reservation currently held by this vehicle.
-    private bool hasIntersectionReservation;
-    private Vector2Int reservedIntersection;
-    private int reservedIntersectionPathIndex = -1;
-
-    // Intersection this vehicle is currently waiting to enter.
-    public bool waitingForIntersection;
-    public Vector2Int requestedIntersection;
-    private int requestedIntersectionPathIndex = -1;
+    private RoadIntersectionAgent intersectionAgent;
+    private bool hasIntersectionReservation => intersectionAgent != null && intersectionAgent.HasReservation;
+    private Vector2Int reservedIntersection => intersectionAgent != null ? intersectionAgent.ReservedIntersection : Vector2Int.zero;
+    public bool waitingForIntersection => intersectionAgent != null && intersectionAgent.IsWaitingForIntersection;
+    public Vector2Int requestedIntersection => intersectionAgent != null ? intersectionAgent.RequestedIntersection : Vector2Int.zero;
     public bool IsWaitingForIntersection => waitingForIntersection;
     public Vector2Int RequestedIntersection => requestedIntersection;
 
