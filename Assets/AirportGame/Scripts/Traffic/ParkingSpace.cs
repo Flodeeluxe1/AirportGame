@@ -82,6 +82,11 @@ public class ParkingSpace : MonoBehaviour
 
     private double occupiedUntil;
 
+    private void Start()
+    {
+        RefreshDebugQueueStatus("Monitoring parking space.");
+    }
+
     private void Update()
     {
         // Keep destroyed vehicle references from leaving stale queue or
