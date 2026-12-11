@@ -35,6 +35,7 @@ public class BuildController : MonoBehaviour
     private BuildCellDragController cellDragController;
     private BuildZoneInputController zoneInputController;
     private BuildRouteInputController routeInputController;
+    private BuildAreaEdgeInputController areaEdgeInputController;
 
     public bool IsBuilding =>
         isBuilding ||
@@ -98,6 +99,10 @@ public class BuildController : MonoBehaviour
             roadHandler,
             taxiwayHandler,
             pipelineHandler,
+            IsPointerOverBuildUI);
+        areaEdgeInputController = new BuildAreaEdgeInputController(
+            areaHandler,
+            edgeHandler,
             IsPointerOverBuildUI);
 
         cellHandler.Initialize(
@@ -234,7 +239,7 @@ public class BuildController : MonoBehaviour
         }
         else if (currentDefinition.placementType == PlacementType.Area)
         {
-            HandleAreaInput(mouse);
+            areaEdgeInputController?.HandleAreaInput(mouse);
         }
         else if (currentDefinition.placementType == PlacementType.Edge)
         {
@@ -256,7 +261,7 @@ public class BuildController : MonoBehaviour
             }
             else
             {
-                HandleEdgeInput(mouse);
+                areaEdgeInputController?.HandleEdgeInput(mouse);
             }
         }
         else if (currentDefinition.category == BuildCategory.Roads)
@@ -481,32 +486,6 @@ public class BuildController : MonoBehaviour
             return Vector2.zero;
 
         return Mouse.current.position.ReadValue();
-    }
-
-    private void HandleAreaInput(Mouse mouse)
-    {
-        if (IsPointerOverBuildUI())
-            return;
-
-        if (mouse.leftButton.wasPressedThisFrame)
-            areaHandler.BeginArea();
-
-        if (mouse.leftButton.wasReleasedThisFrame)
-            areaHandler.EndArea();
-    }
-
-    private void HandleEdgeInput(Mouse mouse)
-    {
-        if (mouse.leftButton.wasPressedThisFrame)
-        {
-            if (IsPointerOverBuildUI())
-                return;
-
-            edgeHandler.BeginWall();
-        }
-
-        if (mouse.leftButton.wasReleasedThisFrame)
-            edgeHandler.EndWall();
     }
 
     private void HandleDoorInput(Mouse mouse)
