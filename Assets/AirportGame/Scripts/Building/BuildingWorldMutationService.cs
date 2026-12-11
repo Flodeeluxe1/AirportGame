@@ -45,4 +45,26 @@ public static class BuildingWorldMutationService
         gridOccupancy.Occupy(origin, width, depth, building);
         placedBuilding.Initialize(definition, origin, width, depth, rotation);
     }
+
+    public static void RegisterEdgeBuilding(
+        GameObject building,
+        PlacedBuilding placedBuilding,
+        EdgeOccupancy edgeOccupancy,
+        BuildableDefinition definition,
+        GridEdge edge)
+    {
+        if (building == null || placedBuilding == null || edgeOccupancy == null)
+            return;
+
+        int rotation = edge.direction == EdgeDirection.Horizontal ? 0 : 90;
+        placedBuilding.Initialize(
+            definition,
+            edge.cell,
+            1,
+            1,
+            rotation
+        );
+
+        edgeOccupancy.Occupy(edge, building);
+    }
 }
