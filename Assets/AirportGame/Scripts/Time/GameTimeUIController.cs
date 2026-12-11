@@ -17,6 +17,9 @@ public class GameTimeUIController : MonoBehaviour
     private Button doubleButton;
     private Button quadrupleButton;
     private Button fiveHundredfoldButton;
+    private Button gameTimeMenuButton;
+    private Button resetInitialGameTimeButton;
+    private VisualElement gameTimeMenu;
 
     private string lastDisplayedTime;
 
@@ -74,12 +77,24 @@ public class GameTimeUIController : MonoBehaviour
         fiveHundredfoldButton =
             root.Q<Button>("time-8x-button");
 
+        gameTimeMenuButton =
+            root.Q<Button>("game-time-menu-button");
+
+        gameTimeMenu =
+            root.Q<VisualElement>("game-time-menu");
+
+        resetInitialGameTimeButton =
+            root.Q<Button>("reset-initial-game-time-button");
+
         if (clockLabel == null ||
             pauseButton == null ||
             normalButton == null ||
             doubleButton == null ||
             quadrupleButton == null ||
-            fiveHundredfoldButton == null)
+            fiveHundredfoldButton == null ||
+            gameTimeMenuButton == null ||
+            gameTimeMenu == null ||
+            resetInitialGameTimeButton == null)
         {
             LogError(
                 "GameTimeUIController: One or more UI elements " +
@@ -95,6 +110,8 @@ public class GameTimeUIController : MonoBehaviour
         doubleButton.clicked += OnDoubleClicked;
         quadrupleButton.clicked += OnQuadrupleClicked;
         fiveHundredfoldButton.clicked += OnFiveHundredfoldClicked;
+        gameTimeMenuButton.clicked += OnGameTimeMenuClicked;
+        resetInitialGameTimeButton.clicked += OnResetInitialGameTimeClicked;
 
         RefreshDisplay();
 
@@ -141,6 +158,20 @@ public class GameTimeUIController : MonoBehaviour
     private void OnFiveHundredfoldClicked()
     {
         gameTimeManager.SetSpeed(500);
+    }
+
+    private void OnGameTimeMenuClicked()
+    {
+        gameTimeMenu.style.display =
+            gameTimeMenu.resolvedStyle.display == DisplayStyle.Flex
+                ? DisplayStyle.None
+                : DisplayStyle.Flex;
+    }
+
+    private void OnResetInitialGameTimeClicked()
+    {
+        gameTimeManager.ResetToStartTime();
+        gameTimeMenu.style.display = DisplayStyle.None;
     }
 
     private void RefreshDisplay()
@@ -209,6 +240,12 @@ public class GameTimeUIController : MonoBehaviour
 
         if (fiveHundredfoldButton != null)
             fiveHundredfoldButton.clicked -= OnFiveHundredfoldClicked;
+
+        if (gameTimeMenuButton != null)
+            gameTimeMenuButton.clicked -= OnGameTimeMenuClicked;
+
+        if (resetInitialGameTimeButton != null)
+            resetInitialGameTimeButton.clicked -= OnResetInitialGameTimeClicked;
     }
 
     private void Log(object message, UnityEngine.Object context = null) { if (!logToConsole) return; if (context != null) Debug.Log(message, context); else Debug.Log(message); }
