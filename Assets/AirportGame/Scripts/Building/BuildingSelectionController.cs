@@ -77,12 +77,7 @@ public class BuildingSelectionController : MonoBehaviour
     private bool isWallFencePaintSelection;
     private BuildCategory wallFencePaintCategory;
     private PlacedBuilding wallFenceDragStartBuilding;
-    private Vector2 wallFencePaintDirection;
-    private bool wallFenceIsRetracingPath;
-    private readonly List<Vector2> wallFencePaintPath = new List<Vector2>();
-    private readonly List<GameObject> wallFencePaintSelectedObjects = new List<GameObject>();
-    private const float WALL_FENCE_PATH_SAMPLE_SPACING = 8f;
-    private const float WALL_FENCE_RETRACE_TOLERANCE = 16f;
+    private BuildingSelectionWallFencePaintController wallFencePaintController;
 
     private Vector2 dragStartScreenPosition;
     private Vector2 dragCurrentScreenPosition;
@@ -166,6 +161,12 @@ public class BuildingSelectionController : MonoBehaviour
             message => Log(message),
             message => LogWarning(message),
             building => Destroy(building));
+
+        wallFencePaintController = new BuildingSelectionWallFencePaintController(
+            GetFirstSelectableBuildingAtScreenPosition,
+            building => building != null && !selectedObjects.Contains(building.gameObject) &&
+                AddWallFencePaintSelection(building),
+            building => selectedObjects.Remove(building));
     }
 
     public void BeginDeleteSelectionMode()
@@ -274,11 +275,6 @@ public class BuildingSelectionController : MonoBehaviour
         {
             dragStartScreenPosition = mouse.position.ReadValue();
             dragCurrentScreenPosition = dragStartScreenPosition;
-            wallFencePaintDirection = Vector2.zero;
-            wallFenceIsRetracingPath = false;
-            wallFencePaintPath.Clear();
-            wallFencePaintPath.Add(dragStartScreenPosition);
-            wallFencePaintSelectedObjects.Clear();
 
             wallFenceDragStartBuilding =
                 GetFirstSelectableBuildingAtScreenPosition(
@@ -291,6 +287,13 @@ public class BuildingSelectionController : MonoBehaviour
                     wallFenceDragStartBuilding,
                     out wallFencePaintCategory
                 );
+
+            if (isWallFencePaintSelection)
+            {
+                wallFencePaintController.Begin(
+                    dragStartScreenPosition,
+                    wallFencePaintCategory);
+            }
 
             mouseDownOnCellBuilding =
                 !isWallFencePaintSelection &&
@@ -342,7 +345,7 @@ public class BuildingSelectionController : MonoBehaviour
                     ClearSelection();
 
                     if (isWallFencePaintSelection &&
-                        AddWallFencePaintSelection(wallFenceDragStartBuilding))
+                        wallFencePaintController.AddStartingBuilding(wallFenceDragStartBuilding))
                     {
                         RefreshHighlights();
                     }
@@ -353,7 +356,7 @@ public class BuildingSelectionController : MonoBehaviour
             {
                 if (isWallFencePaintSelection)
                 {
-                    if (UpdateWallFencePaintPath(
+                    if (wallFencePaintController.UpdatePath(
                             previousScreenPosition,
                             dragCurrentScreenPosition))
                     {
@@ -592,226 +595,6 @@ public class BuildingSelectionController : MonoBehaviour
         category = building.Definition.category;
         return category == BuildCategory.Wall ||
                category == BuildCategory.Fence;
-    }
-
-    private bool UpdateWallFencePaintPath(
-        Vector2 previousScreenPosition,
-        Vector2 currentScreenPosition)
-    {
-        Vector2 movement = currentScreenPosition - previousScreenPosition;
-        float movementLength = movement.magnitude;
-
-        if (movementLength < 1f)
-            return false;
-
-        Vector2 movementDirection = movement / movementLength;
-
-        // Once the cursor has retraced all the way to the initial point,
-        // the next movement starts a fresh forward section of the brush path.
-        if (wallFenceIsRetracingPath && wallFencePaintPath.Count <= 1)
-            wallFenceIsRetracingPath = false;
-
-        if (!wallFenceIsRetracingPath && wallFencePaintPath.Count >= 2)
-        {
-            Vector2 lastPathDirection =
-                wallFencePaintPath[wallFencePaintPath.Count - 1] -
-                wallFencePaintPath[wallFencePaintPath.Count - 2];
-
-            if (lastPathDirection.sqrMagnitude > 1f &&
-                Vector2.Dot(lastPathDirection.normalized, movementDirection) < -0.5f)
-            {
-                wallFenceIsRetracingPath = true;
-            }
-        }
-
-        bool pathChanged = false;
-
-        if (wallFenceIsRetracingPath)
-        {
-            pathChanged = TryTrimWallFencePaintPath(currentScreenPosition);
-
-            if (wallFencePaintPath.Count <= 1)
-                wallFenceIsRetracingPath = false;
-        }
-        else if (wallFencePaintPath.Count == 0)
-        {
-            wallFencePaintPath.Add(currentScreenPosition);
-            pathChanged = true;
-        }
-        else
-        {
-            Vector2 lastPoint = wallFencePaintPath[wallFencePaintPath.Count - 1];
-            float distanceFromLastPoint = Vector2.Distance(lastPoint, currentScreenPosition);
-            bool cornerTurn = false;
-
-            if (wallFencePaintPath.Count >= 2)
-            {
-                Vector2 lastPathDirection =
-                    (lastPoint - wallFencePaintPath[wallFencePaintPath.Count - 2]).normalized;
-
-                cornerTurn =
-                    lastPathDirection.sqrMagnitude > 0.01f &&
-                    Vector2.Dot(lastPathDirection, movementDirection) < 0.85f;
-            }
-
-            // Keep the stored polyline compact. Long straight drags are still
-            // sampled by RebuildWallFencePaintSelection at fixed screen spacing.
-            if (distanceFromLastPoint >= WALL_FENCE_PATH_SAMPLE_SPACING || cornerTurn)
-            {
-                wallFencePaintPath.Add(currentScreenPosition);
-                pathChanged = true;
-            }
-        }
-
-        wallFencePaintDirection = movementDirection;
-
-        return pathChanged && RebuildWallFencePaintSelection();
-    }
-
-    private bool TryTrimWallFencePaintPath(Vector2 currentScreenPosition)
-    {
-        if (wallFencePaintPath.Count < 2)
-            return false;
-
-        float closestDistance = float.MaxValue;
-        int closestSegmentIndex = -1;
-        Vector2 closestPoint = Vector2.zero;
-
-        for (int i = 0; i < wallFencePaintPath.Count - 1; i++)
-        {
-            Vector2 segmentStart = wallFencePaintPath[i];
-            Vector2 segmentEnd = wallFencePaintPath[i + 1];
-            Vector2 segment = segmentEnd - segmentStart;
-
-            float segmentLengthSquared = segment.sqrMagnitude;
-            if (segmentLengthSquared < 0.01f)
-                continue;
-
-            float t = Mathf.Clamp01(
-                Vector2.Dot(currentScreenPosition - segmentStart, segment) /
-                segmentLengthSquared
-            );
-
-            Vector2 projectedPoint = segmentStart + segment * t;
-            float distance = Vector2.Distance(currentScreenPosition, projectedPoint);
-
-            if (distance >= closestDistance)
-                continue;
-
-            closestDistance = distance;
-            closestSegmentIndex = i;
-            closestPoint = projectedPoint;
-        }
-
-        if (closestSegmentIndex < 0 ||
-            closestDistance > WALL_FENCE_RETRACE_TOLERANCE)
-        {
-            return false;
-        }
-
-        int originalCount = wallFencePaintPath.Count;
-        Vector2 originalLastPoint = wallFencePaintPath[originalCount - 1];
-        Vector2 segmentOrigin = wallFencePaintPath[closestSegmentIndex];
-
-        if (Vector2.Distance(segmentOrigin, closestPoint) < 1f)
-        {
-            wallFencePaintPath.RemoveRange(
-                closestSegmentIndex + 1,
-                wallFencePaintPath.Count - closestSegmentIndex - 1
-            );
-        }
-        else
-        {
-            wallFencePaintPath[closestSegmentIndex + 1] = closestPoint;
-
-            int removeIndex = closestSegmentIndex + 2;
-            if (removeIndex < wallFencePaintPath.Count)
-            {
-                wallFencePaintPath.RemoveRange(
-                    removeIndex,
-                    wallFencePaintPath.Count - removeIndex
-                );
-            }
-        }
-
-        Vector2 newLastPoint = wallFencePaintPath[wallFencePaintPath.Count - 1];
-        return wallFencePaintPath.Count != originalCount ||
-               Vector2.Distance(originalLastPoint, newLastPoint) > 0.5f;
-    }
-
-    private bool RebuildWallFencePaintSelection()
-    {
-        bool selectionChanged = false;
-
-        for (int i = 0; i < wallFencePaintSelectedObjects.Count; i++)
-        {
-            GameObject previous = wallFencePaintSelectedObjects[i];
-
-            if (previous != null)
-                selectionChanged |= selectedObjects.Remove(previous);
-        }
-
-        wallFencePaintSelectedObjects.Clear();
-
-        for (int segmentIndex = 0;
-             segmentIndex < wallFencePaintPath.Count;
-             segmentIndex++)
-        {
-            Vector2 segmentStart = wallFencePaintPath[segmentIndex];
-            Vector2 segmentEnd = segmentIndex + 1 < wallFencePaintPath.Count
-                ? wallFencePaintPath[segmentIndex + 1]
-                : segmentStart;
-
-            float distance = Vector2.Distance(segmentStart, segmentEnd);
-            int sampleCount = Mathf.Max(
-                1,
-                Mathf.CeilToInt(distance / WALL_FENCE_PATH_SAMPLE_SPACING)
-            );
-
-            for (int sampleIndex = 0; sampleIndex <= sampleCount; sampleIndex++)
-            {
-                Vector2 samplePosition = Vector2.Lerp(
-                    segmentStart,
-                    segmentEnd,
-                    sampleIndex / (float)sampleCount
-                );
-
-                PlacedBuilding building =
-                    GetFirstSelectableBuildingAtScreenPosition(samplePosition);
-
-                if (building == null ||
-                    building.Definition == null ||
-                    building.Definition.category != wallFencePaintCategory)
-                {
-                    continue;
-                }
-
-                GameObject selectedObject = building.gameObject;
-
-                if (wallFencePaintSelectedObjects.Contains(selectedObject))
-                    continue;
-
-                wallFencePaintSelectedObjects.Add(selectedObject);
-                selectionChanged |= AddWallFencePaintSelection(building);
-            }
-        }
-
-        return selectionChanged;
-    }
-
-    private bool AddWallFencePaintSelection(PlacedBuilding building)
-    {
-        if (building == null || selectedObjects.Contains(building.gameObject))
-            return false;
-
-        selectedObjects.Add(building.gameObject);
-        return true;
-    }
-
-    private bool RemoveWallFencePaintSelection(PlacedBuilding building)
-    {
-        return building != null &&
-               selectedObjects.Remove(building.gameObject);
     }
 
     private bool IsSelectable(PlacedBuilding building)
