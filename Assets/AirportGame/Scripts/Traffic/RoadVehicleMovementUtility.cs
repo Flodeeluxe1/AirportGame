@@ -7,6 +7,54 @@ using UnityEngine;
 /// </summary>
 public static class RoadVehicleMovementUtility
 {
+    public static bool AdvanceTowardsWaypoint(
+        Transform vehicle,
+        Vector3 target,
+        float speed,
+        float rotationSpeed,
+        float waypointTolerance,
+        ref float remainingTime)
+    {
+        if (vehicle == null)
+            return false;
+
+        Vector3 offset = target - vehicle.position;
+        offset.y = 0f;
+        float distance = offset.magnitude;
+
+        if (distance <= waypointTolerance)
+        {
+            vehicle.position = target;
+            return true;
+        }
+
+        if (speed <= 0.001f || remainingTime <= 0f)
+            return false;
+
+        float timeToTarget = distance / speed;
+        float segmentTime = Mathf.Min(remainingTime, timeToTarget);
+        Vector3 direction = offset / distance;
+
+        Quaternion targetRotation =
+            Quaternion.LookRotation(direction, Vector3.up);
+
+        vehicle.rotation = Quaternion.Slerp(
+            vehicle.rotation,
+            targetRotation,
+            Mathf.Clamp01(rotationSpeed * segmentTime));
+
+        if (segmentTime >= timeToTarget)
+        {
+            vehicle.position = target;
+            remainingTime -= segmentTime;
+            return true;
+        }
+
+        vehicle.position += direction * speed * segmentTime;
+        remainingTime -= segmentTime;
+        return false;
+    }
+
     public static void MoveTowards(
         Transform vehicle,
         Vector3 target,
