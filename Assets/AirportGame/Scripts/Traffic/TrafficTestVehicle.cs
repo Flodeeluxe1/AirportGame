@@ -765,12 +765,8 @@ public class TrafficTestVehicle : MonoBehaviour
         if (GameTimeManager.SimulationTime < roadsideDepartureTime)
             return;
 
-        if (intersectionManager != null)
-            intersectionManager.CancelRequest(this);
-        hasIntersectionReservation = false;
-        waitingForIntersection = false;
-        reservedIntersectionPathIndex = -1;
-        requestedIntersectionPathIndex = -1;
+        if (intersectionAgent != null)
+            intersectionAgent.ReleaseAll();
 
         path = roadNetwork.FindPath(roadsideDropoffCell, exitCell);
         if (path == null || path.Count == 0)
@@ -1026,13 +1022,8 @@ public class TrafficTestVehicle : MonoBehaviour
             $"A* Start Cell: {parkingExitStartCell} | " +
             $"Exit: {exitCell}");
 
-        if (intersectionManager != null)
-            intersectionManager.CancelRequest(this);
-
-        hasIntersectionReservation = false;
-        waitingForIntersection = false;
-        reservedIntersectionPathIndex = -1;
-        requestedIntersectionPathIndex = -1;
+        if (intersectionAgent != null)
+            intersectionAgent.ReleaseAll();
 
         path = roadNetwork.FindPath(
             parkingExitStartCell,
@@ -1429,20 +1420,8 @@ public class TrafficTestVehicle : MonoBehaviour
         }
 
 
-        if (intersectionManager != null)
-        {
-            intersectionManager.CancelRequest(this);
-
-            if (hasIntersectionReservation)
-            {
-                intersectionManager.Release(reservedIntersection, this);
-            }
-        }
-
-        hasIntersectionReservation = false;
-        waitingForIntersection = false;
-        reservedIntersectionPathIndex = -1;
-        requestedIntersectionPathIndex = -1;
+        if (intersectionAgent != null)
+            intersectionAgent.ReleaseAll();
     }
 
     private void HandleRoadPathFinished()
@@ -1481,9 +1460,8 @@ public class TrafficTestVehicle : MonoBehaviour
     private float GetTrafficFollowingSpeed()
     {
         bool skipFollowing =
-            hasIntersectionReservation &&
-            intersectionManager != null &&
-            intersectionManager.HasReservation(reservedIntersection, this);
+            intersectionAgent != null &&
+            intersectionAgent.OwnsCurrentReservation();
 
         float result = trafficFollowing.GetFollowingSpeed(
             speed,
@@ -1610,9 +1588,7 @@ private bool ShouldDetectVehicle(TrafficTestVehicle vehicle)
             return false;
 
         // Verify that this vehicle still owns the reservation.
-        return intersectionManager.HasReservation(
-            reservedIntersection,
-            this);
+        return intersectionAgent.OwnsCurrentReservation();
     }
 
     // ---------------------------------------------------------
