@@ -262,43 +262,18 @@ public class GarbageCollectorController : MonoBehaviour
                 return;
 
             Vector3 target = GetRoadWorldPosition(route[pathIndex]);
-            Vector3 offset = target - transform.position;
-            offset.y = 0f;
-            float distance = offset.magnitude;
 
-            if (distance <= 0.03f)
+            if (RoadVehicleMovementUtility.AdvanceTowardsWaypoint(
+                    transform,
+                    target,
+                    followingSpeed,
+                    rotationSpeed,
+                    0.03f,
+                    ref remainingTime))
             {
-                transform.position = target;
-                pathIndex++;
-                debugPathIndex = pathIndex;
-                continue;
-            }
-
-            float timeToTarget = distance / followingSpeed;
-            float segmentTime = Mathf.Min(remainingTime, timeToTarget);
-            float travelDistance = followingSpeed * segmentTime;
-
-            Quaternion targetRotation = Quaternion.LookRotation(
-                offset.normalized,
-                Vector3.up);
-
-            transform.rotation = Quaternion.Slerp(
-                transform.rotation,
-                targetRotation,
-                Mathf.Clamp01(rotationSpeed * segmentTime));
-
-            if (segmentTime >= timeToTarget)
-            {
-                transform.position = target;
                 pathIndex++;
                 debugPathIndex = pathIndex;
             }
-            else
-            {
-                transform.position += offset.normalized * travelDistance;
-            }
-
-            remainingTime -= segmentTime;
         }
 
         if (pathIndex >= route.Count)
