@@ -398,7 +398,12 @@ public sealed class SingleEdgePlacementHandler : IPlacementHandler
         }
 
         for (int i = 0; i < previewEdges.Count; i++)
-            edgeOccupancy.Occupy(previewEdges[i], placedObject);
+        {
+            BuildingWorldMutationService.RegisterEdgeOccupancy(
+                placedObject,
+                edgeOccupancy,
+                previewEdges[i]);
+        }
 
         fencesToReplace.Clear();
 
