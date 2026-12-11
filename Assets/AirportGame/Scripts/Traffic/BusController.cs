@@ -7,7 +7,7 @@ using UnityEngine;
 /// then to the shared road-traffic exit. A bus never loops its route.
 /// </summary>
 [DisallowMultipleComponent]
-public class BusController : MonoBehaviour
+public class BusController : MonoBehaviour, IRoadIntersectionParticipant
 {
     [Header("Debug")]
     [SerializeField] private bool logToConsole = false;
