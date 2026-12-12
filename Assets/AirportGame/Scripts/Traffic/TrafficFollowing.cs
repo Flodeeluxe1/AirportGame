@@ -41,6 +41,13 @@ public sealed class TrafficFollowing : MonoBehaviour
     private int registeredObstacleDepth;
     private bool hasRegisteredVehicleObstacle;
 
+    private Vector3 registeredBoxCenter;
+    private Vector3 registeredBoxAxisX;
+    private Vector3 registeredBoxAxisZ;
+    private float registeredBoxHalfWidth;
+    private float registeredBoxHalfDepth;
+    private bool hasRegisteredOrientedBox;
+
     private struct DirectedSegment : System.IEquatable<DirectedSegment>
     {
         public Vector2Int From;
@@ -168,50 +175,65 @@ public sealed class TrafficFollowing : MonoBehaviour
         if (width <= 0 || depth <= 0)
             return;
 
-        // Avoid rebuilding the registry footprint every frame. A refresh is
-        // needed only when the vehicle crosses a grid-cell boundary or turns
-        // enough to change its world-space collider bounds.
-        if (hasRegisteredVehicleObstacle &&
-            registeredObstacleOrigin == minCell &&
-            registeredObstacleWidth == width &&
-            registeredObstacleDepth == depth)
+        bool coarseFootprintChanged =
+            !hasRegisteredVehicleObstacle ||
+            registeredObstacleOrigin != minCell ||
+            registeredObstacleWidth != width ||
+            registeredObstacleDepth != depth;
+
+        if (coarseFootprintChanged)
         {
-            return;
+            obstacleGridSurface.SetDynamicObstacleArea(
+                minCell,
+                width,
+                depth,
+                gameObject);
+
+            registeredObstacleOrigin = minCell;
+            registeredObstacleWidth = width;
+            registeredObstacleDepth = depth;
+            hasRegisteredVehicleObstacle = true;
         }
 
-        obstacleGridSurface.SetDynamicObstacleArea(
-            minCell,
-            width,
-            depth,
-            gameObject);
-
-        // Keep the existing coarse obstacle map for legacy pathfinders, but
-        // also publish the collider's true oriented horizontal footprint for
-        // fine pedestrian navigation. TransformPoint includes collider-centre
-        // offsets and the axes preserve the vehicle's current rotation.
+        // Publish the oriented collider geometry whenever the car has moved
+        // or rotated enough to change its footprint. This is separate from
+        // the coarse-cell cache because a car can move within one grid cell.
         Transform colliderTransform = vehicleCollider.transform;
         Vector3 colliderScale = colliderTransform.lossyScale;
         Vector3 colliderCenter =
             colliderTransform.TransformPoint(vehicleCollider.center);
-        Vector3 colliderAxisX = colliderTransform.right;
-        Vector3 colliderAxisZ = colliderTransform.forward;
+        Vector3 colliderAxisX = colliderTransform.right.normalized;
+        Vector3 colliderAxisZ = colliderTransform.forward.normalized;
         float colliderHalfWidth =
             Mathf.Abs(vehicleCollider.size.x * colliderScale.x) * 0.5f;
         float colliderHalfDepth =
             Mathf.Abs(vehicleCollider.size.z * colliderScale.z) * 0.5f;
 
-        obstacleGridSurface.SetDynamicObstacleBox(
-            gameObject,
-            colliderCenter,
-            colliderAxisX,
-            colliderAxisZ,
-            colliderHalfWidth,
-            colliderHalfDepth);
+        bool orientedFootprintChanged =
+            !hasRegisteredOrientedBox ||
+            (colliderCenter - registeredBoxCenter).sqrMagnitude > 0.0001f ||
+            Vector3.Dot(colliderAxisX, registeredBoxAxisX) < 0.9999f ||
+            Vector3.Dot(colliderAxisZ, registeredBoxAxisZ) < 0.9999f ||
+            Mathf.Abs(colliderHalfWidth - registeredBoxHalfWidth) > 0.001f ||
+            Mathf.Abs(colliderHalfDepth - registeredBoxHalfDepth) > 0.001f;
 
-        registeredObstacleOrigin = minCell;
-        registeredObstacleWidth = width;
-        registeredObstacleDepth = depth;
-        hasRegisteredVehicleObstacle = true;
+        if (orientedFootprintChanged)
+        {
+            obstacleGridSurface.SetDynamicObstacleBox(
+                gameObject,
+                colliderCenter,
+                colliderAxisX,
+                colliderAxisZ,
+                colliderHalfWidth,
+                colliderHalfDepth);
+
+            registeredBoxCenter = colliderCenter;
+            registeredBoxAxisX = colliderAxisX;
+            registeredBoxAxisZ = colliderAxisZ;
+            registeredBoxHalfWidth = colliderHalfWidth;
+            registeredBoxHalfDepth = colliderHalfDepth;
+            hasRegisteredOrientedBox = true;
+        }
     }
 
     private void ReleaseVehicleObstacle()
@@ -220,6 +242,7 @@ public sealed class TrafficFollowing : MonoBehaviour
             obstacleGridSurface.ReleaseDynamicObstacleOwner(gameObject);
 
         hasRegisteredVehicleObstacle = false;
+        hasRegisteredOrientedBox = false;
         registeredObstacleWidth = 0;
         registeredObstacleDepth = 0;
     }
