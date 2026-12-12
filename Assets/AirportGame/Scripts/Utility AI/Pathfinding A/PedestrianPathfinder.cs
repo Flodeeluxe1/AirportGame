@@ -1650,11 +1650,10 @@ public class PedestrianPathfinder : MonoBehaviour
         PlacedBuilding allowedStartFootprint,
         PlacedBuilding allowedTargetFootprint)
     {
-        // The complete start and target building footprints are valid
-        // endpoint areas for this route. Dynamic aircraft/vehicle obstacles
-        // inside those footprints must not trap passengers at the gate or
-        // prevent them from reaching the pickup parking prefab. Outside both
-        // endpoint footprints, dynamic obstacles remain fully blocking.
+        // Building footprints permit traversal through their static building
+        // occupancy, but never override a parked vehicle's dynamic collider.
+        // Only the actual route start and destination cells may overlap a
+        // dynamic obstacle (for example, an AircraftDoor or CarDoor marker).
         bool isInsideAllowedFootprint =
             IsInsideFootprint(cell, allowedStartFootprint) ||
             IsInsideFootprint(cell, allowedTargetFootprint);
@@ -1662,8 +1661,7 @@ public class PedestrianPathfinder : MonoBehaviour
         bool isAllowedEndpoint = allowOccupiedDestination &&
             (cell == routeTarget || cell == routeStart);
 
-        if (!isInsideAllowedFootprint &&
-            !isAllowedEndpoint &&
+        if (!isAllowedEndpoint &&
             HasValidReferences() &&
             gridSurface.HasDynamicObstacleAt(cell))
         {
