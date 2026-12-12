@@ -862,6 +862,29 @@ public class SightseeingPassengerManager : MonoBehaviour
             turnaround.CompleteReturnAndPrepareForReuse();
     }
 
+    public void HandlePassengerReachedCar(SightseeingPassengerAgent agent)
+    {
+        PassengerRecord record = FindRecord(agent, out _);
+        if (record == null || agent == null) return;
+
+        TrafficTestVehicle car = record.vehicle;
+        Transform carDoor = car != null
+            ? FindChildByName(car.transform, "CarDoor")
+            : null;
+
+        if (car == null || carDoor == null || !agent.BoardCar(car.transform, carDoor))
+        {
+            LogWarning("SightseeingPassengerManager: Passenger could not board because the assigned car or its CarDoor is missing.", car);
+            if (car != null && car.IsParked)
+                car.RequestDeparture();
+            Destroy(agent.gameObject);
+            return;
+        }
+
+        if (car.IsParked)
+            car.RequestDeparture();
+    }
+
     private void HandleCarExited(TrafficTestVehicle car)
     {
         PassengerRecord record = FindRecord(car, out FlightGroup group);
@@ -869,6 +892,15 @@ public class SightseeingPassengerManager : MonoBehaviour
 
         car.Parked -= HandleCarParked;
         car.Exited -= HandleCarExited;
+
+        if (record.agent != null)
+        {
+            if (record.agent.IsOnCar)
+                record.agent.CompleteReturnCarJourney();
+            else
+                Destroy(record.agent.gameObject);
+        }
+
         record.completed = true;
         record.vehicle = null;
         record.agent = null;
