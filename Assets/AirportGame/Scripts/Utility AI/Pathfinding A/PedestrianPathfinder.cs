@@ -2058,11 +2058,14 @@ public class PedestrianPathfinder : MonoBehaviour
         bool isAllowedEndpoint = allowOccupiedDestination &&
             (cell == routeTarget || cell == routeStart);
 
+        bool canUseFineDynamicGeometry =
+            isInsideLocalNavigationArea &&
+            !gridSurface.HasUnrepresentedDynamicObstacleAt(cell);
+
         if (!isAllowedEndpoint &&
             HasValidReferences() &&
             gridSurface.HasDynamicObstacleAt(cell) &&
-            !(isInsideLocalNavigationArea &&
-              !gridSurface.HasUnrepresentedDynamicObstacleAt(cell)))
+            !canUseFineDynamicGeometry)
         {
             return false;
         }
@@ -2086,7 +2089,40 @@ public class PedestrianPathfinder : MonoBehaviour
         if (allowOccupiedDestination && cell == routeStart)
             return IsWalkableEndpoint(cell);
 
+        if (canUseFineDynamicGeometry &&
+            gridSurface.HasDynamicObstacleAt(cell))
+            return IsWalkableIgnoringDynamicObstacle(cell);
+
         return IsWalkable(cell);
+    }
+
+    private bool IsWalkableIgnoringDynamicObstacle(Vector2Int cell)
+    {
+        if (!HasValidReferences() || !gridManager.IsInsideGrid(cell))
+            return false;
+
+        BuildSurface surface = gridSurface.GetSurface(cell);
+        if (surface != BuildSurface.Grass &&
+            surface != BuildSurface.Foundation &&
+            surface != BuildSurface.Tarmac &&
+            surface != BuildSurface.PedestrianTarmac &&
+            surface != BuildSurface.Road)
+            return false;
+
+        if (gridSurface.GetObstacleOwner(cell) != null)
+            return false;
+
+        if (gridOccupancy != null &&
+            gridOccupancy.TryGetOccupant(cell, out GameObject occupant) &&
+            occupant != null)
+        {
+            PlacedBuilding building = occupant.GetComponent<PlacedBuilding>();
+            if (building != null && building.Definition != null &&
+                building.Definition.blocksPathfinding)
+                return false;
+        }
+
+        return true;
     }
 
     private static bool IsInsideFineNavigationArea(
