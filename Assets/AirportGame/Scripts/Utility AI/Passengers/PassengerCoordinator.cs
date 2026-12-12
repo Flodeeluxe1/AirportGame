@@ -4161,19 +4161,6 @@ public class PassengerCoordinator : MonoBehaviour
         }
     }
 
-    private static Transform FindChildByName(Transform root, string childName)
-    {
-        if (root == null) return null;
-        for (int i = 0; i < root.childCount; i++)
-        {
-            Transform child = root.GetChild(i);
-            if (child.name == childName) return child;
-            Transform nested = FindChildByName(child, childName);
-            if (nested != null) return nested;
-        }
-        return null;
-    }
-
     private void HandleIncomingPickupCarParked(TrafficTestVehicle car)
     {
         if (car == null ||
@@ -4185,18 +4172,20 @@ public class PassengerCoordinator : MonoBehaviour
         PlacedBuilding parkingFootprint = parking != null
             ? parking.GetComponent<PlacedBuilding>()
             : null;
-        Transform carDoor = FindChildByName(car.transform, "CarDoor");
-        if (carDoor == null)
+        Vector3 desiredPosition =
+            car.ParkingPosition + car.transform.right * 1.5f;
+
+        if (pedestrianPathfinder == null ||
+            !pedestrianPathfinder.TryFindNearestWalkablePosition(
+                desiredPosition, 8, out Vector3 pickupPosition))
         {
             Debug.LogWarning(
-                $"PassengerCoordinator: Car {car.name} is missing its required CarDoor child.",
+                $"PassengerCoordinator: Could not find a pedestrian pickup position beside car {car.name}.",
                 car);
             AbandonIncomingPickupGroup(group);
             car.RequestDeparture();
             return;
         }
-
-        Vector3 pickupPosition = carDoor.position;
 
         int routedPassengers = 0;
         for (int i = 0; i < group.Passengers.Count; i++)
@@ -4246,29 +4235,11 @@ public class PassengerCoordinator : MonoBehaviour
         incomingCarGroupsByPassenger.Remove(passenger);
         incomingCarPassengerSourceFootprints.Remove(passenger);
 
-        Transform carDoor = group.Vehicle != null
-            ? FindChildByName(group.Vehicle.transform, "CarDoor")
-            : null;
-        if (group.Vehicle == null || carDoor == null ||
-            !passenger.BoardCar(group.Vehicle.transform, carDoor))
+        if (group.Vehicle == null ||
+            !passenger.BoardCar(group.Vehicle.transform))
         {
             passenger.AbandonJourney();
             Destroy(passenger.gameObject);
-            for (int i = 0; i < group.Passengers.Count; i++)
-                if (group.Passengers[i] == passenger)
-                {
-                    group.Passengers[i] = null;
-                    break;
-                }
-
-            int remainingAfterFailure = 0;
-            for (int i = 0; i < group.Passengers.Count; i++)
-                if (group.Passengers[i] != null)
-                    remainingAfterFailure++;
-
-            if (group.Vehicle != null && group.Vehicle.IsParked &&
-                group.BoardedCount >= remainingAfterFailure)
-                group.Vehicle.RequestDeparture();
             return;
         }
 
