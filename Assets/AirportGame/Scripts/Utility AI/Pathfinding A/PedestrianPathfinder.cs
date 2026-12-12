@@ -977,7 +977,7 @@ public class PedestrianPathfinder : MonoBehaviour
         Vector2Int routeTarget)
     {
         float spacing = gridManager.CellSize *
-            Mathf.Clamp(localNavigationCellScale, 0.25f, 1f);
+            Mathf.Clamp(localNavigationCellScale, 0.25f, 0.5f);
         if (spacing <= 0.001f)
             return null;
 
@@ -2043,9 +2043,9 @@ public class PedestrianPathfinder : MonoBehaviour
         PlacedBuilding allowedTargetFootprint)
     {
         // Building footprints permit traversal through their static building
-        // occupancy, but never override a parked vehicle's dynamic collider.
-        // Only the actual route start and destination cells may overlap a
-        // dynamic obstacle (for example, an AircraftDoor or CarDoor marker).
+        // occupancy. Around an endpoint footprint, represented dynamic
+        // obstacles are deferred to the local fine-grid geometry checks;
+        // legacy dynamic obstacles remain fully blocked.
         bool isInsideAllowedFootprint =
             IsInsideFootprint(cell, allowedStartFootprint) ||
             IsInsideFootprint(cell, allowedTargetFootprint);
