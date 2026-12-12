@@ -33,8 +33,7 @@ Transform:
   m_LocalPosition: {x: 29.018707, y: 0.0050005065, z: 29.05693}
   m_LocalScale: {x: 12, y: 0.01, z: 12}
   m_ConstrainProportionsScale: 0
-  m_Children:
-  - {fileID: 2220486792493695114}
+  m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!33 &9070489541778865937
@@ -127,6 +126,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 811694f68537d5d4eafed5111908c07a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::AircraftGate
+  logToConsole: 0
   gateSize: 0
   displayNamePrefix: Gate
 --- !u!114 &-2123069854383957701
@@ -141,36 +141,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f2c2e075ffe82a24e8ee1e7e73559f31, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SightseeingAircraftParkingSpot
+  logToConsole: 0
   usePrefabRoot: 1
   reservedAircraft: {fileID: 0}
---- !u!1 &4751985693201809308
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 2220486792493695114}
-  m_Layer: 0
-  m_Name: BoardingPoint
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &2220486792493695114
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 4751985693201809308}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0.7071068, z: 0, w: 0.7071068}
-  m_LocalPosition: {x: -0.37, y: 0, z: 0.305}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 1334877313895423040}
-  m_LocalEulerAnglesHint: {x: 0, y: 90, z: 0}
