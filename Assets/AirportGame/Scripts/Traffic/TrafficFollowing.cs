@@ -33,6 +33,14 @@ public sealed class TrafficFollowing : MonoBehaviour
     private VehicleAccessProfile accessProfile;
     private BoxCollider vehicleCollider;
 
+    // Share the dynamic-obstacle registry with pedestrians so they route
+    // around moving and parked road vehicles using their collider footprint.
+    private GridSurface obstacleGridSurface;
+    private Vector2Int registeredObstacleOrigin;
+    private int registeredObstacleWidth;
+    private int registeredObstacleDepth;
+    private bool hasRegisteredVehicleObstacle;
+
     private struct DirectedSegment : System.IEquatable<DirectedSegment>
     {
         public Vector2Int From;
@@ -94,6 +102,10 @@ public sealed class TrafficFollowing : MonoBehaviour
         vehicleCollider = GetComponent<BoxCollider>();
         if (vehicleCollider == null)
             vehicleCollider = GetComponentInChildren<BoxCollider>();
+
+        if (gridManager == null)
+            gridManager = FindAnyObjectByType<GridManager>();
+        obstacleGridSurface = FindAnyObjectByType<GridSurface>();
     }
 
     public string LastRayHitCollider => "None";
@@ -111,11 +123,80 @@ public sealed class TrafficFollowing : MonoBehaviour
     {
         ActiveVehicles.Remove(this);
         currentRoute = null;
+        ReleaseVehicleObstacle();
+    }
+
+    private void OnDestroy()
+    {
+        ReleaseVehicleObstacle();
     }
 
     private void LateUpdate()
     {
+        SynchronizeVehicleObstacle();
         previousPosition = transform.position;
+    }
+
+    private void SynchronizeVehicleObstacle()
+    {
+        if (!isActiveAndEnabled ||
+            vehicleCollider == null ||
+            !vehicleCollider.enabled)
+        {
+            ReleaseVehicleObstacle();
+            return;
+        }
+
+        if (gridManager == null)
+            gridManager = FindAnyObjectByType<GridManager>();
+        if (obstacleGridSurface == null)
+            obstacleGridSurface = FindAnyObjectByType<GridSurface>();
+
+        if (gridManager == null || obstacleGridSurface == null)
+            return;
+
+        Bounds bounds = vehicleCollider.bounds;
+        Vector2Int minCell = gridManager.WorldToGrid(
+            new Vector3(bounds.min.x, transform.position.y, bounds.min.z));
+        Vector2Int maxCell = gridManager.WorldToGrid(
+            new Vector3(bounds.max.x, transform.position.y, bounds.max.z));
+
+        int width = maxCell.x - minCell.x + 1;
+        int depth = maxCell.y - minCell.y + 1;
+        if (width <= 0 || depth <= 0)
+            return;
+
+        // Avoid rebuilding the registry footprint every frame. A refresh is
+        // needed only when the vehicle crosses a grid-cell boundary or turns
+        // enough to change its world-space collider bounds.
+        if (hasRegisteredVehicleObstacle &&
+            registeredObstacleOrigin == minCell &&
+            registeredObstacleWidth == width &&
+            registeredObstacleDepth == depth)
+        {
+            return;
+        }
+
+        obstacleGridSurface.SetDynamicObstacleArea(
+            minCell,
+            width,
+            depth,
+            gameObject);
+
+        registeredObstacleOrigin = minCell;
+        registeredObstacleWidth = width;
+        registeredObstacleDepth = depth;
+        hasRegisteredVehicleObstacle = true;
+    }
+
+    private void ReleaseVehicleObstacle()
+    {
+        if (obstacleGridSurface != null && hasRegisteredVehicleObstacle)
+            obstacleGridSurface.ReleaseDynamicObstacleOwner(gameObject);
+
+        hasRegisteredVehicleObstacle = false;
+        registeredObstacleWidth = 0;
+        registeredObstacleDepth = 0;
     }
 
     /// <summary>
