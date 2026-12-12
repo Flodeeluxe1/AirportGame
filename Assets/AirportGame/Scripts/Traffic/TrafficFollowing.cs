@@ -158,8 +158,10 @@ public sealed class TrafficFollowing : MonoBehaviour
         Bounds bounds = vehicleCollider.bounds;
         Vector2Int minCell = gridManager.WorldToGrid(
             new Vector3(bounds.min.x, transform.position.y, bounds.min.z));
-        Vector2Int maxCell = gridManager.WorldToGrid(
-            new Vector3(bounds.max.x, transform.position.y, bounds.max.z));
+        Vector3 gridLocalMax = bounds.max - gridManager.transform.position;
+        Vector2Int maxCell = new Vector2Int(
+            Mathf.CeilToInt(gridLocalMax.x / gridManager.CellSize) - 1,
+            Mathf.CeilToInt(gridLocalMax.z / gridManager.CellSize) - 1);
 
         int width = maxCell.x - minCell.x + 1;
         int depth = maxCell.y - minCell.y + 1;
