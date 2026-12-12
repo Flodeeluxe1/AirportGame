@@ -1650,22 +1650,18 @@ public class PedestrianPathfinder : MonoBehaviour
         PlacedBuilding allowedStartFootprint,
         PlacedBuilding allowedTargetFootprint)
     {
-        // A pedestrian may need to leave the vehicle it is currently inside
-        // (for example, stepping out from an aircraft at its gate). Permit
-        // dynamic vehicle cells only within the route's START building
-        // footprint. The target footprint must never grant this exception:
-        // that would let passengers path through the parked pickup car.
-        bool isInsideStartFootprint =
-            IsInsideFootprint(cell, allowedStartFootprint);
+        // Building footprints permit traversal through their static building
+        // occupancy, but never override a parked vehicle's dynamic collider.
+        // Only the actual route start and destination cells may overlap a
+        // dynamic obstacle (for example, an AircraftDoor or CarDoor marker).
         bool isInsideAllowedFootprint =
-            isInsideStartFootprint ||
+            IsInsideFootprint(cell, allowedStartFootprint) ||
             IsInsideFootprint(cell, allowedTargetFootprint);
 
         bool isAllowedEndpoint = allowOccupiedDestination &&
             (cell == routeTarget || cell == routeStart);
 
         if (!isAllowedEndpoint &&
-            !isInsideStartFootprint &&
             HasValidReferences() &&
             gridSurface.HasDynamicObstacleAt(cell))
         {
