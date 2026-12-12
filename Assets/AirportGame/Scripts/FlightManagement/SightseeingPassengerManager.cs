@@ -26,6 +26,10 @@ public class SightseeingPassengerManager : MonoBehaviour
     [Min(0f)] [SerializeField] private float carSpawnIntervalGameSeconds = 1.5f;
     [Min(0.1f)] [SerializeField] private float carExitOffset = 1.5f;
 
+    [Header("Aircraft Boarding Queue")]
+    [Min(0f)] [SerializeField] private float firstQueueDistance = 1.5f;
+    [Min(0.1f)] [SerializeField] private float queueSpacing = 1.15f;
+
     [Header("Scene References")]
     [SerializeField] private TrafficTestSpawner trafficSpawner;
     [SerializeField] private SightseeingAircraftSpawner aircraftSpawner;
@@ -585,8 +589,6 @@ public class SightseeingPassengerManager : MonoBehaviour
         }
         queueDirection.Normalize();
 
-        const float firstQueueDistance = 1.5f;
-        const float queueSpacing = 1.15f;
         int slot = 0;
         for (int i = 0; i < group.passengers.Count; i++)
         {
