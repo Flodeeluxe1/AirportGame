@@ -650,28 +650,37 @@ public class GridSurface : MonoBehaviour
         if (gridManager == null)
             return false;
 
-        // The coarse AABB registry already indexes every cell touched by the
-        // collider. Query only owners in this cell instead of scanning every
-        // vehicle in the airport for each pedestrian movement sample.
+        // The coarse AABB registry indexes cells touched by the physical
+        // collider. Search adjacent cells as well so the adjustable clearance
+        // margin is still tested just outside that AABB.
         Vector2Int cell = gridManager.WorldToGrid(worldPosition);
-        if (!dynamicObstacleOwners.TryGetValue(
-                cell, out HashSet<GameObject> owners))
-            return false;
+        int searchRadius = gridManager.CellSize > 0f
+            ? Mathf.CeilToInt(clearance / gridManager.CellSize)
+            : 0;
 
-        foreach (GameObject owner in owners)
+        for (int x = -searchRadius; x <= searchRadius; x++)
+        for (int z = -searchRadius; z <= searchRadius; z++)
         {
-            if (owner == null || owner == ignoredOwner ||
-                !dynamicObstacleBoxesByOwner.TryGetValue(
-                    owner, out DynamicObstacleBox box))
+            Vector2Int nearbyCell = cell + new Vector2Int(x, z);
+            if (!dynamicObstacleOwners.TryGetValue(
+                    nearbyCell, out HashSet<GameObject> owners))
                 continue;
 
-            Vector3 offset = worldPosition - box.Center;
-            offset.y = 0f;
-            if (Mathf.Abs(Vector3.Dot(offset, box.AxisX)) <=
-                    box.HalfWidth + clearance &&
-                Mathf.Abs(Vector3.Dot(offset, box.AxisZ)) <=
-                    box.HalfDepth + clearance)
-                return true;
+            foreach (GameObject owner in owners)
+            {
+                if (owner == null || owner == ignoredOwner ||
+                    !dynamicObstacleBoxesByOwner.TryGetValue(
+                        owner, out DynamicObstacleBox box))
+                    continue;
+
+                Vector3 offset = worldPosition - box.Center;
+                offset.y = 0f;
+                if (Mathf.Abs(Vector3.Dot(offset, box.AxisX)) <=
+                        box.HalfWidth + clearance &&
+                    Mathf.Abs(Vector3.Dot(offset, box.AxisZ)) <=
+                        box.HalfDepth + clearance)
+                    return true;
+            }
         }
 
         return false;
