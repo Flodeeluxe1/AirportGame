@@ -573,10 +573,21 @@ public class SightseeingPassengerManager : MonoBehaviour
             return;
         }
 
-        // Passengers gather around the aircraft's actual door, then board one
-        // at a time by walking directly to that door.
+        // Form a single queue outside the aircraft door. Derive the queue
+        // direction from the aircraft centre to the door so every waiting
+        // position stays on the boarding side instead of wrapping around the fuselage.
+        Vector3 queueDirection = marker.position - turnaround.transform.position;
+        queueDirection.y = 0f;
+        if (queueDirection.sqrMagnitude < 0.01f)
+        {
+            queueDirection = marker.forward;
+            queueDirection.y = 0f;
+        }
+        queueDirection.Normalize();
+
+        const float firstQueueDistance = 1.5f;
+        const float queueSpacing = 1.15f;
         int slot = 0;
-        float gatheringRadius = Mathf.Max(1.8f, eligible * 0.32f);
         for (int i = 0; i < group.passengers.Count; i++)
         {
             PassengerRecord record = group.passengers[i];
@@ -584,10 +595,8 @@ public class SightseeingPassengerManager : MonoBehaviour
                 !record.agent.isActiveAndEnabled)
                 continue;
 
-            float angle = eligible > 0 ? (Mathf.PI * 2f * slot / eligible) : 0f;
-            Vector3 offset = marker.right * Mathf.Cos(angle) + marker.forward * Mathf.Sin(angle);
-            offset.y = 0f;
-            Vector3 gatheringPosition = marker.position + offset.normalized * gatheringRadius;
+            Vector3 gatheringPosition = marker.position +
+                queueDirection * (firstQueueDistance + slot * queueSpacing);
             slot++;
 
             if (!record.agent.BeginGatheringForBoarding(gatheringPosition, group.parkingSpot))
