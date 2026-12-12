@@ -28,6 +28,14 @@ public class PedestrianPathfinder : MonoBehaviour
     [Header("Path Smoothing")]
     [SerializeField, Range(1, 6)] private int smoothingLookAheadCells = 3;
 
+    [Header("Local Fine Navigation")]
+    [Tooltip("Pedestrian clearance around registered oriented dynamic obstacles.")]
+    [Min(0f)]
+    [SerializeField] private float localObstacleClearance = 0.25f;
+    [Tooltip("Fine navigation cell size as a fraction of the normal grid cell.")]
+    [Range(0.25f, 1f)]
+    [SerializeField] private float localNavigationCellScale = 0.5f;
+
     private static int pathSearchCounter;
     private int randomState;
 
@@ -733,6 +741,13 @@ public class PedestrianPathfinder : MonoBehaviour
         return true;
     }
 
+    private static float HorizontalDistance(Vector3 a, Vector3 b)
+    {
+        float dx = a.x - b.x;
+        float dz = a.z - b.z;
+        return Mathf.Sqrt(dx * dx + dz * dz);
+    }
+
     private static float HorizontalDistanceSquared(Vector3 a, Vector3 b)
     {
         float dx = a.x - b.x;
@@ -821,9 +836,316 @@ public class PedestrianPathfinder : MonoBehaviour
             allowedStartFootprint,
             allowedTargetFootprint);
 
-        return ConvertGridPathToWorld(SmoothPath(
+        List<Vector2Int> smoothedPath = SmoothPath(
             gridPath, accessProfile, allowOccupiedEndpoints,
-            allowedStartFootprint, allowedTargetFootprint));
+            allowedStartFootprint, allowedTargetFootprint);
+        worldPath = ConvertGridPathToWorld(smoothedPath);
+
+        // Only endpoint building footprints get the higher-resolution local
+        // search. The rest of the airport continues using the original 1 m A*.
+        if (worldPath.Count > 0)
+        {
+            if (allowedStartFootprint != null)
+                RefinePathThroughFootprint(
+                    worldPath, smoothedPath, startWorld, targetWorld,
+                    allowedStartFootprint, accessProfile,
+                    allowedStartFootprint, allowedTargetFootprint);
+
+            if (allowedTargetFootprint != null &&
+                allowedTargetFootprint != allowedStartFootprint)
+                RefinePathThroughFootprint(
+                    worldPath, smoothedPath, startWorld, targetWorld,
+                    allowedTargetFootprint, accessProfile,
+                    allowedStartFootprint, allowedTargetFootprint);
+        }
+
+        return worldPath;
+    }
+
+    private struct FinePathNode
+    {
+        public Vector2Int Cell;
+        public int Cost;
+        public int Estimate;
+    }
+
+    private bool RefinePathThroughFootprint(
+        List<Vector3> worldPath,
+        List<Vector2Int> coarsePath,
+        Vector3 startWorld,
+        Vector3 targetWorld,
+        PlacedBuilding footprint,
+        PedestrianAccessProfile accessProfile,
+        PlacedBuilding allowedStartFootprint,
+        PlacedBuilding allowedTargetFootprint)
+    {
+        if (footprint == null || footprint.IsEdgeBuilding ||
+            footprint.IsSurfacePlaced || worldPath.Count == 0 ||
+            coarsePath == null || coarsePath.Count == 0)
+            return false;
+
+        int first = -1;
+        int last = -1;
+        for (int i = 0; i < coarsePath.Count; i++)
+        {
+            if (!IsInsideFootprint(coarsePath[i], footprint))
+                continue;
+            if (first < 0) first = i;
+            last = i;
+        }
+        if (first < 0)
+            return false;
+
+        int patchStartIndex = Mathf.Max(0, first - 1);
+        int patchEndIndex = Mathf.Min(coarsePath.Count - 1, last + 1);
+        Vector3 patchStart = first == 0
+            ? startWorld
+            : gridManager.GridToWorldCenter(coarsePath[patchStartIndex]);
+        Vector3 patchEnd = last == coarsePath.Count - 1
+            ? targetWorld
+            : gridManager.GridToWorldCenter(coarsePath[patchEndIndex]);
+
+        List<Vector3> finePath = FindFineFootprintPath(
+            patchStart, patchEnd, footprint, accessProfile,
+            allowedStartFootprint, allowedTargetFootprint,
+            gridManager.WorldToGrid(startWorld),
+            gridManager.WorldToGrid(targetWorld));
+
+        if (finePath == null || finePath.Count == 0)
+            return false;
+
+        worldPath.RemoveRange(
+            patchStartIndex,
+            patchEndIndex - patchStartIndex + 1);
+        worldPath.InsertRange(patchStartIndex, finePath);
+        return true;
+    }
+
+    private List<Vector3> FindFineFootprintPath(
+        Vector3 startWorld,
+        Vector3 targetWorld,
+        PlacedBuilding footprint,
+        PedestrianAccessProfile accessProfile,
+        PlacedBuilding allowedStartFootprint,
+        PlacedBuilding allowedTargetFootprint,
+        Vector2Int routeStart,
+        Vector2Int routeTarget)
+    {
+        float spacing = gridManager.CellSize *
+            Mathf.Clamp(localNavigationCellScale, 0.25f, 1f);
+        if (spacing <= 0.001f)
+            return null;
+
+        Vector2Int min = new Vector2Int(
+            (footprint.Origin.x - 1) * Mathf.RoundToInt(1f / localNavigationCellScale),
+            (footprint.Origin.y - 1) * Mathf.RoundToInt(1f / localNavigationCellScale));
+        int subdivisions = Mathf.RoundToInt(1f / localNavigationCellScale);
+        Vector2Int maxExclusive = new Vector2Int(
+            (footprint.Origin.x + Mathf.Max(1, footprint.Width) + 1) * subdivisions,
+            (footprint.Origin.y + Mathf.Max(1, footprint.Depth) + 1) * subdivisions);
+
+        Vector2Int start = WorldToFineCell(startWorld, spacing);
+        Vector2Int target = WorldToFineCell(targetWorld, spacing);
+        start = FindNearestFineWalkableCell(start, min, maxExclusive, spacing,
+            footprint, accessProfile, routeStart, routeTarget,
+            allowedStartFootprint, allowedTargetFootprint);
+        target = FindNearestFineWalkableCell(target, min, maxExclusive, spacing,
+            footprint, accessProfile, routeStart, routeTarget,
+            allowedStartFootprint, allowedTargetFootprint);
+        if (start.x == int.MinValue || target.x == int.MinValue)
+            return null;
+
+        List<Vector2Int> open = new List<Vector2Int>(64) { start };
+        Dictionary<Vector2Int, Vector2Int> cameFrom =
+            new Dictionary<Vector2Int, Vector2Int>(64);
+        Dictionary<Vector2Int, int> costs =
+            new Dictionary<Vector2Int, int>(64) { [start] = 0 };
+        HashSet<Vector2Int> closed = new HashSet<Vector2Int>();
+        Vector2Int[] directions =
+        {
+            Vector2Int.right, Vector2Int.left,
+            Vector2Int.up, Vector2Int.down
+        };
+
+        while (open.Count > 0)
+        {
+            int bestIndex = 0;
+            int bestScore = int.MaxValue;
+            for (int i = 0; i < open.Count; i++)
+            {
+                Vector2Int candidate = open[i];
+                int score = costs[candidate] +
+                    Mathf.Abs(candidate.x - target.x) +
+                    Mathf.Abs(candidate.y - target.y);
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    bestIndex = i;
+                }
+            }
+
+            Vector2Int current = open[bestIndex];
+            open.RemoveAt(bestIndex);
+            if (!closed.Add(current))
+                continue;
+            if (current == target)
+                return ReconstructFineWorldPath(
+                    cameFrom, start, target, spacing);
+
+            for (int i = 0; i < directions.Length; i++)
+            {
+                Vector2Int next = current + directions[i];
+                if (closed.Contains(next) ||
+                    next.x < min.x || next.y < min.y ||
+                    next.x >= maxExclusive.x || next.y >= maxExclusive.y ||
+                    !IsFineFootprintCellWalkable(
+                        next, spacing, footprint, accessProfile,
+                        routeStart, routeTarget,
+                        allowedStartFootprint, allowedTargetFootprint))
+                    continue;
+
+                Vector2Int fromCoarse = FineCellToCoarseCell(current);
+                Vector2Int toCoarse = FineCellToCoarseCell(next);
+                if (fromCoarse != toCoarse &&
+                    !CanMoveCardinal(fromCoarse, toCoarse,
+                        accessProfile, routeStart, routeTarget))
+                    continue;
+
+                int tentative = costs[current] + 10;
+                if (costs.TryGetValue(next, out int previous) &&
+                    tentative >= previous)
+                    continue;
+
+                costs[next] = tentative;
+                cameFrom[next] = current;
+                if (!open.Contains(next))
+                    open.Add(next);
+            }
+        }
+
+        return null;
+    }
+
+    private Vector2Int FindNearestFineWalkableCell(
+        Vector2Int desired,
+        Vector2Int min,
+        Vector2Int maxExclusive,
+        float spacing,
+        PlacedBuilding footprint,
+        PedestrianAccessProfile accessProfile,
+        Vector2Int routeStart,
+        Vector2Int routeTarget,
+        PlacedBuilding allowedStartFootprint,
+        PlacedBuilding allowedTargetFootprint)
+    {
+        Vector2Int best = new Vector2Int(int.MinValue, int.MinValue);
+        int bestDistance = int.MaxValue;
+        int radiusLimit = Mathf.CeilToInt(2f / spacing);
+        for (int radius = 0; radius <= radiusLimit; radius++)
+        {
+            for (int x = -radius; x <= radius; x++)
+            for (int z = -radius; z <= radius; z++)
+            {
+                if (radius > 0 && Mathf.Abs(x) != radius &&
+                    Mathf.Abs(z) != radius)
+                    continue;
+
+                Vector2Int candidate = desired + new Vector2Int(x, z);
+                if (candidate.x < min.x || candidate.y < min.y ||
+                    candidate.x >= maxExclusive.x ||
+                    candidate.y >= maxExclusive.y ||
+                    !IsFineFootprintCellWalkable(
+                        candidate, spacing, footprint, accessProfile,
+                        routeStart, routeTarget,
+                        allowedStartFootprint, allowedTargetFootprint))
+                    continue;
+
+                int distance = x * x + z * z;
+                if (distance < bestDistance)
+                {
+                    bestDistance = distance;
+                    best = candidate;
+                }
+            }
+            if (best.x != int.MinValue)
+                break;
+        }
+        return best;
+    }
+
+    private bool IsFineFootprintCellWalkable(
+        Vector2Int fineCell,
+        float spacing,
+        PlacedBuilding footprint,
+        PedestrianAccessProfile accessProfile,
+        Vector2Int routeStart,
+        Vector2Int routeTarget,
+        PlacedBuilding allowedStartFootprint,
+        PlacedBuilding allowedTargetFootprint)
+    {
+        Vector3 world = FineCellToWorld(fineCell, spacing);
+        Vector2Int coarse = FineCellToCoarseCell(fineCell);
+        if (!gridManager.IsInsideGrid(coarse) ||
+            !IsSecurityAreaAccessible(coarse, accessProfile,
+                routeStart, true, routeTarget) ||
+            !IsWalkableForRoute(coarse, routeStart, routeTarget,
+                coarse == routeTarget,
+                allowedStartFootprint, allowedTargetFootprint))
+            return false;
+
+        if (gridSurface.HasUnrepresentedDynamicObstacleAt(coarse))
+            return false;
+
+        return !gridSurface.IsWorldPositionBlockedByDynamicObstacle(
+            world, localObstacleClearance);
+    }
+
+    private Vector2Int WorldToFineCell(Vector3 world, float spacing)
+    {
+        Vector3 local = world - gridManager.transform.position;
+        return new Vector2Int(
+            Mathf.FloorToInt(local.x / spacing),
+            Mathf.FloorToInt(local.z / spacing));
+    }
+
+    private Vector2Int FineCellToCoarseCell(Vector2Int fineCell)
+    {
+        int subdivisions = Mathf.RoundToInt(
+            1f / Mathf.Clamp(localNavigationCellScale, 0.25f, 1f));
+        return new Vector2Int(
+            Mathf.FloorToInt((float)fineCell.x / subdivisions),
+            Mathf.FloorToInt((float)fineCell.y / subdivisions));
+    }
+
+    private Vector3 FineCellToWorld(Vector2Int fineCell, float spacing)
+    {
+        return gridManager.transform.position +
+            new Vector3(
+                (fineCell.x + 0.5f) * spacing,
+                pathHeightOffset,
+                (fineCell.y + 0.5f) * spacing);
+    }
+
+    private List<Vector3> ReconstructFineWorldPath(
+        Dictionary<Vector2Int, Vector2Int> cameFrom,
+        Vector2Int start,
+        Vector2Int target,
+        float spacing)
+    {
+        List<Vector2Int> cells = new List<Vector2Int> { target };
+        Vector2Int current = target;
+        while (current != start)
+        {
+            if (!cameFrom.TryGetValue(current, out current))
+                return null;
+            cells.Add(current);
+        }
+        cells.Reverse();
+
+        List<Vector3> result = new List<Vector3>(cells.Count);
+        for (int i = 0; i < cells.Count; i++)
+            result.Add(FineCellToWorld(cells[i], spacing));
+        return result;
     }
 
     /// <summary>
@@ -1290,6 +1612,24 @@ public class PedestrianPathfinder : MonoBehaviour
         Vector2Int routeTarget = gridManager.WorldToGrid(routeDestinationWorld);
         bool movingIntoFinalCell = to == routeTarget;
 
+        float segmentDistance = HorizontalDistance(fromWorld, toWorld);
+        int samples = Mathf.Max(1, Mathf.CeilToInt(segmentDistance /
+            Mathf.Max(0.1f, gridManager.CellSize * 0.2f)));
+        for (int i = 0; i <= samples; i++)
+        {
+            Vector3 sample = Vector3.Lerp(fromWorld, toWorld,
+                (float)i / samples);
+            Vector2Int sampleCell = gridManager.WorldToGrid(sample);
+            bool insideEndpointFootprint =
+                IsInsideFootprint(sampleCell, allowedStartFootprint) ||
+                IsInsideFootprint(sampleCell, allowedTargetFootprint);
+            if (gridSurface.IsWorldPositionBlockedByDynamicObstacle(
+                    sample, localObstacleClearance) ||
+                (gridSurface.HasUnrepresentedDynamicObstacleAt(sampleCell) &&
+                 !insideEndpointFootprint))
+                return false;
+        }
+
         if (from == to)
         {
             return IsSecurityAreaAccessible(to, accessProfile, from, true, routeTarget) &&
@@ -1663,7 +2003,9 @@ public class PedestrianPathfinder : MonoBehaviour
 
         if (!isAllowedEndpoint &&
             HasValidReferences() &&
-            gridSurface.HasDynamicObstacleAt(cell))
+            gridSurface.HasDynamicObstacleAt(cell) &&
+            !(isInsideAllowedFootprint &&
+              !gridSurface.HasUnrepresentedDynamicObstacleAt(cell)))
         {
             return false;
         }
