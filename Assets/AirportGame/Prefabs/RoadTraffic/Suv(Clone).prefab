@@ -297,6 +297,8 @@ MonoBehaviour:
   debugBlockingVehicleState: None
   debugBlockingDistance: 0
   debugTrafficDecision: Not tested
+  waitingForIntersection: 0
+  requestedIntersection: {x: 0, y: 0}
 --- !u!114 &7854219630147852362
 MonoBehaviour:
   m_ObjectHideFlags: 0
