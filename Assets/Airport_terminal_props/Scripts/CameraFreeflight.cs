@@ -44,7 +44,7 @@ public class CameraFreeflight : MonoBehaviour
         if (forward != 0.0f)  
         {
             float speed = Input.GetKey(KeyCode.LeftShift) ? speedFast : speedNormal;
-            Vector3 trans = new Vector3(0.0f, 0.0f, forward * speed * Time.deltaTime);
+            Vector3 trans = new Vector3(0.0f, 0.0f, forward * speed * Time.unscaledDeltaTime);
             gameObject.transform.localPosition += gameObject.transform.localRotation * trans;
         }
 
@@ -52,7 +52,7 @@ public class CameraFreeflight : MonoBehaviour
         if (strafe != 0.0f) 
         {
             float speed = Input.GetKey(KeyCode.LeftShift) ? speedFast : speedNormal;
-            Vector3 trans = new Vector3(strafe * speed * Time.deltaTime, 0.0f, 0.0f);
+            Vector3 trans = new Vector3(strafe * speed * Time.unscaledDeltaTime, 0.0f, 0.0f);
             gameObject.transform.localPosition += gameObject.transform.localRotation * trans;
         }
 	}
