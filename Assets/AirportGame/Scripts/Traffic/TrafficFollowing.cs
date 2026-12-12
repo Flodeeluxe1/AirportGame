@@ -189,6 +189,9 @@ public sealed class TrafficFollowing : MonoBehaviour
                 depth,
                 gameObject);
 
+            // SetDynamicObstacleArea replaces the owner's coarse registration
+            // and clears its oriented companion, so it must be re-published.
+            hasRegisteredOrientedBox = false;
             registeredObstacleOrigin = minCell;
             registeredObstacleWidth = width;
             registeredObstacleDepth = depth;
