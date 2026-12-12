@@ -107,9 +107,12 @@ public static class MandatorySecurityZoneExitUtility
 
     private static IEnumerator WaitForSimulationSeconds(double seconds)
     {
-        double deadline = GameTimeManager.SimulationTime + System.Math.Max(0.0, seconds);
-        while (GameTimeManager.SimulationTime < deadline)
+        double remaining = System.Math.Max(0.0, seconds);
+        while (remaining > 0.0)
+        {
+            remaining -= GameTimeManager.SimulationDeltaTime;
             yield return null;
+        }
     }
 
     private static int CompareCandidateDistance(Vector2Int a, Vector2Int b)
