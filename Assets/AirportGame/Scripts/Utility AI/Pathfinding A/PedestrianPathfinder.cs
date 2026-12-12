@@ -33,7 +33,7 @@ public class PedestrianPathfinder : MonoBehaviour
     [Min(0f)]
     [SerializeField] private float localObstacleClearance = 0.25f;
     [Tooltip("Fine navigation cell size as a fraction of the normal grid cell.")]
-    [Range(0.25f, 1f)]
+    [Range(0.25f, 0.5f)]
     [SerializeField] private float localNavigationCellScale = 0.5f;
 
     private static int pathSearchCounter;
@@ -837,7 +837,8 @@ public class PedestrianPathfinder : MonoBehaviour
             allowedTargetFootprint);
 
         bool hasLocalFootprint =
-            allowedStartFootprint != null || allowedTargetFootprint != null;
+            FootprintHasOrientedDynamicObstacle(allowedStartFootprint) ||
+            FootprintHasOrientedDynamicObstacle(allowedTargetFootprint);
 
         // Keep the unsmoothed coarse nodes while a local patch is being
         // refined. Smoothing first could erase the footprint cells and let a
@@ -903,7 +904,7 @@ public class PedestrianPathfinder : MonoBehaviour
             return false;
         for (int i = 0; i < path.Count; i++)
         {
-            if (IsInsideFootprint(path[i], footprint))
+            if (IsInsideFineNavigationArea(path[i], footprint))
                 return true;
         }
         return false;
@@ -935,7 +936,7 @@ public class PedestrianPathfinder : MonoBehaviour
         int last = -1;
         for (int i = 0; i < coarsePath.Count; i++)
         {
-            if (!IsInsideFootprint(coarsePath[i], footprint))
+            if (!IsInsideFineNavigationArea(coarsePath[i], footprint))
                 continue;
             if (first < 0) first = i;
             last = i;
@@ -2050,6 +2051,9 @@ public class PedestrianPathfinder : MonoBehaviour
         bool isInsideAllowedFootprint =
             IsInsideFootprint(cell, allowedStartFootprint) ||
             IsInsideFootprint(cell, allowedTargetFootprint);
+        bool isInsideLocalNavigationArea =
+            IsInsideFineNavigationArea(cell, allowedStartFootprint) ||
+            IsInsideFineNavigationArea(cell, allowedTargetFootprint);
 
         bool isAllowedEndpoint = allowOccupiedDestination &&
             (cell == routeTarget || cell == routeStart);
@@ -2057,7 +2061,7 @@ public class PedestrianPathfinder : MonoBehaviour
         if (!isAllowedEndpoint &&
             HasValidReferences() &&
             gridSurface.HasDynamicObstacleAt(cell) &&
-            !(isInsideAllowedFootprint &&
+            !(isInsideLocalNavigationArea &&
               !gridSurface.HasUnrepresentedDynamicObstacleAt(cell)))
         {
             return false;
@@ -2083,6 +2087,21 @@ public class PedestrianPathfinder : MonoBehaviour
             return IsWalkableEndpoint(cell);
 
         return IsWalkable(cell);
+    }
+
+    private static bool IsInsideFineNavigationArea(
+        Vector2Int cell,
+        PlacedBuilding building)
+    {
+        if (building == null || building.IsEdgeBuilding ||
+            building.IsSurfacePlaced)
+            return false;
+
+        Vector2Int origin = building.Origin;
+        return cell.x >= origin.x - 1 &&
+               cell.y >= origin.y - 1 &&
+               cell.x < origin.x + Mathf.Max(1, building.Width) + 1 &&
+               cell.y < origin.y + Mathf.Max(1, building.Depth) + 1;
     }
 
     private static bool IsInsideFootprint(Vector2Int cell, PlacedBuilding building)
