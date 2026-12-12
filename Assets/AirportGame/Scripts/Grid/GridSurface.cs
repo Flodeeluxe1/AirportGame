@@ -647,13 +647,24 @@ public class GridSurface : MonoBehaviour
         GameObject ignoredOwner = null)
     {
         clearance = Mathf.Max(0f, clearance);
-        foreach (KeyValuePair<GameObject, DynamicObstacleBox> entry
-                 in dynamicObstacleBoxesByOwner)
+        if (gridManager == null)
+            return false;
+
+        // The coarse AABB registry already indexes every cell touched by the
+        // collider. Query only owners in this cell instead of scanning every
+        // vehicle in the airport for each pedestrian movement sample.
+        Vector2Int cell = gridManager.WorldToGrid(worldPosition);
+        if (!dynamicObstacleOwners.TryGetValue(
+                cell, out HashSet<GameObject> owners))
+            return false;
+
+        foreach (GameObject owner in owners)
         {
-            if (entry.Key == null || entry.Key == ignoredOwner)
+            if (owner == null || owner == ignoredOwner ||
+                !dynamicObstacleBoxesByOwner.TryGetValue(
+                    owner, out DynamicObstacleBox box))
                 continue;
 
-            DynamicObstacleBox box = entry.Value;
             Vector3 offset = worldPosition - box.Center;
             offset.y = 0f;
             if (Mathf.Abs(Vector3.Dot(offset, box.AxisX)) <=
