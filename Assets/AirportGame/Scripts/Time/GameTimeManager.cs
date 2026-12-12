@@ -2,6 +2,7 @@
 using System;
 using UnityEngine;
 
+[DisallowMultipleComponent]
 public class GameTimeManager : MonoBehaviour
 {
     private static GameTimeManager instance;
@@ -10,6 +11,11 @@ public class GameTimeManager : MonoBehaviour
     /// The active game-time controller, if one exists.
     /// </summary>
     public static GameTimeManager Instance => instance;
+
+    /// <summary>
+    /// True when the authoritative airport simulation clock is available.
+    /// </summary>
+    public static bool HasInstance => instance != null;
 
     /// <summary>
     /// Elapsed simulation seconds for this rendered frame.
@@ -24,8 +30,11 @@ public class GameTimeManager : MonoBehaviour
             : Time.deltaTime;
 
     /// <summary>
-    /// Monotonic in-game time in seconds since day one, independent of rendered frames.
+    /// Absolute airport simulation time in seconds since day one.
+    /// This advances with the simulation but can move forwards or backwards
+    /// when a save is loaded or the clock is explicitly reset.
     /// Use double precision for timers that can span many game days.
+    /// If no GameTimeManager exists, this retains the legacy Unity-time fallback.
     /// </summary>
     public static double SimulationTime =>
         instance != null
@@ -89,6 +98,17 @@ public class GameTimeManager : MonoBehaviour
 
     private void Awake()
     {
+        if (instance != null && instance != this)
+        {
+            LogWarning(
+                "GameTimeManager: A second game-time manager was found. " +
+                "The duplicate component has been disabled.",
+                this);
+            enabled = false;
+            Destroy(this);
+            return;
+        }
+
         instance = this;
         eventScheduler = new SimulationEventScheduler();
 
@@ -178,9 +198,9 @@ public class GameTimeManager : MonoBehaviour
         int previousMultiplier = currentSpeedMultiplier;
         currentSpeedMultiplier = multiplier;
 
-        // Unity Editor limits Time.timeScale to 100. Keep Unity's legacy
-        // systems and physics at no more than that; migrated gameplay systems
-        // use SimulationDeltaTime and continue at the selected 1000x speed.
+        // Keep Unity's legacy systems and physics at no more than 100x.
+        // Migrated gameplay systems use SimulationDeltaTime and continue at
+        // the selected simulation speed, including 500x.
         int unityTimeScale = Mathf.Min(multiplier, 100);
         Time.timeScale = unityTimeScale;
 
@@ -261,7 +281,8 @@ public class GameTimeManager : MonoBehaviour
         SetSpeed(500);
     }
 
-    // Compatibility for any existing UnityEvent or script reference.
+    // Legacy compatibility for existing UnityEvent or script references.
+    // The highest supported simulation speed is 500x.
     public void SetThousandfoldSpeed()
     {
         SetFiveHundredfoldSpeed();
@@ -275,16 +296,16 @@ public class GameTimeManager : MonoBehaviour
             eventScheduler = null;
         }
 
-        if (instance == this)
-            instance = null;
+        // A duplicate or already-replaced manager must never reset the
+        // authoritative clock's Unity time settings while it is being destroyed.
+        if (instance != this)
+            return;
 
+        instance = null;
         Time.timeScale = 1f;
 
         if (baseFixedDeltaTime > 0f)
-        {
-            Time.fixedDeltaTime =
-                baseFixedDeltaTime;
-        }
+            Time.fixedDeltaTime = baseFixedDeltaTime;
     }
 
     private void Log(object message, UnityEngine.Object context = null) { if (!logToConsole) return; if (context != null) Debug.Log(message, context); else Debug.Log(message); }
