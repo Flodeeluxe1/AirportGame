@@ -334,6 +334,9 @@ public class PedestrianPathfinder : MonoBehaviour
     {
         maxQueuedPathRequestsPerFrame =
             Mathf.Max(1, maxQueuedPathRequestsPerFrame);
+        localObstacleClearance = Mathf.Max(0f, localObstacleClearance);
+        localNavigationCellScale =
+            localNavigationCellScale <= 0.375f ? 0.25f : 0.5f;
     }
 
     private void ResolveReferences()
@@ -911,13 +914,6 @@ public class PedestrianPathfinder : MonoBehaviour
         return false;
     }
 
-    private struct FinePathNode
-    {
-        public Vector2Int Cell;
-        public int Cost;
-        public int Estimate;
-    }
-
     private bool RefinePathThroughFootprint(
         List<Vector3> worldPath,
         List<Vector2Int> coarsePath,
@@ -1185,8 +1181,9 @@ public class PedestrianPathfinder : MonoBehaviour
         Vector2Int current = target;
         while (current != start)
         {
-            if (!cameFrom.TryGetValue(current, out current))
+            if (!cameFrom.TryGetValue(current, out Vector2Int previous))
                 return null;
+            current = previous;
             cells.Add(current);
         }
         cells.Reverse();
