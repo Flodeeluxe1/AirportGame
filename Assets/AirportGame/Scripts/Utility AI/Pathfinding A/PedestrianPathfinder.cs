@@ -1452,6 +1452,9 @@ public class PedestrianPathfinder : MonoBehaviour
             if (gridSurface.IsObstacle(cell))
                 return $"cell {cell} is marked as an obstacle.";
 
+            if (gridSurface.HasDynamicObstacleAt(cell))
+                return $"cell {cell} is occupied by a dynamic vehicle obstacle.";
+
             if (gridOccupancy.TryGetOccupant(cell, out GameObject occupant) &&
                 occupant != null)
             {
@@ -1543,7 +1546,8 @@ public class PedestrianPathfinder : MonoBehaviour
             return false;
         }
 
-        if (gridSurface.IsObstacle(cell))
+        if (gridSurface.IsObstacle(cell) ||
+            gridSurface.HasDynamicObstacleAt(cell))
             return false;
 
         // Check the occupancy registry directly as well as the obstacle map.
