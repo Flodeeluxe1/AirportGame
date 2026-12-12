@@ -885,11 +885,12 @@ public class PedestrianPathfinder : MonoBehaviour
         if (footprint == null)
             return false;
 
-        for (int x = 0; x < Mathf.Max(1, footprint.Width); x++)
-        for (int z = 0; z < Mathf.Max(1, footprint.Depth); z++)
+        for (int x = -1; x <= Mathf.Max(1, footprint.Width); x++)
+        for (int z = -1; z <= Mathf.Max(1, footprint.Depth); z++)
         {
             Vector2Int cell = footprint.Origin + new Vector2Int(x, z);
-            if (gridSurface.HasDynamicObstacleAt(cell) &&
+            if (gridManager.IsInsideGrid(cell) &&
+                gridSurface.HasDynamicObstacleAt(cell) &&
                 !gridSurface.HasUnrepresentedDynamicObstacleAt(cell))
                 return true;
         }
