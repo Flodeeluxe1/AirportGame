@@ -341,6 +341,9 @@ public class AirportWorldResetController : MonoBehaviour
                 ? AirportManagementController.Instance
                 : FindAnyObjectByType<AirportManagementController>();
 
+        AirportSecurityManager airportSecurityManager =
+            FindAnyObjectByType<AirportSecurityManager>();
+
         AirportSaveData data = new AirportSaveData
         {
             saveName = string.IsNullOrWhiteSpace(saveName)
@@ -357,15 +360,10 @@ public class AirportWorldResetController : MonoBehaviour
                 ? airportManagementController.GetCustomFeeSettingsForSave()
                 : null,
 
-            hasSavedAirportSecurity =
-                FindAnyObjectByType<AirportSecurityManager>() != null,
-            airportSecurityLevel =
-                FindAnyObjectByType<AirportSecurityManager>() != null
-                    ? Mathf.Clamp(
-                        FindAnyObjectByType<AirportSecurityManager>().GetAirportSecurity(),
-                        0,
-                        1)
-                    : 0,
+            hasSavedAirportSecurity = airportSecurityManager != null,
+            airportSecurityLevel = airportSecurityManager != null
+                ? Mathf.Clamp(airportSecurityManager.GetAirportSecurity(), 0, 1)
+                : 0,
 
             flightSchedule =
                 flightManagementUIController.GetScheduleForAirportSave(),
