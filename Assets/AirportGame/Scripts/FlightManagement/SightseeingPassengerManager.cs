@@ -77,6 +77,9 @@ public class SightseeingPassengerManager : MonoBehaviour
     public TrafficTestSpawner TrafficSpawner => trafficSpawner;
 
     private readonly List<FlightGroup> activeGroups = new List<FlightGroup>();
+    private readonly Dictionary<InteractionProvider, HashSet<SightseeingPassengerAgent>>
+        passengersAssignedToDesks =
+            new Dictionary<InteractionProvider, HashSet<SightseeingPassengerAgent>>();
     private bool subscribedToSpawner;
     private bool subscribedToGameTime;
     private bool initialSchedulePrepared;
@@ -461,14 +464,18 @@ public class SightseeingPassengerManager : MonoBehaviour
         InteractionProvider provider = FindBestDesk(agent, out InteractionDefinition definition);
         if (provider == null || definition == null) return false;
 
-        return agent.BeginCheckIn(provider, definition,
+        bool started = agent.BeginCheckIn(provider, definition,
             sightseeingEconomy != null ? sightseeingEconomy.TicketPrice : 0);
+        if (started)
+            RegisterDeskAssignment(provider, agent);
+        return started;
     }
 
     private InteractionProvider FindBestDesk(SightseeingPassengerAgent agent, out InteractionDefinition selected)
     {
         selected = null;
         InteractionProvider best = null;
+        int bestAssignedCount = int.MaxValue;
         float bestTime = float.PositiveInfinity;
         IReadOnlyList<PlacedBuilding> buildings = PlacedBuilding.ActiveBuildings;
 
@@ -490,15 +497,83 @@ public class SightseeingPassengerManager : MonoBehaviour
             InteractionDefinition definition = FindCheckInDefinition(provider);
             if (definition == null || !provider.CanOffer(definition)) continue;
 
+            int assignedCount = GetActiveDeskAssignmentCount(provider);
             float time = agent.Movement.EstimateDirectTravelTime(provider.InteractionPosition);
-            if (float.IsInfinity(time) || float.IsNaN(time) || time >= bestTime) continue;
+            if (float.IsInfinity(time) || float.IsNaN(time)) continue;
 
+            if (assignedCount > bestAssignedCount ||
+                (assignedCount == bestAssignedCount && time >= bestTime))
+                continue;
+
+            bestAssignedCount = assignedCount;
             bestTime = time;
             best = provider;
             selected = definition;
         }
 
         return best;
+    }
+
+    private void RegisterDeskAssignment(
+        InteractionProvider provider,
+        SightseeingPassengerAgent agent)
+    {
+        if (provider == null || agent == null)
+            return;
+
+        if (!passengersAssignedToDesks.TryGetValue(
+                provider, out HashSet<SightseeingPassengerAgent> assigned))
+        {
+            assigned = new HashSet<SightseeingPassengerAgent>();
+            passengersAssignedToDesks.Add(provider, assigned);
+        }
+
+        assigned.Add(agent);
+    }
+
+    private int GetActiveDeskAssignmentCount(InteractionProvider provider)
+    {
+        if (provider == null ||
+            !passengersAssignedToDesks.TryGetValue(
+                provider, out HashSet<SightseeingPassengerAgent> assigned))
+            return 0;
+
+        assigned.RemoveWhere(passenger =>
+            passenger == null || !passenger.isActiveAndEnabled ||
+            !passenger.IsWalkingToCheckIn);
+
+        if (assigned.Count == 0)
+        {
+            passengersAssignedToDesks.Remove(provider);
+            return 0;
+        }
+
+        return assigned.Count;
+    }
+
+    private void ReleaseDeskAssignment(SightseeingPassengerAgent agent)
+    {
+        if (agent == null || passengersAssignedToDesks.Count == 0)
+            return;
+
+        List<InteractionProvider> emptyProviders = null;
+        foreach (KeyValuePair<InteractionProvider, HashSet<SightseeingPassengerAgent>> pair
+                 in passengersAssignedToDesks)
+        {
+            pair.Value.Remove(agent);
+            if (pair.Value.Count == 0)
+            {
+                if (emptyProviders == null)
+                    emptyProviders = new List<InteractionProvider>();
+                emptyProviders.Add(pair.Key);
+            }
+        }
+
+        if (emptyProviders == null)
+            return;
+
+        for (int i = 0; i < emptyProviders.Count; i++)
+            passengersAssignedToDesks.Remove(emptyProviders[i]);
     }
 
     private InteractionDefinition FindCheckInDefinition(InteractionProvider provider)
@@ -526,6 +601,7 @@ public class SightseeingPassengerManager : MonoBehaviour
         PassengerRecord record = FindRecord(agent, out _);
         if (record == null || record.checkedIn) return;
         record.checkedIn = true;
+        ReleaseDeskAssignment(agent);
         if (sightseeingEconomy != null) sightseeingEconomy.RegisterTicketSale(price);
         debugStatus = "Passenger purchased a sightseeing ticket (" + price + ") and checked in.";
     }
@@ -715,6 +791,7 @@ public class SightseeingPassengerManager : MonoBehaviour
         }
         else if (agent.IsWalkingToCheckIn)
         {
+            ReleaseDeskAssignment(agent);
             agent.CancelCheckIn();
         }
 
