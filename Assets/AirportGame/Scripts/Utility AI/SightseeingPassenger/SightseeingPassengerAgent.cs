@@ -12,7 +12,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
     public enum PassengerState
     {
         Initializing, QueuedForCheckIn, WalkingToCheckIn, CheckingIn,
-        WaitingInTerminal, SecurityScreening, GatheringForBoarding, WalkingToAircraft, OnBoard, WalkingToCar, OnCar, Completed, ExitingSecurityZone
+        WaitingInTerminal, SecurityScreening, GatheringForBoarding, WalkingToAircraft, OnBoard, WalkingToCar, Completed, ExitingSecurityZone
     }
 
     [Header("Runtime")]
@@ -99,7 +99,6 @@ public class SightseeingPassengerAgent : MonoBehaviour
     public bool IsWalkingToAircraft => state == PassengerState.WalkingToAircraft;
     public bool IsGatheringForBoarding => state == PassengerState.GatheringForBoarding;
     public bool IsWalkingToCar => state == PassengerState.WalkingToCar;
-    public bool IsOnCar => state == PassengerState.OnCar;
     public bool IsWalkingToCheckIn => state == PassengerState.QueuedForCheckIn ||
         state == PassengerState.WalkingToCheckIn || state == PassengerState.CheckingIn;
     public PedestrianMovementController Movement => movement;
@@ -1184,62 +1183,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
 
     public void DisembarkToCar()
     {
-        DisembarkToCar(null, null);
-    }
-
-    public void DisembarkToCar(Transform aircraftRoot, Transform aircraftDoor)
-    {
         if (state != PassengerState.OnBoard) return;
-
-        // The aircraft's dynamic collider remains blocked for pedestrians.
-        // If the door marker falls inside that grid footprint, place the
-        // passenger on the nearest walkable cell just outside the door before
-        // requesting the return-to-car route. This gives them a clear first
-        // step without making the aircraft interior traversable.
-        if (aircraftDoor != null)
-        {
-            if (gridManager == null)
-                gridManager = FindAnyObjectByType<GridManager>();
-            if (pathfinder == null)
-                pathfinder = FindAnyObjectByType<PedestrianPathfinder>();
-
-            if (gridManager != null && pathfinder != null)
-            {
-                Vector2Int doorCell = gridManager.WorldToGrid(aircraftDoor.position);
-                if (pathfinder.IsWalkable(doorCell))
-                {
-                    transform.position = aircraftDoor.position;
-                }
-                else
-                {
-                    Vector3 aircraftCenter = aircraftRoot != null
-                        ? aircraftRoot.position
-                        : aircraftDoor.position - aircraftDoor.forward;
-                    Vector3 outward = aircraftDoor.position - aircraftCenter;
-                    outward.y = 0f;
-                    if (outward.sqrMagnitude < 0.001f)
-                    {
-                        outward = aircraftDoor.forward;
-                        outward.y = 0f;
-                    }
-
-                    if (outward.sqrMagnitude > 0.001f)
-                    {
-                        outward.Normalize();
-                        float cellSize = Mathf.Max(0.1f, gridManager.CellSize);
-                        Vector3 outsideDoorPosition =
-                            aircraftDoor.position + outward * cellSize;
-
-                        if (pathfinder.TryFindNearestWalkablePosition(
-                                outsideDoorPosition, 3, out Vector3 walkablePosition))
-                        {
-                            transform.position = walkablePosition;
-                        }
-                    }
-                }
-            }
-        }
-
         SetVisible(true);
         if (needs != null && needsPaused)
         {
@@ -1306,20 +1250,11 @@ public class SightseeingPassengerAgent : MonoBehaviour
             return;
         }
 
-        Transform carDoor = FindChildByName(vehicle.transform, "CarDoor");
-        if (carDoor == null)
-        {
-            carRetries++;
-            nextCarRetry = GameTimeManager.SimulationTime + 1f;
-            if (carRetries >= 8) CompleteWithoutCar();
-            return;
-        }
-
         ParkingSpace parking = vehicle.CurrentParkingSpace;
         PlacedBuilding building = parking != null ? parking.GetComponent<PlacedBuilding>() : null;
+        Vector3 preferred = vehicle.ParkingPosition + vehicle.transform.right * 1.5f;
 
-        if (movement.MoveToAllowingOccupiedEndpointsQueued(
-                carDoor.position, null, building, PedestrianPathfinder.PathRequestPriority.Mandatory))
+        if (movement.MoveToNearbyQueued(preferred, vehicle.ParkingPosition, building, PedestrianPathfinder.PathRequestPriority.Mandatory))
         {
             nextCarRetry = float.PositiveInfinity;
             return;
@@ -1328,51 +1263,6 @@ public class SightseeingPassengerAgent : MonoBehaviour
         carRetries++;
         nextCarRetry = GameTimeManager.SimulationTime + 1f;
         if (carRetries >= 8) CompleteWithoutCar();
-    }
-
-    private static Transform FindChildByName(Transform root, string childName)
-    {
-        if (root == null) return null;
-        for (int i = 0; i < root.childCount; i++)
-        {
-            Transform child = root.GetChild(i);
-            if (child.name == childName) return child;
-            Transform nested = FindChildByName(child, childName);
-            if (nested != null) return nested;
-        }
-        return null;
-    }
-
-    public bool BoardCar(Transform carTransform, Transform carDoor)
-    {
-        if (carTransform == null || carDoor == null ||
-            state != PassengerState.WalkingToCar)
-            return false;
-
-        if (movement != null)
-        {
-            if (movement.IsMoving || movement.IsPathPending)
-                movement.Stop();
-            movement.enabled = false;
-        }
-
-        if (interactionController != null)
-            interactionController.enabled = false;
-
-        transform.SetParent(carTransform, true);
-        transform.position = carDoor.position;
-        transform.rotation = carDoor.rotation;
-        SetVisible(false);
-        state = PassengerState.OnCar;
-        return true;
-    }
-
-    public void CompleteReturnCarJourney()
-    {
-        if (state != PassengerState.OnCar) return;
-        transform.SetParent(null, true);
-        state = PassengerState.Completed;
-        Destroy(gameObject);
     }
 
     private void HandleArrived()
@@ -1403,8 +1293,9 @@ public class SightseeingPassengerAgent : MonoBehaviour
         }
         else if (state == PassengerState.WalkingToCar)
         {
-            if (manager != null) manager.HandlePassengerReachedCar(this);
-            else CompleteWithoutCar();
+            state = PassengerState.Completed;
+            if (vehicle != null) vehicle.RequestDeparture();
+            Destroy(gameObject);
         }
     }
 
