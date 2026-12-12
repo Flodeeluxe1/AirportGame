@@ -1184,7 +1184,62 @@ public class SightseeingPassengerAgent : MonoBehaviour
 
     public void DisembarkToCar()
     {
+        DisembarkToCar(null, null);
+    }
+
+    public void DisembarkToCar(Transform aircraftRoot, Transform aircraftDoor)
+    {
         if (state != PassengerState.OnBoard) return;
+
+        // The aircraft's dynamic collider remains blocked for pedestrians.
+        // If the door marker falls inside that grid footprint, place the
+        // passenger on the nearest walkable cell just outside the door before
+        // requesting the return-to-car route. This gives them a clear first
+        // step without making the aircraft interior traversable.
+        if (aircraftDoor != null)
+        {
+            if (gridManager == null)
+                gridManager = FindAnyObjectByType<GridManager>();
+            if (pathfinder == null)
+                pathfinder = FindAnyObjectByType<PedestrianPathfinder>();
+
+            if (gridManager != null && pathfinder != null)
+            {
+                Vector2Int doorCell = gridManager.WorldToGrid(aircraftDoor.position);
+                if (pathfinder.IsWalkable(doorCell))
+                {
+                    transform.position = aircraftDoor.position;
+                }
+                else
+                {
+                    Vector3 aircraftCenter = aircraftRoot != null
+                        ? aircraftRoot.position
+                        : aircraftDoor.position - aircraftDoor.forward;
+                    Vector3 outward = aircraftDoor.position - aircraftCenter;
+                    outward.y = 0f;
+                    if (outward.sqrMagnitude < 0.001f)
+                    {
+                        outward = aircraftDoor.forward;
+                        outward.y = 0f;
+                    }
+
+                    if (outward.sqrMagnitude > 0.001f)
+                    {
+                        outward.Normalize();
+                        float cellSize = Mathf.Max(0.1f, gridManager.CellSize);
+                        Vector3 outsideDoorPosition =
+                            aircraftDoor.position + outward * cellSize;
+
+                        if (pathfinder.TryFindNearestWalkablePosition(
+                                outsideDoorPosition, 3, out Vector3 walkablePosition))
+                        {
+                            transform.position = walkablePosition;
+                        }
+                    }
+                }
+            }
+        }
+
         SetVisible(true);
         if (needs != null && needsPaused)
         {
