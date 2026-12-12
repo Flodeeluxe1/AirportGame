@@ -357,6 +357,16 @@ public class AirportWorldResetController : MonoBehaviour
                 ? airportManagementController.GetCustomFeeSettingsForSave()
                 : null,
 
+            hasSavedAirportSecurity =
+                FindAnyObjectByType<AirportSecurityManager>() != null,
+            airportSecurityLevel =
+                FindAnyObjectByType<AirportSecurityManager>() != null
+                    ? Mathf.Clamp(
+                        FindAnyObjectByType<AirportSecurityManager>().GetAirportSecurity(),
+                        0,
+                        1)
+                    : 0,
+
             flightSchedule =
                 flightManagementUIController.GetScheduleForAirportSave(),
 
@@ -1257,6 +1267,24 @@ public class AirportWorldResetController : MonoBehaviour
             airportManagementController.RefreshOfficeStatus();
             airportManagementController.RestoreCustomFeeSettingsFromSave(
                 data.hasCustomAirportFees ? data.airportFeeSettings : null);
+        }
+
+        if (data.hasSavedAirportSecurity)
+        {
+            AirportSecurityManager securityManager =
+                FindAnyObjectByType<AirportSecurityManager>();
+
+            if (securityManager != null)
+            {
+                securityManager.airportSecurity =
+                    Mathf.Clamp(data.airportSecurityLevel, 0, 1);
+            }
+            else
+            {
+                LogWarning(
+                    "Save contains an airport security level, but " +
+                    "AirportSecurityManager was not found.");
+            }
         }
 
         // 5. Restore saved game time, speed, and balance.
