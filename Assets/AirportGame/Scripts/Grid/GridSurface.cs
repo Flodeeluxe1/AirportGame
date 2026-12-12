@@ -55,6 +55,27 @@ public class GridSurface : MonoBehaviour
         return dynamicObstacleOwners.ContainsKey(position);
     }
 
+    /// <summary>
+    /// True when at least one dynamic owner in this coarse cell has no
+    /// oriented footprint registered for fine pedestrian navigation.
+    /// Such legacy obstacles remain conservatively blocked.
+    /// </summary>
+    public bool HasUnrepresentedDynamicObstacleAt(Vector2Int position)
+    {
+        if (!dynamicObstacleOwners.TryGetValue(
+                position, out HashSet<GameObject> owners))
+            return false;
+
+        foreach (GameObject owner in owners)
+        {
+            if (owner != null &&
+                !dynamicObstacleBoxesByOwner.ContainsKey(owner))
+                return true;
+        }
+
+        return false;
+    }
+
 
     private readonly Dictionary<Vector2Int, BuildSurface>
         taxiwayUnderlyingSurfaces =
