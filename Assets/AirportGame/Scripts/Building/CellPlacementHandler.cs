@@ -83,12 +83,12 @@ public class CellPlacementHandler : IPlacementHandler
 
         previewObject.transform.position = position;
 
-        // Align the bottom of the prefab's BoxCollider with ground height.
-        if (previewCollider != null && previewCollider.enabled)
+        // Align the BoxCollider's calculated world-space bottom with ground height.
+        if (BoxColliderGroundAlignmentUtility.TryGetWorldBottomY(
+                previewCollider,
+                out float colliderBottomY))
         {
-            float colliderBottomY = previewCollider.bounds.min.y;
-            float verticalOffset = position.y - colliderBottomY;
-            position.y += verticalOffset;
+            position.y += position.y - colliderBottomY;
         }
 
         previewObject.transform.position = position;
