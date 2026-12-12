@@ -33,21 +33,6 @@ public sealed class TrafficFollowing : MonoBehaviour
     private VehicleAccessProfile accessProfile;
     private BoxCollider vehicleCollider;
 
-    // Share the dynamic-obstacle registry with pedestrians so they route
-    // around moving and parked road vehicles using their collider footprint.
-    private GridSurface obstacleGridSurface;
-    private Vector2Int registeredObstacleOrigin;
-    private int registeredObstacleWidth;
-    private int registeredObstacleDepth;
-    private bool hasRegisteredVehicleObstacle;
-
-    private Vector3 registeredBoxCenter;
-    private Vector3 registeredBoxAxisX;
-    private Vector3 registeredBoxAxisZ;
-    private float registeredBoxHalfWidth;
-    private float registeredBoxHalfDepth;
-    private bool hasRegisteredOrientedBox;
-
     private struct DirectedSegment : System.IEquatable<DirectedSegment>
     {
         public Vector2Int From;
@@ -109,10 +94,6 @@ public sealed class TrafficFollowing : MonoBehaviour
         vehicleCollider = GetComponent<BoxCollider>();
         if (vehicleCollider == null)
             vehicleCollider = GetComponentInChildren<BoxCollider>();
-
-        if (gridManager == null)
-            gridManager = FindAnyObjectByType<GridManager>();
-        obstacleGridSurface = FindAnyObjectByType<GridSurface>();
     }
 
     public string LastRayHitCollider => "None";
@@ -130,124 +111,11 @@ public sealed class TrafficFollowing : MonoBehaviour
     {
         ActiveVehicles.Remove(this);
         currentRoute = null;
-        ReleaseVehicleObstacle();
-    }
-
-    private void OnDestroy()
-    {
-        ReleaseVehicleObstacle();
     }
 
     private void LateUpdate()
     {
-        SynchronizeVehicleObstacle();
         previousPosition = transform.position;
-    }
-
-    private void SynchronizeVehicleObstacle()
-    {
-        if (!isActiveAndEnabled ||
-            vehicleCollider == null ||
-            !vehicleCollider.enabled)
-        {
-            ReleaseVehicleObstacle();
-            return;
-        }
-
-        if (gridManager == null)
-            gridManager = FindAnyObjectByType<GridManager>();
-        if (obstacleGridSurface == null)
-            obstacleGridSurface = FindAnyObjectByType<GridSurface>();
-
-        if (gridManager == null || obstacleGridSurface == null)
-            return;
-
-        Bounds bounds = vehicleCollider.bounds;
-        Vector2Int minCell = gridManager.WorldToGrid(
-            new Vector3(bounds.min.x, transform.position.y, bounds.min.z));
-        Vector3 gridLocalMax = bounds.max - gridManager.transform.position;
-        Vector2Int maxCell = new Vector2Int(
-            Mathf.CeilToInt(gridLocalMax.x / gridManager.CellSize) - 1,
-            Mathf.CeilToInt(gridLocalMax.z / gridManager.CellSize) - 1);
-
-        int width = maxCell.x - minCell.x + 1;
-        int depth = maxCell.y - minCell.y + 1;
-        if (width <= 0 || depth <= 0)
-            return;
-
-        bool coarseFootprintChanged =
-            !hasRegisteredVehicleObstacle ||
-            registeredObstacleOrigin != minCell ||
-            registeredObstacleWidth != width ||
-            registeredObstacleDepth != depth;
-
-        if (coarseFootprintChanged)
-        {
-            obstacleGridSurface.SetDynamicObstacleArea(
-                minCell,
-                width,
-                depth,
-                gameObject);
-
-            // SetDynamicObstacleArea replaces the owner's coarse registration
-            // and clears its oriented companion, so it must be re-published.
-            hasRegisteredOrientedBox = false;
-            registeredObstacleOrigin = minCell;
-            registeredObstacleWidth = width;
-            registeredObstacleDepth = depth;
-            hasRegisteredVehicleObstacle = true;
-        }
-
-        // Publish the oriented collider geometry whenever the car has moved
-        // or rotated enough to change its footprint. This is separate from
-        // the coarse-cell cache because a car can move within one grid cell.
-        Transform colliderTransform = vehicleCollider.transform;
-        Vector3 colliderScale = colliderTransform.lossyScale;
-        Vector3 colliderCenter =
-            colliderTransform.TransformPoint(vehicleCollider.center);
-        Vector3 colliderAxisX = colliderTransform.right.normalized;
-        Vector3 colliderAxisZ = colliderTransform.forward.normalized;
-        float colliderHalfWidth =
-            Mathf.Abs(vehicleCollider.size.x * colliderScale.x) * 0.5f;
-        float colliderHalfDepth =
-            Mathf.Abs(vehicleCollider.size.z * colliderScale.z) * 0.5f;
-
-        bool orientedFootprintChanged =
-            !hasRegisteredOrientedBox ||
-            (colliderCenter - registeredBoxCenter).sqrMagnitude > 0.0001f ||
-            Vector3.Dot(colliderAxisX, registeredBoxAxisX) < 0.9999f ||
-            Vector3.Dot(colliderAxisZ, registeredBoxAxisZ) < 0.9999f ||
-            Mathf.Abs(colliderHalfWidth - registeredBoxHalfWidth) > 0.001f ||
-            Mathf.Abs(colliderHalfDepth - registeredBoxHalfDepth) > 0.001f;
-
-        if (orientedFootprintChanged)
-        {
-            obstacleGridSurface.SetDynamicObstacleBox(
-                gameObject,
-                colliderCenter,
-                colliderAxisX,
-                colliderAxisZ,
-                colliderHalfWidth,
-                colliderHalfDepth);
-
-            registeredBoxCenter = colliderCenter;
-            registeredBoxAxisX = colliderAxisX;
-            registeredBoxAxisZ = colliderAxisZ;
-            registeredBoxHalfWidth = colliderHalfWidth;
-            registeredBoxHalfDepth = colliderHalfDepth;
-            hasRegisteredOrientedBox = true;
-        }
-    }
-
-    private void ReleaseVehicleObstacle()
-    {
-        if (obstacleGridSurface != null && hasRegisteredVehicleObstacle)
-            obstacleGridSurface.ReleaseDynamicObstacleOwner(gameObject);
-
-        hasRegisteredVehicleObstacle = false;
-        hasRegisteredOrientedBox = false;
-        registeredObstacleWidth = 0;
-        registeredObstacleDepth = 0;
     }
 
     /// <summary>
