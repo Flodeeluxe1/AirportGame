@@ -836,30 +836,56 @@ public class PedestrianPathfinder : MonoBehaviour
             allowedStartFootprint,
             allowedTargetFootprint);
 
-        List<Vector2Int> smoothedPath = SmoothPath(
-            gridPath, accessProfile, allowOccupiedEndpoints,
-            allowedStartFootprint, allowedTargetFootprint);
-        worldPath = ConvertGridPathToWorld(smoothedPath);
+        bool hasLocalFootprint =
+            allowedStartFootprint != null || allowedTargetFootprint != null;
+
+        // Keep the unsmoothed coarse nodes while a local patch is being
+        // refined. Smoothing first could erase the footprint cells and let a
+        // straight segment cross the vehicle before the fine search runs.
+        List<Vector2Int> routeCells = hasLocalFootprint
+            ? gridPath
+            : SmoothPath(gridPath, accessProfile, allowOccupiedEndpoints,
+                allowedStartFootprint, allowedTargetFootprint);
+        worldPath = ConvertGridPathToWorld(routeCells);
 
         // Only endpoint building footprints get the higher-resolution local
-        // search. The rest of the airport continues using the original 1 m A*.
-        if (worldPath.Count > 0)
+        // search. The rest of the airport continues using the original A*.
+        if (worldPath.Count > 0 && allowedStartFootprint != null &&
+            PathCrossesFootprint(routeCells, allowedStartFootprint))
         {
-            if (allowedStartFootprint != null)
-                RefinePathThroughFootprint(
-                    worldPath, smoothedPath, startWorld, targetWorld,
+            if (!RefinePathThroughFootprint(
+                    worldPath, routeCells, startWorld, targetWorld,
                     allowedStartFootprint, accessProfile,
-                    allowedStartFootprint, allowedTargetFootprint);
+                    allowedStartFootprint, allowedTargetFootprint))
+                return new List<Vector3>();
+        }
 
-            if (allowedTargetFootprint != null &&
-                allowedTargetFootprint != allowedStartFootprint)
-                RefinePathThroughFootprint(
-                    worldPath, smoothedPath, startWorld, targetWorld,
+        if (worldPath.Count > 0 && allowedTargetFootprint != null &&
+            allowedTargetFootprint != allowedStartFootprint &&
+            PathCrossesFootprint(routeCells, allowedTargetFootprint))
+        {
+            if (!RefinePathThroughFootprint(
+                    worldPath, routeCells, startWorld, targetWorld,
                     allowedTargetFootprint, accessProfile,
-                    allowedStartFootprint, allowedTargetFootprint);
+                    allowedStartFootprint, allowedTargetFootprint))
+                return new List<Vector3>();
         }
 
         return worldPath;
+    }
+
+    private bool PathCrossesFootprint(
+        List<Vector2Int> path,
+        PlacedBuilding footprint)
+    {
+        if (path == null || footprint == null)
+            return false;
+        for (int i = 0; i < path.Count; i++)
+        {
+            if (IsInsideFootprint(path[i], footprint))
+                return true;
+        }
+        return false;
     }
 
     private struct FinePathNode
