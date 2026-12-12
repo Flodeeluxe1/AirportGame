@@ -185,6 +185,29 @@ public sealed class TrafficFollowing : MonoBehaviour
             depth,
             gameObject);
 
+        // Keep the existing coarse obstacle map for legacy pathfinders, but
+        // also publish the collider's true oriented horizontal footprint for
+        // fine pedestrian navigation. TransformPoint includes collider-centre
+        // offsets and the axes preserve the vehicle's current rotation.
+        Transform colliderTransform = vehicleCollider.transform;
+        Vector3 colliderScale = colliderTransform.lossyScale;
+        Vector3 colliderCenter =
+            colliderTransform.TransformPoint(vehicleCollider.center);
+        Vector3 colliderAxisX = colliderTransform.right;
+        Vector3 colliderAxisZ = colliderTransform.forward;
+        float colliderHalfWidth =
+            Mathf.Abs(vehicleCollider.size.x * colliderScale.x) * 0.5f;
+        float colliderHalfDepth =
+            Mathf.Abs(vehicleCollider.size.z * colliderScale.z) * 0.5f;
+
+        obstacleGridSurface.SetDynamicObstacleBox(
+            gameObject,
+            colliderCenter,
+            colliderAxisX,
+            colliderAxisZ,
+            colliderHalfWidth,
+            colliderHalfDepth);
+
         registeredObstacleOrigin = minCell;
         registeredObstacleWidth = width;
         registeredObstacleDepth = depth;
