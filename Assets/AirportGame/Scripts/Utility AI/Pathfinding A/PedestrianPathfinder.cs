@@ -1650,6 +1650,20 @@ public class PedestrianPathfinder : MonoBehaviour
         PlacedBuilding allowedStartFootprint,
         PlacedBuilding allowedTargetFootprint)
     {
+        // A permitted building footprint must not make a vehicle's collider
+        // footprint walkable. Only the actual route endpoints may overlap a
+        // dynamic obstacle, so pedestrians can reach a door marker without
+        // being routed through the rest of the parked vehicle.
+        bool isAllowedEndpoint = allowOccupiedDestination &&
+            (cell == routeTarget || cell == routeStart);
+
+        if (!isAllowedEndpoint &&
+            HasValidReferences() &&
+            gridSurface.HasDynamicObstacleAt(cell))
+        {
+            return false;
+        }
+
         if (IsInsideFootprint(cell, allowedStartFootprint) ||
             IsInsideFootprint(cell, allowedTargetFootprint))
         {
