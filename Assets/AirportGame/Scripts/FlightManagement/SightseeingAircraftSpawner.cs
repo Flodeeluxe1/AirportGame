@@ -109,6 +109,26 @@ public class SightseeingAircraftSpawner : MonoBehaviour
     }
 
     /// <summary>
+    /// A flight prepared during the final operating hour may still depart
+    /// at the closing-hour boundary. It remains eligible for parking retries
+    /// during that departure hour, but not beyond it.
+    /// </summary>
+    private bool IsPendingFinalDepartureAllowed()
+    {
+        if (!flightPending || gameTimeManager == null ||
+            openingHour == closingHour)
+            return false;
+
+        long departureSlot = pendingFlightHourSlot;
+        long currentSlot = GetCurrentHourSlot();
+
+        return departureSlot > 0L &&
+               currentSlot <= departureSlot &&
+               (int)(departureSlot % 24L) == closingHour &&
+               IsOperatingHourSlot(departureSlot - 1L);
+    }
+
+    /// <summary>
     /// True if at least one placed building uses the sightseeing ticket
     /// desk definition. Uses the runtime PlacedBuilding component, so
     /// no additional prefab component is required.
@@ -241,7 +261,8 @@ public class SightseeingAircraftSpawner : MonoBehaviour
     {
         // Keep Inspector-driven schedule toggles responsive without polling
         // the retry timer itself.
-        if (flightPending && !IsWithinOperatingHours())
+        if (flightPending && !IsWithinOperatingHours() &&
+            !IsPendingFinalDepartureAllowed())
         {
             flightPending = false;
             pendingFlightHourSlot = 0L;
@@ -252,7 +273,7 @@ public class SightseeingAircraftSpawner : MonoBehaviour
 
         if (hourlyScheduleEnabled && flightPending && retryEventId == 0 &&
             gameTimeManager != null && gameTimeManager.CurrentSpeedMultiplier > 0 &&
-            IsWithinOperatingHours())
+            (IsWithinOperatingHours() || IsPendingFinalDepartureAllowed()))
             SchedulePendingFlightRetry(0.0);
     }
 
@@ -282,9 +303,10 @@ public class SightseeingAircraftSpawner : MonoBehaviour
                 if (!isActiveAndEnabled || !hourlyScheduleEnabled ||
                     !flightPending || gameTimeManager == null ||
                     gameTimeManager.CurrentSpeedMultiplier <= 0 ||
-                    !IsWithinOperatingHours())
+                    !(IsWithinOperatingHours() || IsPendingFinalDepartureAllowed()))
                 {
-                    if (flightPending && !IsWithinOperatingHours())
+                    if (flightPending && !IsWithinOperatingHours() &&
+                        !IsPendingFinalDepartureAllowed())
                     {
                         flightPending = false;
                         pendingFlightHourSlot = 0L;
@@ -315,7 +337,7 @@ public class SightseeingAircraftSpawner : MonoBehaviour
         {
             if (!IsWithinOperatingHours())
             {
-                if (flightPending)
+                if (flightPending && !IsPendingFinalDepartureAllowed())
                 {
                     flightPending = false;
                     pendingFlightHourSlot = 0L;
@@ -323,7 +345,9 @@ public class SightseeingAircraftSpawner : MonoBehaviour
                     waitingMessageLogged = false;
                 }
 
-                scheduleStatus = "Outside sightseeing operating hours";
+                scheduleStatus = IsPendingFinalDepartureAllowed()
+                    ? "Final flight pending departure"
+                    : "Outside sightseeing operating hours";
                 lastObservedHourSlot = GetCurrentHourSlot();
                 return;
             }
