@@ -454,6 +454,14 @@ public static class AirportSaveFileStore
                 data.schemaVersion = 13;
             }
 
+            if (data.schemaVersion == 13 && CurrentSchemaVersion >= 14)
+            {
+                // Version 14 adds optional airport security persistence.
+                // Older saves leave hasSavedAirportSecurity false, so the
+                // loaded airport keeps the security level configured by the scene.
+                data.schemaVersion = 14;
+            }
+
             if (data.schemaVersion != CurrentSchemaVersion)
             {
                 error =
