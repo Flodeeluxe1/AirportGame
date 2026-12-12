@@ -6,7 +6,7 @@ using UnityEngine;
 [Serializable]
 public class AirportSaveData
 {
-    public const int CurrentSchemaVersion = 13;
+    public const int CurrentSchemaVersion = 14;
 
     public int schemaVersion = CurrentSchemaVersion;
     public string saveName = "";
@@ -57,6 +57,10 @@ public class AirportSaveData
 
     public bool hasCustomAirportFees;
     public AirportManagementController.FeeSettings airportFeeSettings;
+
+    // The flag keeps older save files compatible with the scene default.
+    public bool hasSavedAirportSecurity;
+    public int airportSecurityLevel;
 
     public void EnsureCollections()
     {
