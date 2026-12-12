@@ -1510,12 +1510,6 @@ public class AirlinePassengerAgent : MonoBehaviour
     /// <summary>Boards a parked pickup car and is hidden while travelling home.</summary>
     public bool BoardCar(Transform carTransform)
     {
-        return BoardCar(carTransform, null);
-    }
-
-    /// <summary>Boards through the assigned car's CarDoor and remains hidden until the car exits.</summary>
-    public bool BoardCar(Transform carTransform, Transform carDoor)
-    {
         CacheComponents();
         if (carTransform == null || state != JourneyState.AtCarPickup)
             return false;
@@ -1525,19 +1519,9 @@ public class AirlinePassengerAgent : MonoBehaviour
         if (interactions != null)
             interactions.SetExternallyControlled(true);
 
-        if (carDoor != null)
-        {
-            transform.SetParent(carTransform, true);
-            transform.position = carDoor.position;
-            transform.rotation = carDoor.rotation;
-        }
-        else
-        {
-            transform.SetParent(carTransform, false);
-            transform.localPosition = Vector3.zero;
-            transform.localRotation = Quaternion.identity;
-        }
-
+        transform.SetParent(carTransform, false);
+        transform.localPosition = Vector3.zero;
+        transform.localRotation = Quaternion.identity;
         HideWhileOnBus();
         state = JourneyState.OnCar;
         if (passengerJourney != null)
