@@ -665,9 +665,7 @@ public class SightseeingPassengerManager : MonoBehaviour
         record.gatheringResolved = true;
         group.waitingToBoard.Enqueue(record);
 
-        Transform marker = group.parkingSpot != null
-            ? group.aircraftDoor
-            : null;
+        Transform marker = group.aircraftDoor;
         StartNextBoarding(group, marker);
     }
 
@@ -682,9 +680,7 @@ public class SightseeingPassengerManager : MonoBehaviour
         agent.MarkOnBoard();
         group.turnaround.NotifyPassengerBoarded();
 
-        Transform marker = group.parkingSpot != null
-            ? group.aircraftDoor
-            : null;
+        Transform marker = group.aircraftDoor;
         StartNextBoarding(group, marker);
     }
 
@@ -703,7 +699,7 @@ public class SightseeingPassengerManager : MonoBehaviour
             group.turnaround.NotifyPassengerBoardingFailed();
             record.checkedIn = false;
             agent.BeginReturnToCar();
-            Transform marker = group.parkingSpot != null ? group.aircraftDoor : null;
+            Transform marker = group.aircraftDoor;
             StartNextBoarding(group, marker);
         }
         else if (agent.IsWalkingToCheckIn)
