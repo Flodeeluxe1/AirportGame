@@ -44,6 +44,15 @@ public class SightseeingAircraftSpawner : MonoBehaviour
     [Header("Hourly Schedule")]
     [SerializeField] private bool hourlyScheduleEnabled = true;
 
+    [Header("Operating Hours")]
+    [Tooltip("First hour when automatic sightseeing flights may be scheduled (inclusive).")]
+    [Range(0, 23)]
+    [SerializeField] private int openingHour = 10;
+
+    [Tooltip("Hour when automatic sightseeing operations stop (exclusive). For example, 17 means no new flights are scheduled at or after 17:00.")]
+    [Range(0, 23)]
+    [SerializeField] private int closingHour = 17;
+
     [Tooltip("Game-time seconds between retries when parking is unavailable.")]
     [Min(0.1f)]
     [SerializeField] private float parkingRetryIntervalSeconds = 2f;
@@ -75,6 +84,29 @@ public class SightseeingAircraftSpawner : MonoBehaviour
     public long PendingFlightHourSlot => pendingFlightHourSlot;
     public bool HourlyScheduleEnabled => hourlyScheduleEnabled;
     public string ScheduleStatus => scheduleStatus;
+
+    /// <summary>
+    /// Checks whether an hour slot falls within the configured operating
+    /// window. The opening hour is inclusive and the closing hour exclusive.
+    /// Supports windows that cross midnight.
+    /// </summary>
+    public bool IsOperatingHourSlot(long hourSlot)
+    {
+        int hour = (int)(hourSlot % 24L);
+        if (openingHour == closingHour)
+            return false;
+
+        if (openingHour < closingHour)
+            return hour >= openingHour && hour < closingHour;
+
+        return hour >= openingHour || hour < closingHour;
+    }
+
+    private bool IsWithinOperatingHours()
+    {
+        return gameTimeManager != null &&
+               IsOperatingHourSlot(GetCurrentHourSlot());
+    }
 
     /// <summary>
     /// True if at least one placed building uses the sightseeing ticket
@@ -209,8 +241,18 @@ public class SightseeingAircraftSpawner : MonoBehaviour
     {
         // Keep Inspector-driven schedule toggles responsive without polling
         // the retry timer itself.
+        if (flightPending && !IsWithinOperatingHours())
+        {
+            flightPending = false;
+            pendingFlightHourSlot = 0L;
+            CancelScheduledRetry();
+            waitingMessageLogged = false;
+            scheduleStatus = "Outside sightseeing operating hours";
+        }
+
         if (hourlyScheduleEnabled && flightPending && retryEventId == 0 &&
-            gameTimeManager != null && gameTimeManager.CurrentSpeedMultiplier > 0)
+            gameTimeManager != null && gameTimeManager.CurrentSpeedMultiplier > 0 &&
+            IsWithinOperatingHours())
             SchedulePendingFlightRetry(0.0);
     }
 
@@ -239,8 +281,17 @@ public class SightseeingAircraftSpawner : MonoBehaviour
 
                 if (!isActiveAndEnabled || !hourlyScheduleEnabled ||
                     !flightPending || gameTimeManager == null ||
-                    gameTimeManager.CurrentSpeedMultiplier <= 0)
+                    gameTimeManager.CurrentSpeedMultiplier <= 0 ||
+                    !IsWithinOperatingHours())
+                {
+                    if (flightPending && !IsWithinOperatingHours())
+                    {
+                        flightPending = false;
+                        pendingFlightHourSlot = 0L;
+                        scheduleStatus = "Outside sightseeing operating hours";
+                    }
                     return;
+                }
 
                 ProcessPendingFlight();
             });
@@ -261,7 +312,24 @@ public class SightseeingAircraftSpawner : MonoBehaviour
 
         if (hourlyScheduleEnabled && gameTimeManager != null &&
             gameTimeManager.CurrentSpeedMultiplier > 0)
+        {
+            if (!IsWithinOperatingHours())
+            {
+                if (flightPending)
+                {
+                    flightPending = false;
+                    pendingFlightHourSlot = 0L;
+                    CancelScheduledRetry();
+                    waitingMessageLogged = false;
+                }
+
+                scheduleStatus = "Outside sightseeing operating hours";
+                lastObservedHourSlot = GetCurrentHourSlot();
+                return;
+            }
+
             CheckForNewHourlySlot();
+        }
     }
 
     private void CheckForNewHourlySlot()
