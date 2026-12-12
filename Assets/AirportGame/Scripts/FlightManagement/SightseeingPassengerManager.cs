@@ -814,7 +814,10 @@ public class SightseeingPassengerManager : MonoBehaviour
             PassengerRecord record = group.passengers[i];
             if (record == null || !record.onBoard || record.agent == null) continue;
             record.onBoard = false;
-            record.agent.DisembarkToCar();
+            Transform aircraftDoor = group.aircraftDoor != null
+                ? group.aircraftDoor
+                : FindChildByName(turnaround.transform, "AircraftDoor");
+            record.agent.DisembarkToCar(turnaround.transform, aircraftDoor);
         }
 
         debugStatus = "Sightseeing flight returned; passengers are disembarking.";
