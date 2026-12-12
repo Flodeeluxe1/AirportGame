@@ -324,12 +324,12 @@ public class CellBuildingMoveController : MonoBehaviour
         previewObject.transform.position =
             position;
 
-        // Match new placement: align the BoxCollider's bottom with ground height.
-        if (previewCollider != null && previewCollider.enabled)
+        // Match new placement using the collider's calculated world-space bottom.
+        if (BoxColliderGroundAlignmentUtility.TryGetWorldBottomY(
+                previewCollider,
+                out float colliderBottomY))
         {
-            float colliderBottomY = previewCollider.bounds.min.y;
-            float verticalOffset = position.y - colliderBottomY;
-            position.y += verticalOffset;
+            position.y += position.y - colliderBottomY;
             previewObject.transform.position = position;
         }
     }
