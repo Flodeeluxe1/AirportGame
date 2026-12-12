@@ -1672,8 +1672,12 @@ public class PedestrianPathfinder : MonoBehaviour
             bool isFinalTargetSample =
                 i == samples &&
                 HorizontalDistance(sample, routeDestinationWorld) <= 0.05f;
-            float sampleClearance = isFinalTargetSample &&
-                insideEndpointFootprint ? 0f : localObstacleClearance;
+            bool isInitialStartSample = i == 0;
+            float sampleClearance =
+                insideEndpointFootprint &&
+                (isInitialStartSample || isFinalTargetSample)
+                    ? 0f
+                    : localObstacleClearance;
 
             if (gridSurface.IsWorldPositionBlockedByDynamicObstacle(
                     sample, sampleClearance) ||
