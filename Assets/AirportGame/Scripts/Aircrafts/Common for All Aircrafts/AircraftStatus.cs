@@ -134,8 +134,10 @@ public class AircraftStatus : MonoBehaviour
         Bounds bounds = aircraftBoundsCollider.bounds;
         Vector2Int minCell = obstacleGridManager.WorldToGrid(
             new Vector3(bounds.min.x, transform.position.y, bounds.min.z));
-        Vector2Int maxCell = obstacleGridManager.WorldToGrid(
-            new Vector3(bounds.max.x, transform.position.y, bounds.max.z));
+        Vector3 gridLocalMax = bounds.max - obstacleGridManager.transform.position;
+        Vector2Int maxCell = new Vector2Int(
+            Mathf.CeilToInt(gridLocalMax.x / obstacleGridManager.CellSize) - 1,
+            Mathf.CeilToInt(gridLocalMax.z / obstacleGridManager.CellSize) - 1);
 
         int width = maxCell.x - minCell.x + 1;
         int depth = maxCell.y - minCell.y + 1;
