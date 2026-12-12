@@ -35,45 +35,11 @@ public class GridSurface : MonoBehaviour
         dynamicObstacleCellsByOwner =
             new Dictionary<GameObject, HashSet<Vector2Int>>();
 
-    private struct DynamicObstacleBox
-    {
-        public Vector3 Center;
-        public Vector3 AxisX;
-        public Vector3 AxisZ;
-        public float HalfWidth;
-        public float HalfDepth;
-    }
-
-    private readonly Dictionary<GameObject, DynamicObstacleBox>
-        dynamicObstacleBoxesByOwner =
-            new Dictionary<GameObject, DynamicObstacleBox>();
-
     public int DynamicObstacleRevision { get; private set; }
 
     public bool HasDynamicObstacleAt(Vector2Int position)
     {
         return dynamicObstacleOwners.ContainsKey(position);
-    }
-
-    /// <summary>
-    /// True when at least one dynamic owner in this coarse cell has no
-    /// oriented footprint registered for fine pedestrian navigation.
-    /// Such legacy obstacles remain conservatively blocked.
-    /// </summary>
-    public bool HasUnrepresentedDynamicObstacleAt(Vector2Int position)
-    {
-        if (!dynamicObstacleOwners.TryGetValue(
-                position, out HashSet<GameObject> owners))
-            return false;
-
-        foreach (GameObject owner in owners)
-        {
-            if (owner != null &&
-                !dynamicObstacleBoxesByOwner.ContainsKey(owner))
-                return true;
-        }
-
-        return false;
     }
 
 
@@ -126,7 +92,6 @@ public class GridSurface : MonoBehaviour
         obstacleOwners.Clear();
         dynamicObstacleOwners.Clear();
         dynamicObstacleCellsByOwner.Clear();
-        dynamicObstacleBoxesByOwner.Clear();
         DynamicObstacleRevision++;
         taxiwayUnderlyingSurfaces.Clear();
         roadUnderlyingSurfaces.Clear();
@@ -602,90 +567,6 @@ public class GridSurface : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// Registers the horizontal oriented footprint of a BoxCollider while
-    /// retaining the coarse cell registration used by existing pathfinders.
-    /// The oriented data is used by fine pedestrian navigation.
-    /// </summary>
-    public void SetDynamicObstacleBox(
-        GameObject owner,
-        Vector3 center,
-        Vector3 axisX,
-        Vector3 axisZ,
-        float halfWidth,
-        float halfDepth)
-    {
-        if (owner == null || halfWidth <= 0f || halfDepth <= 0f)
-            return;
-
-        axisX.y = 0f;
-        axisZ.y = 0f;
-        if (axisX.sqrMagnitude < 0.0001f ||
-            axisZ.sqrMagnitude < 0.0001f)
-            return;
-
-        axisX.Normalize();
-        axisZ.Normalize();
-        dynamicObstacleBoxesByOwner[owner] = new DynamicObstacleBox
-        {
-            Center = center,
-            AxisX = axisX,
-            AxisZ = axisZ,
-            HalfWidth = halfWidth,
-            HalfDepth = halfDepth
-        };
-        DynamicObstacleRevision++;
-    }
-
-    /// <summary>
-    /// Tests a world position against registered oriented vehicle footprints.
-    /// Clearance expands each footprint in its local horizontal axes.
-    /// </summary>
-    public bool IsWorldPositionBlockedByDynamicObstacle(
-        Vector3 worldPosition,
-        float clearance,
-        GameObject ignoredOwner = null)
-    {
-        clearance = Mathf.Max(0f, clearance);
-        if (gridManager == null)
-            return false;
-
-        // The coarse AABB registry indexes cells touched by the physical
-        // collider. Search adjacent cells as well so the adjustable clearance
-        // margin is still tested just outside that AABB.
-        Vector2Int cell = gridManager.WorldToGrid(worldPosition);
-        int searchRadius = gridManager.CellSize > 0f
-            ? Mathf.CeilToInt(clearance / gridManager.CellSize)
-            : 0;
-
-        for (int x = -searchRadius; x <= searchRadius; x++)
-        for (int z = -searchRadius; z <= searchRadius; z++)
-        {
-            Vector2Int nearbyCell = cell + new Vector2Int(x, z);
-            if (!dynamicObstacleOwners.TryGetValue(
-                    nearbyCell, out HashSet<GameObject> owners))
-                continue;
-
-            foreach (GameObject owner in owners)
-            {
-                if (owner == null || owner == ignoredOwner ||
-                    !dynamicObstacleBoxesByOwner.TryGetValue(
-                        owner, out DynamicObstacleBox box))
-                    continue;
-
-                Vector3 offset = worldPosition - box.Center;
-                offset.y = 0f;
-                if (Mathf.Abs(Vector3.Dot(offset, box.AxisX)) <=
-                        box.HalfWidth + clearance &&
-                    Mathf.Abs(Vector3.Dot(offset, box.AxisZ)) <=
-                        box.HalfDepth + clearance)
-                    return true;
-            }
-        }
-
-        return false;
-    }
-
     public void ReleaseDynamicObstacleOwner(GameObject owner)
     {
         if (owner == null ||
@@ -711,7 +592,6 @@ public class GridSurface : MonoBehaviour
         }
 
         dynamicObstacleCellsByOwner.Remove(owner);
-        dynamicObstacleBoxesByOwner.Remove(owner);
         DynamicObstacleRevision++;
     }
 
