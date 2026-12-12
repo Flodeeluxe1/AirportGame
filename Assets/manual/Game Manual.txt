@@ -222,23 +222,167 @@ After boarding, the aircraft waits another 15 game minutes before departure.
 The parking spot is released after the aircraft moves away.
 
 SIGHTSEEING FLIGHTS
-A sightseeing ticket desk is required.
-The airport schedules one sightseeing flight at each new game-hour by default.
-If no parking spot is available, the pending flight retries.
-Missed hourly slots do not build up into multiple flights.
+Sightseeing flights let your airport operate short tourist flights. Passengers
+arrive by car, buy tickets at your sightseeing desk, wait in the terminal,
+board a sightseeing aircraft, take a flight and return to their cars.
 
-The default aircraft capacity is six passengers.
+REQUIRED BUILDINGS AND SCHEDULING
+- At least one Sightseeing Desk must be placed.
+- At least one suitable sightseeing aircraft parking spot must be available.
+- The sightseeing aircraft needs a valid route to a usable runway.
+- The airport's normal runway, taxiway, traffic, weather and pedestrian systems
+  are used.
+
+The sightseeing scheduler creates one flight at each new game-hour by default.
+Passenger cars and passengers are prepared for the upcoming flight. If no
+suitable sightseeing parking spot is available, the pending flight retries.
+Missed hourly slots do not accumulate into a queue of extra flights.
+
+Only one reusable sightseeing aircraft is managed by the current spawner.
+The aircraft returns to its reserved sightseeing parking spot and can be reused
+for a later flight.
+
+PASSENGER ARRIVALS AND CHECK-IN
+Passenger demand is calculated for the upcoming flight. The passenger manager
+spawns passenger cars through the normal road traffic system. When a car parks,
+one sightseeing passenger gets out and walks to an available Sightseeing Desk.
+
+Passengers use the airport's normal pedestrian movement, pathfinding,
+interaction queues and visitor-needs systems. They can wait and use available
+airport facilities before boarding.
+
+A passenger buys a ticket by completing the desk's check-in interaction.
+Ticket sales are tracked when the purchase is completed. If a checked-in
+passenger cannot board, the ticket is refunded. A passenger who has boarded
+does not receive this pre-boarding refund.
+
+PASSENGER DEMAND
+The default sightseeing aircraft capacity is 6 passengers.
 The default ticket price is $100.
-Reference demand is four passengers at that price.
-Demand changes inversely with ticket price and varies randomly by up to 25%.
-Passenger demand cannot exceed aircraft capacity.
+The reference demand is 4 passengers at a $100 ticket price and a neutral
+airport rating of 60.
+Random demand variation is 25% by default.
 
-Expected passenger demand is:
-Reference Demand × (100 / Ticket Price),
-then adjusted by the random variation and limited by aircraft capacity.
+Demand depends on ticket price and airport rating. Higher ticket prices reduce
+demand. A higher airport rating increases demand.
 
-The airport receives a 20% commission on sightseeing ticket revenue by default.
-The commission is paid after a successful takeoff.
+First calculate the airport-rating multiplier:
+
+Rating Multiplier =
+0.25 + (Airport Rating / 100 × 1.25)
+
+The multiplier is limited to the range 0.25–1.5.
+Examples:
+- Rating 0: 0.25x demand.
+- Rating 60: 1.0x demand.
+- Rating 100: 1.5x demand.
+
+Then calculate expected demand before random variation:
+
+Expected Demand =
+Reference Demand × (100 / Ticket Price) × Rating Multiplier
+
+Apply random variation:
+
+Random Factor = a random value between (1 - Demand Variation)
+                and (1 + Demand Variation)
+
+Passenger Demand =
+round(Expected Demand × Random Factor)
+
+The final passenger count cannot be below zero or above the aircraft capacity.
+With the default 25% variation, the random factor is between 0.75 and 1.25.
+If no airport rating manager is available, the sightseeing system uses rating
+60 as its neutral fallback.
+
+Example with the default settings:
+- Reference Demand: 4 passengers.
+- Ticket Price: $100.
+- Airport Rating: 60.
+- Rating Multiplier: 1.0.
+- Expected Demand: 4 × (100 / 100) × 1.0 = 4 passengers.
+- After random variation: approximately 3–5 passengers.
+- Aircraft capacity: 6, so this example is not limited by capacity.
+
+Example with a higher ticket price:
+- Reference Demand: 4 passengers.
+- Ticket Price: $200.
+- Airport Rating: 60.
+- Expected Demand: 4 × (100 / 200) × 1.0 = 2 passengers.
+- After random variation: approximately 2 passengers.
+
+Example with a high airport rating:
+- Reference Demand: 4 passengers.
+- Ticket Price: $100.
+- Airport Rating: 100.
+- Expected Demand: 4 × (100 / 100) × 1.5 = 6 passengers.
+- Random variation is applied, then the result is capped at the aircraft's
+  capacity of 6 passengers.
+
+TICKETS AND AIRPORT COMMISSION
+The default sightseeing ticket price is $100 per passenger.
+The airport commission rate is 20% of ticket revenue by default.
+
+Gross Ticket Sales =
+Passengers × Ticket Price
+
+Airport Commission =
+round down(Gross Ticket Sales × Commission Rate)
+
+The commission is rounded down to a whole currency unit and is paid to the
+airport after the aircraft has completed its takeoff climb successfully.
+A flight with no passengers earns no sightseeing commission.
+
+Example:
+- 5 passengers × $100 = $500 gross ticket sales.
+- $500 × 20% = $100 airport commission.
+
+Ticket sales are tracked separately from the airport's commission. The full
+ticket value is not added to airport income; only the configured commission
+is recorded as sightseeing-flight income. If a passenger's ticket is refunded
+before boarding, the ticket-sale totals are reduced accordingly.
+
+AIRCRAFT FLIGHT
+The sightseeing aircraft uses its dedicated departure, takeoff, landing and
+return-taxi controllers, while sharing the airport's normal runway, weather,
+runway-traffic and taxiway systems.
+
+After boarding is complete, the aircraft taxis to a suitable runway and takes
+off. It climbs to its target altitude and then flies a circular sightseeing
+orbit. The default cruise settings are:
+- Sightseeing cruise duration: 30 game minutes.
+- Orbit radius: 80 world units.
+- Orbit rotation: 18 degrees per game minute.
+- Target altitude above the runway: 60 world units.
+
+The cruise duration uses game time, so it is affected by the simulation speed
+and pauses when the game is paused. When the sightseeing duration ends, the
+aircraft returns to the airport, lands and taxis back to its reserved parking
+spot.
+
+SECURITY AND BOARDING
+Sightseeing passengers follow the airport's sightseeing security setting.
+When body screening is enabled, passengers must complete screening before
+entering the aircraft's restricted area. When screening is disabled, the
+passenger access system grants the required boarding access without a body
+search.
+
+At boarding time, checked-in passengers gather near the reserved aircraft
+parking spot. They then walk to the aircraft's boarding point and board one
+at a time. The aircraft's passenger manifest is based on passengers who
+successfully board, not simply on the original demand.
+
+RETURNING PASSENGERS
+After the aircraft returns to its parking spot, passengers disembark and walk
+back to the cars they arrived in. The cars then leave using the normal road
+traffic system. The aircraft waits for passengers to clear the parking area
+before its turnaround is completed and it becomes available for reuse.
+
+AIRPORT FEES
+Sightseeing aircraft also use the airport's normal aircraft fee system.
+Landing and recurring parking fees are separate from ticket sales and the
+airport's sightseeing commission. A valid CFO Office is required to configure
+custom airport fees; otherwise the default sightseeing fee profile applies.
 
 PASSENGER FLIGHTS
 Passenger flights use the scheduled flight system.
