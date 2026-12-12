@@ -56,6 +56,7 @@ public class SightseeingPassengerManager : MonoBehaviour
         public AircraftFlightIdentity identity;
         public AircraftSSTurnaroundController turnaround;
         public SightseeingAircraftParkingSpot parkingSpot;
+        public Transform aircraftDoor;
         public readonly List<PassengerRecord> passengers = new List<PassengerRecord>();
         public int nextBoardingIndex;
         public readonly Queue<PassengerRecord> waitingToBoard = new Queue<PassengerRecord>();
@@ -545,9 +546,8 @@ public class SightseeingPassengerManager : MonoBehaviour
         group.boardingStarted = true;
         group.parkingSpot = turnaround.ReservedSpot;
 
-        Transform marker = group.parkingSpot != null
-            ? group.parkingSpot.transform.Find("BoardingPoint")
-            : null;
+        group.aircraftDoor = FindChildByName(turnaround.transform, "AircraftDoor");
+        Transform marker = group.aircraftDoor;
 
         int eligible = 0;
         for (int i = 0; i < group.passengers.Count; i++)
@@ -566,16 +566,15 @@ public class SightseeingPassengerManager : MonoBehaviour
 
         if (marker == null)
         {
-            LogError("SightseeingPassengerManager: Add a child named BoardingPoint to the reserved sightseeing parking spot.", this);
+            LogError("SightseeingPassengerManager: Add a child named AircraftDoor to the sightseeing aircraft prefab.", this);
             turnaround.ConfigurePassengerManifest(0);
             for (int i = 0; i < group.passengers.Count; i++)
                 if (group.passengers[i]?.agent != null) group.passengers[i].agent.BeginReturnToCar();
             return;
         }
 
-        // Everyone walks to a separate position around the BoardingPoint at once.
-        // Each passenger joins the boarding queue on arrival, so the first to
-        // reach the gathering area can board without waiting for the others.
+        // Passengers gather around the aircraft's actual door, then board one
+        // at a time by walking directly to that door.
         int slot = 0;
         float gatheringRadius = Mathf.Max(1.8f, eligible * 0.32f);
         for (int i = 0; i < group.passengers.Count; i++)
@@ -597,6 +596,25 @@ public class SightseeingPassengerManager : MonoBehaviour
             }
         }
 
+    }
+
+    private static Transform FindChildByName(Transform root, string childName)
+    {
+        if (root == null)
+            return null;
+
+        for (int i = 0; i < root.childCount; i++)
+        {
+            Transform child = root.GetChild(i);
+            if (child.name == childName)
+                return child;
+
+            Transform nested = FindChildByName(child, childName);
+            if (nested != null)
+                return nested;
+        }
+
+        return null;
     }
 
     private void ResolveGatheringFailure(FlightGroup group, PassengerRecord record)
@@ -648,7 +666,7 @@ public class SightseeingPassengerManager : MonoBehaviour
         group.waitingToBoard.Enqueue(record);
 
         Transform marker = group.parkingSpot != null
-            ? group.parkingSpot.transform.Find("BoardingPoint")
+            ? group.aircraftDoor
             : null;
         StartNextBoarding(group, marker);
     }
@@ -665,7 +683,7 @@ public class SightseeingPassengerManager : MonoBehaviour
         group.turnaround.NotifyPassengerBoarded();
 
         Transform marker = group.parkingSpot != null
-            ? group.parkingSpot.transform.Find("BoardingPoint")
+            ? group.aircraftDoor
             : null;
         StartNextBoarding(group, marker);
     }
@@ -685,7 +703,7 @@ public class SightseeingPassengerManager : MonoBehaviour
             group.turnaround.NotifyPassengerBoardingFailed();
             record.checkedIn = false;
             agent.BeginReturnToCar();
-            Transform marker = group.parkingSpot != null ? group.parkingSpot.transform.Find("BoardingPoint") : null;
+            Transform marker = group.parkingSpot != null ? group.aircraftDoor : null;
             StartNextBoarding(group, marker);
         }
         else if (agent.IsWalkingToCheckIn)
