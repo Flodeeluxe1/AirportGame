@@ -854,7 +854,8 @@ public class PedestrianPathfinder : MonoBehaviour
         // range cannot shift the earlier start-footprint indices.
         if (worldPath.Count > 0 && allowedTargetFootprint != null &&
             allowedTargetFootprint != allowedStartFootprint &&
-            PathCrossesFootprint(routeCells, allowedTargetFootprint))
+            PathCrossesFootprint(routeCells, allowedTargetFootprint) &&
+            FootprintHasOrientedDynamicObstacle(allowedTargetFootprint))
         {
             if (!RefinePathThroughFootprint(
                     worldPath, routeCells, startWorld, targetWorld,
@@ -864,7 +865,8 @@ public class PedestrianPathfinder : MonoBehaviour
         }
 
         if (worldPath.Count > 0 && allowedStartFootprint != null &&
-            PathCrossesFootprint(routeCells, allowedStartFootprint))
+            PathCrossesFootprint(routeCells, allowedStartFootprint) &&
+            FootprintHasOrientedDynamicObstacle(allowedStartFootprint))
         {
             if (!RefinePathThroughFootprint(
                     worldPath, routeCells, startWorld, targetWorld,
@@ -874,6 +876,23 @@ public class PedestrianPathfinder : MonoBehaviour
         }
 
         return worldPath;
+    }
+
+    private bool FootprintHasOrientedDynamicObstacle(
+        PlacedBuilding footprint)
+    {
+        if (footprint == null)
+            return false;
+
+        for (int x = 0; x < Mathf.Max(1, footprint.Width); x++)
+        for (int z = 0; z < Mathf.Max(1, footprint.Depth); z++)
+        {
+            Vector2Int cell = footprint.Origin + new Vector2Int(x, z);
+            if (gridSurface.HasDynamicObstacleAt(cell) &&
+                !gridSurface.HasUnrepresentedDynamicObstacleAt(cell))
+                return true;
+        }
+        return false;
     }
 
     private bool PathCrossesFootprint(
@@ -1651,8 +1670,14 @@ public class PedestrianPathfinder : MonoBehaviour
             bool insideEndpointFootprint =
                 IsInsideFootprint(sampleCell, allowedStartFootprint) ||
                 IsInsideFootprint(sampleCell, allowedTargetFootprint);
+            bool isFinalTargetSample =
+                i == samples &&
+                HorizontalDistance(sample, routeDestinationWorld) <= 0.05f;
+            float sampleClearance = isFinalTargetSample &&
+                insideEndpointFootprint ? 0f : localObstacleClearance;
+
             if (gridSurface.IsWorldPositionBlockedByDynamicObstacle(
-                    sample, localObstacleClearance) ||
+                    sample, sampleClearance) ||
                 (gridSurface.HasUnrepresentedDynamicObstacleAt(sampleCell) &&
                  !insideEndpointFootprint))
                 return false;
