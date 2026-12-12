@@ -850,16 +850,8 @@ public class PedestrianPathfinder : MonoBehaviour
 
         // Only endpoint building footprints get the higher-resolution local
         // search. The rest of the airport continues using the original A*.
-        if (worldPath.Count > 0 && allowedStartFootprint != null &&
-            PathCrossesFootprint(routeCells, allowedStartFootprint))
-        {
-            if (!RefinePathThroughFootprint(
-                    worldPath, routeCells, startWorld, targetWorld,
-                    allowedStartFootprint, accessProfile,
-                    allowedStartFootprint, allowedTargetFootprint))
-                return new List<Vector3>();
-        }
-
+        // Refine the later route segment first so replacing its waypoint
+        // range cannot shift the earlier start-footprint indices.
         if (worldPath.Count > 0 && allowedTargetFootprint != null &&
             allowedTargetFootprint != allowedStartFootprint &&
             PathCrossesFootprint(routeCells, allowedTargetFootprint))
@@ -867,6 +859,16 @@ public class PedestrianPathfinder : MonoBehaviour
             if (!RefinePathThroughFootprint(
                     worldPath, routeCells, startWorld, targetWorld,
                     allowedTargetFootprint, accessProfile,
+                    allowedStartFootprint, allowedTargetFootprint))
+                return new List<Vector3>();
+        }
+
+        if (worldPath.Count > 0 && allowedStartFootprint != null &&
+            PathCrossesFootprint(routeCells, allowedStartFootprint))
+        {
+            if (!RefinePathThroughFootprint(
+                    worldPath, routeCells, startWorld, targetWorld,
+                    allowedStartFootprint, accessProfile,
                     allowedStartFootprint, allowedTargetFootprint))
                 return new List<Vector3>();
         }
