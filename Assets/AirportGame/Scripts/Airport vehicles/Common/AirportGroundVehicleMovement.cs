@@ -138,7 +138,6 @@ public class AirportGroundVehicleMovement : MonoBehaviour
     private GameObject pendingDestinationFootprintOwner;
 
     private bool hasLastRequestedDestination;
-    private int lastObservedDynamicObstacleRevision = -1;
     private bool isCalculatingPath;
     private Vector2Int pathStart;
     private Vector2Int pathTarget;
@@ -412,8 +411,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         if (cell == destinationCell ||
             alternateParkingTargetCells.Contains(cell) ||
             !gridManager.IsInsideGrid(cell) ||
-            gridSurface.HasDynamicObstacleAt(cell) ||
-            gridSurface.GetSurface(cell) == BuildSurface.Foundation ||
+             gridSurface.GetSurface(cell) == BuildSurface.Foundation ||
             IsWithinFoundationOrRunwayClearance(cell) ||
             gridOccupancy.IsOccupied(cell) ||
             gridSurface.IsObstacle(cell))
@@ -433,8 +431,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
                 alternateParkingTargetCells[nextAlternateParkingTargetIndex++];
 
             if (!gridManager.IsInsideGrid(alternateTarget) ||
-                gridSurface.HasDynamicObstacleAt(alternateTarget) ||
-                gridSurface.GetSurface(alternateTarget) == BuildSurface.Foundation ||
+                 gridSurface.GetSurface(alternateTarget) == BuildSurface.Foundation ||
                 IsWithinFoundationOrRunwayClearance(alternateTarget) ||
                 gridOccupancy.IsOccupied(alternateTarget) ||
                 gridSurface.IsObstacle(alternateTarget))
@@ -547,15 +544,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         lastPathSearchExpandedCells = 0;
         lastPathSearchDequeuedNodes = 0;
 
-        // Dynamic obstacles (parked/taxiing aircraft) are never exempted,
-        // even when they overlap a permitted building footprint.
-        if (gridSurface.HasDynamicObstacleAt(target))
-        {
-            Fail("No route: target is occupied by a dynamic obstacle.");
-            return;
-        }
-
-        if (start == target)
+         if (start == target)
         {
             CompletePathSearch(new List<Vector2Int> { start });
             return;
