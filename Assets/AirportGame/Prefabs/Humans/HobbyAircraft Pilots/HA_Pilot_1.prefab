@@ -932,7 +932,6 @@ MonoBehaviour:
   currentNeedSatisfaction: 50
   currentEnvironmentExperience: 50
   recordedVisitGameMinutes: 0
-
 --- !u!114 &1300000000000000001
 MonoBehaviour:
   m_ObjectHideFlags: 0

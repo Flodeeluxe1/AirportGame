@@ -1050,7 +1050,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!114 &549940480
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1068,6 +1068,8 @@ MonoBehaviour:
   spawnPoint: {fileID: 549940485}
   gameTimeManager: {fileID: 449210932}
   hourlyScheduleEnabled: 1
+  openingHour: 10
+  closingHour: 17
   parkingRetryIntervalSeconds: 2
   spawnOnStart: 0
   logSpawnDetails: 0
@@ -1189,6 +1191,8 @@ MonoBehaviour:
   checkInRetrySeconds: 5
   carSpawnIntervalGameSeconds: 1.5
   carExitOffset: 1.5
+  firstQueueDistance: 1.5
+  queueSpacing: 1.15
   trafficSpawner: {fileID: 2134991059}
   aircraftSpawner: {fileID: 549940480}
   sightseeingEconomy: {fileID: 133712790}
@@ -1765,7 +1769,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &732156762
 Transform:
   m_ObjectHideFlags: 0
@@ -1934,7 +1938,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 736971620}
-  m_Enabled: 0
+  m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 0cb38dc4818c360498cff4f875ac4bc7, type: 3}
   m_Name: 
@@ -4421,7 +4425,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7d3a9c1e5b6248f0a2c6e9d1b4f78305, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::AirportSecurityManager
-  airportSecurity: 0
+  airportSecurity: 1
 --- !u!1 &1522897180
 GameObject:
   m_ObjectHideFlags: 0

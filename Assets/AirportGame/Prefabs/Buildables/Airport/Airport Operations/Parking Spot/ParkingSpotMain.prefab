@@ -67,6 +67,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 022a8589c05cc6f41b8cb3f43b66af7b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::HobbyAircraftParkingSpot
+  logToConsole: 0
   parkingPosition: {fileID: 1448783425574104798}
   reservedForFlightSchool: 0
   reservedAircraft: {fileID: 0}
