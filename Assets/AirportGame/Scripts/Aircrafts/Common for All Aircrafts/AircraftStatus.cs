@@ -13,12 +13,6 @@ public class AircraftStatus : MonoBehaviour
     private float lockedGroundBottomY;
 
     private BoxCollider aircraftBoundsCollider;
-    private GridManager obstacleGridManager;
-    private GridSurface obstacleGridSurface;
-    private bool hasRegisteredVehicleObstacle;
-    private Vector2Int registeredObstacleOrigin;
-    private int registeredObstacleWidth;
-    private int registeredObstacleDepth;
 
     public bool IsGroundHeightLocked => groundHeightLocked;
 
@@ -36,25 +30,9 @@ public class AircraftStatus : MonoBehaviour
             hasGroundColliderGeometry = true;
         }
 
-        obstacleGridManager = FindAnyObjectByType<GridManager>();
-        obstacleGridSurface = FindAnyObjectByType<GridSurface>();
-    }
+     }
 
-    private void OnEnable()
-    {
-        SynchronizeGroundVehicleObstacle();
-    }
-
-    private void OnDisable()
-    {
-        ReleaseGroundVehicleObstacle();
-    }
-
-    private void OnDestroy()
-    {
-        ReleaseGroundVehicleObstacle();
-    }
-
+ 
     private void LateUpdate()
     {
         if (groundHeightLocked)
@@ -101,74 +79,10 @@ public class AircraftStatus : MonoBehaviour
 
     private void NotifyStatusChanged()
     {
-        SynchronizeGroundVehicleObstacle();
         StatusChanged?.Invoke(this);
 
         if (flightIdentity != null)
             flightIdentity.NotifyAircraftChanged();
-    }
-
-    private void SynchronizeGroundVehicleObstacle()
-    {
-        if (!isActiveAndEnabled ||
-            !IsParked ||
-            aircraftBoundsCollider == null)
-        {
-            ReleaseGroundVehicleObstacle();
-            return;
-        }
-
-        if (obstacleGridManager == null)
-            obstacleGridManager = FindAnyObjectByType<GridManager>();
-
-        if (obstacleGridSurface == null)
-            obstacleGridSurface = FindAnyObjectByType<GridSurface>();
-
-        if (obstacleGridManager == null || obstacleGridSurface == null)
-            return;
-
-        Bounds bounds = aircraftBoundsCollider.bounds;
-        Vector2Int minCell = obstacleGridManager.WorldToGrid(
-            new Vector3(bounds.min.x, transform.position.y, bounds.min.z));
-        Vector3 gridLocalMax = bounds.max - obstacleGridManager.transform.position;
-        Vector2Int maxCell = new Vector2Int(
-            Mathf.CeilToInt(gridLocalMax.x / obstacleGridManager.CellSize) - 1,
-            Mathf.CeilToInt(gridLocalMax.z / obstacleGridManager.CellSize) - 1);
-
-        int width = maxCell.x - minCell.x + 1;
-        int depth = maxCell.y - minCell.y + 1;
-
-        if (width <= 0 || depth <= 0)
-            return;
-
-        if (hasRegisteredVehicleObstacle &&
-            registeredObstacleOrigin == minCell &&
-            registeredObstacleWidth == width &&
-            registeredObstacleDepth == depth)
-        {
-            return;
-        }
-
-        obstacleGridSurface.SetDynamicObstacleArea(
-            minCell,
-            width,
-            depth,
-            gameObject);
-
-        registeredObstacleOrigin = minCell;
-        registeredObstacleWidth = width;
-        registeredObstacleDepth = depth;
-        hasRegisteredVehicleObstacle = true;
-    }
-
-    private void ReleaseGroundVehicleObstacle()
-    {
-        if (obstacleGridSurface != null && hasRegisteredVehicleObstacle)
-            obstacleGridSurface.ReleaseDynamicObstacleOwner(gameObject);
-
-        hasRegisteredVehicleObstacle = false;
-        registeredObstacleWidth = 0;
-        registeredObstacleDepth = 0;
     }
 
     public bool IsTaxiing { get; private set; }
