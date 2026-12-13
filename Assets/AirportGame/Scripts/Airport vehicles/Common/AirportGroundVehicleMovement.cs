@@ -656,15 +656,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
                     continue;
                 }
 
-                // Dynamic obstacles always take priority over endpoint and
-                // source/destination footprint exemptions.
-                if (gridSurface.HasDynamicObstacleAt(neighbor))
-                {
-                    rejectedObstacle++;
-                    continue;
-                }
-
-                if (pathClosedSet.Contains(neighbor))
+                 if (pathClosedSet.Contains(neighbor))
                     continue;
 
                 bool isEndpointOrFootprintCell =
@@ -1283,12 +1275,7 @@ public class AirportGroundVehicleMovement : MonoBehaviour
         if (!gridManager.IsInsideGrid(cell))
             return true;
 
-        // A diagonal step may not cut through an aircraft even when that
-        // cell belongs to the source or destination building footprint.
-        if (gridSurface.HasDynamicObstacleAt(cell))
-            return true;
-
-        if (cell == start ||
+         if (cell == start ||
             cell == target ||
             IsSourceOrDestinationFootprintCell(cell))
         {
@@ -2495,13 +2482,7 @@ private bool IsRouteCellClear(Vector2Int cell)
             return false;
         }
 
-        if (gridSurface.HasDynamicObstacleAt(cell))
-        {
-            failureReason = "Dynamic obstacle.";
-            return false;
-        }
-
-        if (cell == pathStart ||
+         if (cell == pathStart ||
             cell == pathTarget ||
             IsSourceOrDestinationFootprintCell(cell))
         {
@@ -2551,10 +2532,7 @@ private bool IsRouteCellClear(Vector2Int cell)
 
     private void UpdateMovement()
     {
-        if (RefreshRouteIfDynamicObstacleChanged())
-            return;
-
-        if (currentWaypointIndex >= movementPath.Count)
+         if (currentWaypointIndex >= movementPath.Count)
         {
             FinishMovement();
             return;
@@ -2626,32 +2604,6 @@ private bool IsRouteCellClear(Vector2Int cell)
         }
         if (currentWaypointIndex >= movementPath.Count)
             FinishMovement();
-    }
-
-    private bool RefreshRouteIfDynamicObstacleChanged()
-    {
-        if (gridSurface == null)
-            return false;
-
-        int currentRevision = gridSurface.DynamicObstacleRevision;
-        if (currentRevision == lastObservedDynamicObstacleRevision)
-            return false;
-
-        lastObservedDynamicObstacleRevision = currentRevision;
-
-        if (IsMovementPathClear(currentWaypointIndex))
-            return false;
-
-        Log(
-            $"{name}: Remaining route intersects a newly registered dynamic obstacle. Recalculating route.",
-            this);
-
-        MoveToInternal(
-            lastRequestedDestination,
-            lastRequestedFacingTransform,
-            lastRequestedDestinationFootprintOwner);
-
-        return true;
     }
 
     private void FaceDirection(Vector3 direction)
