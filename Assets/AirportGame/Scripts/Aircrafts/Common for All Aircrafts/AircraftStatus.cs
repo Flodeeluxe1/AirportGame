@@ -60,10 +60,6 @@ public class AircraftStatus : MonoBehaviour
         if (groundHeightLocked)
             ApplyGroundHeightLock();
 
-        // Taxiing aircraft move through the airport. Refresh their occupied
-        // grid cells only when the collider crosses a cell boundary.
-        if (IsTaxiing)
-            SynchronizeGroundVehicleObstacle();
     }
 
     private void ApplyGroundHeightLock()
@@ -115,7 +111,7 @@ public class AircraftStatus : MonoBehaviour
     private void SynchronizeGroundVehicleObstacle()
     {
         if (!isActiveAndEnabled ||
-            (!IsParked && !IsTaxiing) ||
+            !IsParked ||
             aircraftBoundsCollider == null)
         {
             ReleaseGroundVehicleObstacle();
