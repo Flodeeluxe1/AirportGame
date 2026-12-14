@@ -186,6 +186,8 @@ public class PedestrianMovementController : MonoBehaviour
             return;
 
         pendingInteractionRetryTime = 0f;
+        if (pathfinder != null)
+            pathfinder.RecordDiagnosticRetry();
 
         if (hasPendingWorldRetry)
         {
