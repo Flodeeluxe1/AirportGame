@@ -700,7 +700,13 @@ public class PedestrianMovementController : MonoBehaviour
         PlacedBuilding allowedStartFootprint = null,
         PlacedBuilding allowedTargetFootprint = null)
     {
+        // Queue positions are part of the screening approach journey. Preserve
+        // that temporary access while replacing the passenger's current route.
+        bool retainScreeningApproach =
+            AccessProfile.CanEnterSecurityAreaForScreening;
         StopInternal("Waiting for queued route");
+        if (retainScreeningApproach)
+            SetSecurityScreeningApproach(true);
         lastApproachProvider = null;
 
         if (pathfinder == null)
@@ -873,7 +879,14 @@ public class PedestrianMovementController : MonoBehaviour
         hasQueuedPathRequest = false;
         if (!foundPath || calculatedPath == null || calculatedPath.Count == 0)
         {
-            SetSecurityScreeningApproach(false);
+            // Keep screening-approach permission while a queue-position route
+            // is pending retry; other failed routes still clear it.
+            if (requestType != PedestrianPathfinder.QueuedPathType.World ||
+                !retryOnFailure)
+            {
+                SetSecurityScreeningApproach(false);
+            }
+
             movementStatus = "No path found";
             if (retryOnFailure)
             {
