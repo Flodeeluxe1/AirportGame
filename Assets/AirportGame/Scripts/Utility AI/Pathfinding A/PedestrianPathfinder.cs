@@ -156,8 +156,13 @@ public class PedestrianPathfinder : MonoBehaviour
 
         float averageWait = diagnosticStarted > 0 ? diagnosticTotalWaitSeconds / diagnosticStarted : 0f;
         float averageSearch = diagnosticStarted > 0 ? diagnosticTotalSearchMilliseconds / diagnosticStarted : 0f;
+        float simulationMultiplier = Time.unscaledDeltaTime > 0f
+            ? GameTimeManager.SimulationDeltaTime / Time.unscaledDeltaTime
+            : 0f;
         Debug.Log(
             "[PathQueueDiagnostics] frame=" + Time.frameCount +
+            " | unityTimeScale=" + Time.timeScale.ToString("F1") +
+            " | simulationMultiplier=" + simulationMultiplier.ToString("F1") +
             " | queuedNow=" + queuedPathRequestCount +
             " | maxDepth=" + diagnosticMaxQueueDepth +
             " | enqueued=" + diagnosticEnqueued +
