@@ -86,7 +86,7 @@ public sealed class GatePassengerDiagnostics : MonoBehaviour
         PassengerJourneyController[] passengers =
             FindObjectsByType<PassengerJourneyController>(FindObjectsSortMode.None);
 
-        HashSet<string> activeIds = new HashSet<int>();
+        HashSet<string> activeIds = new HashSet<string>();
 
         for (int i = 0; i < passengers.Length; i++)
         {
@@ -174,7 +174,7 @@ public sealed class GatePassengerDiagnostics : MonoBehaviour
 
         if (passengerSamples.Count > 0)
         {
-            List<string> staleIds = new List<int>();
+            List<string> staleIds = new List<string>();
             foreach (KeyValuePair<string, PassengerSample> entry in passengerSamples)
             {
                 if (!activeIds.Contains(entry.Key))
