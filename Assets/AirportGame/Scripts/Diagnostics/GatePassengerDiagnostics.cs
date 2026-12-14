@@ -12,7 +12,7 @@ public sealed class GatePassengerDiagnostics : MonoBehaviour
     private const float SampleInterval = 1f;
     private const float StuckLogInterval = 5f;
 
-    private readonly Dictionary<int, PassengerSample> passengerSamples =
+    private readonly Dictionary<string, PassengerSample> passengerSamples =
         new Dictionary<int, PassengerSample>();
 
     private float nextSampleTime;
@@ -66,7 +66,7 @@ public sealed class GatePassengerDiagnostics : MonoBehaviour
                 continue;
 
             gateCount++;
-            signature = unchecked(signature * 31 + building.GetInstanceID());
+            signature = unchecked(signature * 31 + building.GetEntityId().GetHashCode());
             signature = unchecked(signature * 31 + building.Origin.GetHashCode());
             signature = unchecked(signature * 31 + (int)building.EdgeDirection);
         }
@@ -86,7 +86,7 @@ public sealed class GatePassengerDiagnostics : MonoBehaviour
         PassengerJourneyController[] passengers =
             FindObjectsByType<PassengerJourneyController>(FindObjectsSortMode.None);
 
-        HashSet<int> activeIds = new HashSet<int>();
+        HashSet<string> activeIds = new HashSet<int>();
 
         for (int i = 0; i < passengers.Length; i++)
         {
@@ -94,7 +94,7 @@ public sealed class GatePassengerDiagnostics : MonoBehaviour
             if (passenger == null || !passenger.isActiveAndEnabled)
                 continue;
 
-            int id = passenger.GetInstanceID();
+            string id = passenger.GetEntityId().ToString();
             activeIds.Add(id);
 
             PedestrianMovementController movement =
@@ -174,8 +174,8 @@ public sealed class GatePassengerDiagnostics : MonoBehaviour
 
         if (passengerSamples.Count > 0)
         {
-            List<int> staleIds = new List<int>();
-            foreach (KeyValuePair<int, PassengerSample> entry in passengerSamples)
+            List<string> staleIds = new List<int>();
+            foreach (KeyValuePair<string, PassengerSample> entry in passengerSamples)
             {
                 if (!activeIds.Contains(entry.Key))
                     staleIds.Add(entry.Key);
