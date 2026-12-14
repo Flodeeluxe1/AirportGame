@@ -1618,7 +1618,8 @@ public class PedestrianPathfinder : MonoBehaviour
 
             case SecurityArea.Security:
                 return accessProfile != null &&
-                       ((!accessProfile.IsSecurityScreened &&
+                       (accessProfile.CanAccessSecurityArea ||
+                        (!accessProfile.IsSecurityScreened &&
                          (accessProfile.CanEnterSecurityAreaForScreening ||
                           allowScreeningApproach)) ||
                         (accessProfile.IsSecurityScreened &&
