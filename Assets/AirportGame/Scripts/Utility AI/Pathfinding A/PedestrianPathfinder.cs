@@ -107,6 +107,19 @@ public class PedestrianPathfinder : MonoBehaviour
     private float diagnosticTotalSearchMilliseconds;
     private float diagnosticMaxSearchMilliseconds;
 
+    // Per queued request path-failure diagnostics. These counters are active
+    // only while the shared queue is processing one request.
+    private bool collectingPathFailureDiagnostics;
+    private int rejectedSecurityTransitions;
+    private int rejectedSurfaceTransitions;
+    private int rejectedObstacleTransitions;
+    private int rejectedOccupancyTransitions;
+    private int rejectedEdgeTransitions;
+    private int rejectedOtherTransitions;
+    private int failedFindPathAttempts;
+    private string firstPathFailureReason;
+    private string lastPathFailureReason;
+
     private static readonly Vector2Int[] NeighborOffsets =
     {
         new Vector2Int(1, 0),
@@ -350,6 +363,9 @@ public class PedestrianPathfinder : MonoBehaviour
             }
             long searchStartTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
 
+            collectingPathFailureDiagnostics = diagnosticsEnabled;
+            ResetPathFailureDiagnostics();
+
             Vector3 start = requester.transform.position;
             Vector3 selectedDestination = request.Target;
             List<Vector3> worldPath = null;
@@ -398,6 +414,8 @@ public class PedestrianPathfinder : MonoBehaviour
                     break;
             }
 
+            collectingPathFailureDiagnostics = false;
+
             float searchMilliseconds =
                 (float)(System.Diagnostics.Stopwatch.GetTimestamp() - searchStartTimestamp) *
                 1000f / System.Diagnostics.Stopwatch.Frequency;
@@ -409,6 +427,13 @@ public class PedestrianPathfinder : MonoBehaviour
                     diagnosticSucceeded++;
                 else
                     diagnosticFailed++;
+            }
+
+            if (!foundPath && diagnosticsEnabled)
+            {
+                LogPathFailure(
+                    requester, request, start, selectedDestination,
+                    searchMilliseconds);
             }
 
             requester.CompleteQueuedPathRequest(
@@ -428,6 +453,127 @@ public class PedestrianPathfinder : MonoBehaviour
 
         if (diagnosticsEnabled)
             diagnosticMaxProcessedPerFrame = Mathf.Max(diagnosticMaxProcessedPerFrame, processed);
+    }
+
+    private void ResetPathFailureDiagnostics()
+    {
+        rejectedSecurityTransitions = 0;
+        rejectedSurfaceTransitions = 0;
+        rejectedObstacleTransitions = 0;
+        rejectedOccupancyTransitions = 0;
+        rejectedEdgeTransitions = 0;
+        rejectedOtherTransitions = 0;
+        failedFindPathAttempts = 0;
+        firstPathFailureReason = null;
+        lastPathFailureReason = null;
+    }
+
+    private void RecordPathFailureReason(string reason)
+    {
+        if (!collectingPathFailureDiagnostics || string.IsNullOrEmpty(reason))
+            return;
+
+        failedFindPathAttempts++;
+        if (firstPathFailureReason == null)
+            firstPathFailureReason = reason;
+        lastPathFailureReason = reason;
+    }
+
+    private void RecordRejectedTransition(string reason)
+    {
+        if (!collectingPathFailureDiagnostics)
+            return;
+
+        if (string.IsNullOrEmpty(reason))
+        {
+            rejectedOtherTransitions++;
+            return;
+        }
+
+        string lowerReason = reason.ToLowerInvariant();
+        if (lowerReason.Contains("security access") ||
+            lowerReason.Contains("denied passage"))
+            rejectedSecurityTransitions++;
+        else if (lowerReason.Contains("surface"))
+            rejectedSurfaceTransitions++;
+        else if (lowerReason.Contains("obstacle"))
+            rejectedObstacleTransitions++;
+        else if (lowerReason.Contains("occupied") ||
+                 lowerReason.Contains("occupant"))
+            rejectedOccupancyTransitions++;
+        else if (lowerReason.Contains("edge") ||
+                 lowerReason.Contains("door") ||
+                 lowerReason.Contains("wall"))
+            rejectedEdgeTransitions++;
+        else
+            rejectedOtherTransitions++;
+    }
+
+    private void LogPathFailure(
+        PedestrianMovementController requester,
+        QueuedPathRequest request,
+        Vector3 start,
+        Vector3 selectedDestination,
+        float searchMilliseconds)
+    {
+        Vector3 requestedDestination = request.Type == QueuedPathType.Interaction &&
+                                       request.Provider != null
+            ? request.ProviderPosition
+            : request.Target;
+
+        Vector2Int startCell = HasValidReferences()
+            ? gridManager.WorldToGrid(start)
+            : default;
+        Vector2Int targetCell = HasValidReferences()
+            ? gridManager.WorldToGrid(selectedDestination)
+            : default;
+        float simulationMultiplier = Time.unscaledDeltaTime > 0f
+            ? GameTimeManager.SimulationDeltaTime / Time.unscaledDeltaTime
+            : 0f;
+        float requestAge = Mathf.Max(0f, Time.unscaledTime - request.EnqueuedAtRealtime);
+
+        string providerName = request.Provider != null
+            ? request.Provider.name
+            : "none";
+        string accessSummary = requester.PathAccessProfile != null
+            ? "screened=" + requester.PathAccessProfile.IsSecurityScreened +
+              ",secure=" + requester.PathAccessProfile.CanAccessSecurityArea +
+              ",critical=" + requester.PathAccessProfile.CanAccessCriticalArea +
+              ",unsecure=" + requester.PathAccessProfile.CanAccessUnsecureArea
+            : "no access profile";
+
+        string reason = firstPathFailureReason ??
+            (rejectedSecurityTransitions + rejectedSurfaceTransitions +
+             rejectedObstacleTransitions + rejectedOccupancyTransitions +
+             rejectedEdgeTransitions + rejectedOtherTransitions > 0
+                ? "No route found; blocked transitions were encountered."
+                : "No route found; no specific rejection was captured.");
+
+        Debug.LogWarning(
+            "[PathFailure] passenger=" + requester.name +
+            " instanceId=" + requester.GetInstanceID() +
+            " speed=" + simulationMultiplier.ToString("F1") + "x" +
+            " requestType=" + request.Type +
+            " provider=" + providerName +
+            " requestAge=" + requestAge.ToString("F3") + "s" +
+            " startWorld=" + start +
+            " startCell=" + startCell +
+            " requestedDestination=" + requestedDestination +
+            " selectedDestination=" + selectedDestination +
+            " targetCell=" + targetCell +
+            " access={" + accessSummary + "}" +
+            " reason=" + reason +
+            " failedEndpointAttempts=" + failedFindPathAttempts +
+            " rejectedTransitions[security=" + rejectedSecurityTransitions +
+            ",surface=" + rejectedSurfaceTransitions +
+            ",obstacle=" + rejectedObstacleTransitions +
+            ",occupancy=" + rejectedOccupancyTransitions +
+            ",edge=" + rejectedEdgeTransitions +
+            ",other=" + rejectedOtherTransitions + "]" +
+            " search=" + searchMilliseconds.ToString("F3") + "ms" +
+            " firstFailure=" + (firstPathFailureReason ?? "none") +
+            " lastFailure=" + (lastPathFailureReason ?? "none"),
+            requester);
     }
 
     private void OnValidate()
@@ -504,12 +650,27 @@ public class PedestrianPathfinder : MonoBehaviour
             allowedTargetFootprint = null;
         }
 
-        if (!HasValidReferences() ||
-            !IsSecurityAreaAccessible(start, accessProfile, start, true) ||
-            !IsSecurityAreaAccessible(target, accessProfile, start, true, target) ||
-            !(IsWalkableForRoute(start, start, target, allowOccupiedEndpoints, allowedStartFootprint, allowedTargetFootprint)) ||
-            !(IsWalkableForRoute(target, start, target, allowOccupiedEndpoints, allowedStartFootprint, allowedTargetFootprint)))
+        if (!HasValidReferences())
         {
+            RecordPathFailureReason("Missing grid/navigation references.");
+            return new List<Vector2Int>();
+        }
+
+        string endpointFailure = GetCellMovementRejectionReason(
+            start, start, target, allowOccupiedEndpoints,
+            accessProfile, allowedStartFootprint, allowedTargetFootprint);
+        if (endpointFailure != null)
+        {
+            RecordPathFailureReason("Invalid start cell: " + endpointFailure);
+            return new List<Vector2Int>();
+        }
+
+        endpointFailure = GetCellMovementRejectionReason(
+            target, start, target, allowOccupiedEndpoints,
+            accessProfile, allowedStartFootprint, allowedTargetFootprint);
+        if (endpointFailure != null)
+        {
+            RecordPathFailureReason("Invalid destination cell: " + endpointFailure);
             return new List<Vector2Int>();
         }
 
@@ -571,9 +732,22 @@ public class PedestrianPathfinder : MonoBehaviour
             {
                 Vector2Int next = current + NeighborOffsets[neighborOrder[i]];
 
-                if (closedSet.Contains(next) ||
-                    !CanMoveBetween(current, next, accessProfile, allowOccupiedEndpoints && next == target, start, target, allowedStartFootprint, allowedTargetFootprint))
+                if (closedSet.Contains(next))
+                    continue;
+
+                bool allowOccupiedNext = allowOccupiedEndpoints && next == target;
+                if (!CanMoveBetween(
+                        current, next, accessProfile, allowOccupiedNext,
+                        start, target, allowedStartFootprint, allowedTargetFootprint))
                 {
+                    if (collectingPathFailureDiagnostics)
+                    {
+                        string rejectionReason = GetCanMoveBetweenRejectionReason(
+                            current, next, accessProfile, start, target,
+                            allowOccupiedNext, allowedStartFootprint,
+                            allowedTargetFootprint);
+                        RecordRejectedTransition(rejectionReason);
+                    }
                     continue;
                 }
 
