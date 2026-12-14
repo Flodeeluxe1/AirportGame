@@ -970,6 +970,16 @@ public class InteractionController : MonoBehaviour
 
         InteractionQueue queue = queuedProvider.Queue;
 
+        // Reaching the front waiting position, not joining the queue, grants
+        // the provider reservation. This prevents a distant agent from holding
+        // the active interaction slot while it is still walking across the terminal.
+        if (!queue.IsActive(this) &&
+            queue.IsNext(this) &&
+            queue.IsAtQueuePosition(this))
+        {
+            queue.TryActivateAtFront(this);
+        }
+
         if (queue.IsActive(this))
         {
             reservedProvider = queuedProvider;
@@ -1050,7 +1060,13 @@ public class InteractionController : MonoBehaviour
 
         if (queuedProvider != null)
         {
-            if (!queuedProvider.Queue.IsActive(this))
+            InteractionQueue queue = queuedProvider.Queue;
+            if (queue == null)
+                return;
+
+            // A queue entry becomes active only after physically reaching the
+            // front waiting position. Until then it cannot reserve the provider.
+            if (!queue.IsActive(this) && !queue.TryActivateAtFront(this))
                 return;
 
             // A passenger can be promoted while still walking to their old
