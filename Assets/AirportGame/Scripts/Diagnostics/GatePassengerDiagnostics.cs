@@ -13,7 +13,7 @@ public sealed class GatePassengerDiagnostics : MonoBehaviour
     private const float StuckLogInterval = 5f;
 
     private readonly Dictionary<string, PassengerSample> passengerSamples =
-        new Dictionary<int, PassengerSample>();
+        new Dictionary<string, PassengerSample>();
 
     private float nextSampleTime;
     private int lastGateSignature;
