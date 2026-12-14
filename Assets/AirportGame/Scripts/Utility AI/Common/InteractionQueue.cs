@@ -132,10 +132,12 @@ public class InteractionQueue : MonoBehaviour
         string frontName = "<none>";
         string frontDistance = "n/a";
         string frontWait = "n/a";
+        string frontQueuedFor = "n/a";
         if (activeEntry == null && entries.Count > 0 && entries[0].Agent != null)
         {
             QueueEntry front = entries[0];
             frontName = front.Agent.name;
+            frontQueuedFor = (Time.unscaledTime - front.JoinedAtRealtime).ToString("F1") + "s";
             Vector3 offset = front.Agent.transform.position - GetQueuePosition(front.Agent);
             offset.y = 0f;
             frontDistance = offset.magnitude.ToString("F2") + "m";
@@ -153,6 +155,7 @@ public class InteractionQueue : MonoBehaviour
             " | waiting=" + WaitingCount +
             " | active=" + activeName +
             " | frontWaiting=" + frontName +
+            " | frontQueuedFor=" + frontQueuedFor +
             " | frontDistance=" + frontDistance +
             " | frontAtPosition=" + frontWait,
             this);
