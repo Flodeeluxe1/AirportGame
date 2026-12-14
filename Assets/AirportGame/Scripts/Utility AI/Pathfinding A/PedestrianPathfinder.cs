@@ -551,7 +551,6 @@ public class PedestrianPathfinder : MonoBehaviour
 
         Debug.LogWarning(
             "[PathFailure] passenger=" + requester.name +
-            " instanceId=" + requester.GetInstanceID() +
             " speed=" + simulationMultiplier.ToString("F1") + "x" +
             " requestType=" + request.Type +
             " provider=" + providerName +
