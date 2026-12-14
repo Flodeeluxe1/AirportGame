@@ -14,6 +14,8 @@ public class InteractionQueue : MonoBehaviour
         public MonoBehaviour Agent;
         public InteractionDefinition Definition;
         public float EstimatedTravelTime;
+        public float JoinedAtRealtime;
+        public float FrontPositionReachedAt = -1f;
     }
 
     [Header("Queue Settings")]
@@ -26,6 +28,10 @@ public class InteractionQueue : MonoBehaviour
     [SerializeField] private Transform firstQueuePosition;
     [Tooltip("Logs queue completion, reservation release and next-agent promotion for debugging.")]
     [SerializeField] private bool logQueueLifecycle;
+    [Header("Queue Diagnostics")]
+    [SerializeField] private bool diagnosticsEnabled;
+    [Min(1f)] [SerializeField] private float diagnosticsIntervalSeconds = 5f;
+    private float nextDiagnosticsTime;
 
     private readonly List<QueueEntry> entries = new List<QueueEntry>();
     private InteractionProvider provider;
@@ -96,6 +102,61 @@ public class InteractionQueue : MonoBehaviour
     private void Update()
     {
         CleanupInvalidEntries();
+        UpdateQueueDiagnostics();
+    }
+
+    private void UpdateQueueDiagnostics()
+    {
+        if (!diagnosticsEnabled)
+            return;
+
+        if (activeEntry == null && entries.Count > 0)
+        {
+            QueueEntry front = entries[0];
+            if (front.Agent != null && IsAtQueuePosition(front.Agent))
+            {
+                if (front.FrontPositionReachedAt < 0f)
+                    front.FrontPositionReachedAt = Time.unscaledTime;
+            }
+            else if (front != null)
+            {
+                front.FrontPositionReachedAt = -1f;
+            }
+        }
+
+        if (nextDiagnosticsTime <= 0f)
+            nextDiagnosticsTime = Time.unscaledTime + Mathf.Max(1f, diagnosticsIntervalSeconds);
+        if (Time.unscaledTime < nextDiagnosticsTime)
+            return;
+
+        string frontName = "<none>";
+        string frontDistance = "n/a";
+        string frontWait = "n/a";
+        if (activeEntry == null && entries.Count > 0 && entries[0].Agent != null)
+        {
+            QueueEntry front = entries[0];
+            frontName = front.Agent.name;
+            Vector3 offset = front.Agent.transform.position - GetQueuePosition(front.Agent);
+            offset.y = 0f;
+            frontDistance = offset.magnitude.ToString("F2") + "m";
+            frontWait = front.FrontPositionReachedAt >= 0f
+                ? (Time.unscaledTime - front.FrontPositionReachedAt).ToString("F1") + "s"
+                : "not-reached";
+        }
+
+        string activeName = activeEntry != null && activeEntry.Agent != null
+            ? activeEntry.Agent.name
+            : "<none>";
+        Debug.Log(
+            "[InteractionQueueDiagnostics] provider=" + (provider != null ? provider.name : name) +
+            " | entries=" + entries.Count +
+            " | waiting=" + WaitingCount +
+            " | active=" + activeName +
+            " | frontWaiting=" + frontName +
+            " | frontDistance=" + frontDistance +
+            " | frontAtPosition=" + frontWait,
+            this);
+        nextDiagnosticsTime = Time.unscaledTime + Mathf.Max(1f, diagnosticsIntervalSeconds);
     }
 
     public bool CanAccept(InteractionDefinition definition)
@@ -148,7 +209,9 @@ public class InteractionQueue : MonoBehaviour
         {
             Agent = agent,
             Definition = definition,
-            EstimatedTravelTime = Mathf.Max(0f, estimatedTravelTime)
+            EstimatedTravelTime = Mathf.Max(0f, estimatedTravelTime),
+            JoinedAtRealtime = Time.unscaledTime,
+            FrontPositionReachedAt = -1f
         });
 
         return true;
