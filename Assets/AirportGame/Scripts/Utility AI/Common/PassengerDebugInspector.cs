@@ -27,6 +27,10 @@ public sealed class PassengerDebugInspector : MonoBehaviour
     [SerializeField] private string movementStatus = "Movement component unavailable";
     [SerializeField] private string movementDestination = "None";
     [SerializeField] private string pathStatus = "No route requested";
+    [SerializeField] private string distanceToDestination = "Unknown";
+    [SerializeField] private string nextWaypointPosition = "No active waypoint";
+    [SerializeField] private string distanceToNextWaypoint = "Unknown";
+    [SerializeField] private string simulationSpeedStatus = "Game time manager unavailable";
 
     [Header("Interactions")]
     [SerializeField] private string interactionStatus = "No active interaction";
@@ -186,13 +190,36 @@ public sealed class PassengerDebugInspector : MonoBehaviour
             movementStatus = "PedestrianMovementController missing";
             movementDestination = "None";
             pathStatus = "Cannot request a pedestrian route";
+            distanceToDestination = "Unknown";
+            nextWaypointPosition = "No active waypoint";
+            distanceToNextWaypoint = "Unknown";
+            simulationSpeedStatus = GetSimulationSpeedStatus();
             return;
         }
         movementStatus = movement.MovementStatus + " / Moving: " + movement.IsMoving +
             " / Speed: " + movement.CurrentSpeed.ToString("F2") +
             " / Waypoints: " + movement.CurrentWaypointIndex + "/" + movement.WaypointCount;
-        movementDestination = movement.HasPath || movement.IsMoving || movement.IsPathPending
+        bool hasActiveDestination = movement.HasPath || movement.IsMoving || movement.IsPathPending;
+        movementDestination = hasActiveDestination
             ? FormatPosition(movement.Destination) : "No active destination";
+        distanceToDestination = hasActiveDestination
+            ? Vector3.Distance(transform.position, movement.Destination).ToString("F2") + " m"
+            : "No active destination";
+
+        if (movement.HasPath && movement.CurrentWaypointIndex >= 0 &&
+            movement.CurrentWaypointIndex < movement.MovementPath.Count)
+        {
+            Vector3 waypoint = movement.MovementPath[movement.CurrentWaypointIndex];
+            nextWaypointPosition = FormatPosition(waypoint);
+            distanceToNextWaypoint = Vector3.Distance(transform.position, waypoint).ToString("F2") + " m";
+        }
+        else
+        {
+            nextWaypointPosition = "No active waypoint";
+            distanceToNextWaypoint = "Unknown";
+        }
+
+        simulationSpeedStatus = GetSimulationSpeedStatus();
         if (movement.IsPathPending) pathStatus = "Queued for shared A* processing";
         else if (movement.IsMoving) pathStatus = "Following calculated route";
         else if (movement.HasArrived) pathStatus = "Destination reached";
@@ -447,6 +474,10 @@ public sealed class PassengerDebugInspector : MonoBehaviour
         report.AppendLine("Status: " + movementStatus);
         report.AppendLine("Destination: " + movementDestination);
         report.AppendLine("Path: " + pathStatus);
+        report.AppendLine("Distance to destination: " + distanceToDestination);
+        report.AppendLine("Next waypoint: " + nextWaypointPosition);
+        report.AppendLine("Distance to next waypoint: " + distanceToNextWaypoint);
+        report.AppendLine("Simulation speed: " + simulationSpeedStatus);
         report.AppendLine();
         report.AppendLine("[Interactions]");
         report.AppendLine("Status: " + interactionStatus);
@@ -472,6 +503,18 @@ public sealed class PassengerDebugInspector : MonoBehaviour
         report.AppendLine("============================================");
 
         Debug.Log(report.ToString(), this);
+    }
+
+    private static string GetSimulationSpeedStatus()
+    {
+        int simulationMultiplier = GameTimeManager.Instance != null
+            ? GameTimeManager.Instance.CurrentSpeedMultiplier
+            : -1;
+        string simulationSpeed = simulationMultiplier >= 0
+            ? simulationMultiplier + "x"
+            : "Unavailable";
+        return "Unity timeScale: " + Time.timeScale.ToString("F1") +
+            " / Simulation multiplier: " + simulationSpeed;
     }
 
     private static string FormatPosition(Vector3 p)
