@@ -3,7 +3,7 @@ using UnityEngine;
 
 /// <summary>
 /// Manages a single-file waiting queue for the interactions offered by one provider.
-/// The first agent reserves the interaction while walking to it and using it.
+/// The front agent reserves the interaction only after reaching the queue's front position.
 /// </summary>
 [DisallowMultipleComponent]
 [RequireComponent(typeof(InteractionProvider))]
@@ -96,9 +96,6 @@ public class InteractionQueue : MonoBehaviour
     private void Update()
     {
         CleanupInvalidEntries();
-
-        if (activeEntry == null && entries.Count > 0)
-            TryBeginNextEntry();
     }
 
     public bool CanAccept(InteractionDefinition definition)
@@ -133,8 +130,8 @@ public class InteractionQueue : MonoBehaviour
     }
 
     /// <summary>
-    /// Adds an agent to the end of the queue. If the provider is free,
-    /// the agent immediately becomes the active user and reserves the slot.
+    /// Adds an agent to the end of the queue. Joining never reserves the
+    /// provider; the front agent must physically reach its queue position first.
     /// </summary>
     public bool TryJoin(
         MonoBehaviour agent,
@@ -154,9 +151,6 @@ public class InteractionQueue : MonoBehaviour
             EstimatedTravelTime = Mathf.Max(0f, estimatedTravelTime)
         });
 
-        if (activeEntry == null)
-            TryBeginNextEntry();
-
         return true;
     }
 
@@ -168,6 +162,60 @@ public class InteractionQueue : MonoBehaviour
     public bool IsActive(MonoBehaviour agent)
     {
         return activeEntry != null && activeEntry.Agent == agent;
+    }
+
+    public bool IsNext(MonoBehaviour agent)
+    {
+        return activeEntry == null &&
+               entries.Count > 0 &&
+               entries[0].Agent == agent;
+    }
+
+    public bool IsAtQueuePosition(MonoBehaviour agent)
+    {
+        if (!IsNext(agent))
+            return false;
+
+        Vector3 target = GetQueuePosition(agent);
+        Vector3 offset = agent.transform.position - target;
+        offset.y = 0f;
+        float arrivalTolerance = Mathf.Max(0.5f, queueSpacing * 0.5f);
+        return offset.sqrMagnitude <= arrivalTolerance * arrivalTolerance;
+    }
+
+    /// <summary>
+    /// Reserves the provider for the front agent, but only once that agent
+    /// has physically reached its assigned front-of-queue position.
+    /// </summary>
+    public bool TryActivateAtFront(MonoBehaviour agent)
+    {
+        if (!IsAtQueuePosition(agent) || provider == null)
+            return false;
+
+        QueueEntry next = entries[0];
+        TraceQueueLifecycle("front-arrived-reservation-attempt", next.Agent, next.Definition);
+
+        if (next.Agent == null || next.Definition == null ||
+            !provider.TryReserve(next.Agent, next.Definition))
+        {
+            TraceQueueLifecycle("front-arrived-reservation-failed", next.Agent, next.Definition);
+            return false;
+        }
+
+        activeEntry = next;
+        activeStartTime = GameTimeManager.SimulationTime;
+
+        PedestrianMovementController movement =
+            next.Agent.GetComponent<PedestrianMovementController>();
+
+        float travelTime = movement != null
+            ? movement.EstimateDirectTravelTime(provider.InteractionPosition)
+            : next.EstimatedTravelTime;
+
+        activeEstimatedTotalTime =
+            Mathf.Max(0f, travelTime) + next.Definition.DurationSeconds;
+        TraceQueueLifecycle("front-arrived-reservation-succeeded", next.Agent, next.Definition);
+        return true;
     }
 
     /// <summary>Returns a compact snapshot of this agent's current queue state for diagnostics.</summary>
@@ -291,7 +339,6 @@ public class InteractionQueue : MonoBehaviour
         {
             activeEntry = null;
             activeEstimatedTotalTime = 0f;
-            TryBeginNextEntry();
         }
 
         TraceQueueLifecycle("leave-finished", agent, entry.Definition);
@@ -311,36 +358,6 @@ public class InteractionQueue : MonoBehaviour
 
         Leave(agent);
         TraceQueueLifecycle("complete-returned", agent, null);
-    }
-
-    private void TryBeginNextEntry()
-    {
-        if (activeEntry != null || entries.Count == 0 || provider == null)
-            return;
-
-        QueueEntry next = entries[0];
-        TraceQueueLifecycle("promotion-attempt", next.Agent, next.Definition);
-
-        if (next.Agent == null || next.Definition == null ||
-            !provider.TryReserve(next.Agent, next.Definition))
-        {
-            TraceQueueLifecycle("promotion-reservation-failed", next.Agent, next.Definition);
-            return;
-        }
-
-        activeEntry = next;
-        activeStartTime = GameTimeManager.SimulationTime;
-
-        PedestrianMovementController movement =
-            next.Agent.GetComponent<PedestrianMovementController>();
-
-        float travelTime = movement != null
-            ? movement.EstimateDirectTravelTime(provider.InteractionPosition)
-            : next.EstimatedTravelTime;
-
-        activeEstimatedTotalTime =
-            Mathf.Max(0f, travelTime) + next.Definition.DurationSeconds;
-        TraceQueueLifecycle("promotion-succeeded", next.Agent, next.Definition);
     }
 
     private QueueEntry FindEntry(MonoBehaviour agent)
