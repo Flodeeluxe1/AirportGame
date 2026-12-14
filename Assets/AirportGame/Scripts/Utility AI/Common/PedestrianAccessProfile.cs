@@ -13,6 +13,7 @@ public class PedestrianAccessProfile : MonoBehaviour
 
     [Header("Security Clearance")]
     [SerializeField] private bool isSecurityScreened;
+    [SerializeField] private bool canAccessSecurityArea;
     [SerializeField] private bool canAccessCriticalArea;
     [SerializeField] private bool canAccessUnsecureArea;
     private bool canCompleteScreeningExit;
@@ -20,6 +21,7 @@ public class PedestrianAccessProfile : MonoBehaviour
 
     public IReadOnlyList<AccessGroup> AccessGroups => accessGroups;
     public bool IsSecurityScreened => isSecurityScreened;
+    public bool CanAccessSecurityArea => canAccessSecurityArea;
     public bool CanAccessCriticalArea => canAccessCriticalArea;
     public bool CanAccessUnsecureArea => canAccessUnsecureArea;
     public bool CanCompleteScreeningExit => canCompleteScreeningExit;
