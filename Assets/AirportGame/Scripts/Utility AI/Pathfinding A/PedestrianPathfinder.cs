@@ -138,14 +138,10 @@ public class PedestrianPathfinder : MonoBehaviour
         ReportQueueDiagnostics();
     }
 
-    internal static void RecordDiagnosticRetry()
+    internal void RecordDiagnosticRetry()
     {
-        PedestrianPathfinder[] pathfinders = FindObjectsByType<PedestrianPathfinder>(FindObjectsSortMode.None);
-        for (int i = 0; i < pathfinders.Length; i++)
-        {
-            if (pathfinders[i].diagnosticsEnabled)
-                pathfinders[i].diagnosticRetries++;
-        }
+        if (diagnosticsEnabled)
+            diagnosticRetries++;
     }
 
     private void ReportQueueDiagnostics()
