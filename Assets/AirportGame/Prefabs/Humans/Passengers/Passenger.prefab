@@ -795,10 +795,10 @@ MonoBehaviour:
     boredom: 0.7
     departureUrgency: 1.5
     hygiene: 0.9
-  thirst: 14.7
+  thirst: 100
   hunger: 100
-  bladder: 13.7
-  energy: 12.6
+  bladder: 100
+  energy: 100
   social: 100
   entertainment: 100
   comfort: 100
@@ -891,26 +891,26 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PassengerDebugInspector
   refreshInterval: 0.5
-  passengerType: Unknown
-  currentState: Waiting for initialization
-  lastObservedChange: No state change observed yet
-  nextIntendedAction: Awaiting initialization
-  waitingReason: Not initialized
-  transportStatus: Not assigned
-  journeyStatus: No journey assigned
+  passengerType: Airline Passenger
+  currentState: Uninitialized
+  lastObservedChange: ' -> Uninitialized'
+  nextIntendedAction: Await passenger journey initialization
+  waitingReason: AirlinePassengerAgent remains Uninitialized
+  transportStatus: 'Arrival transport: Car'
+  journeyStatus: 'Arrival / Uninitialized / Destination: None / Luggage: No'
   pilotDepartureStatus: No hobby pilot departure controller
   pilotAircraftAndRoute: No aircraft assigned
-  movementStatus: Movement component unavailable
-  movementDestination: None
-  pathStatus: No route requested
-  interactionStatus: No active interaction
-  interactionDecision: No decision available
+  movementStatus: 'Idle / Moving: False / Speed: 0.00 / Waypoints: 0/0'
+  movementDestination: No active destination
+  pathStatus: No route currently active
+  interactionStatus: 'Activity: None / Source: None / Status: Idle / Current: None / Active: False / External control: False'
+  interactionDecision: No decision shortlist recorded yet.
   lastCompletedInteraction: No completed interaction recorded
   lastCompletionPosition: Unknown
   distanceFromLastCompletion: Unknown
-  wanderingControllerStatus: No wandering controller detected
-  wanderingDecision: No wandering decision available
-  securityStatus: No access profile
-  accessStatus: Area access not evaluated
-  mostUrgentNeed: Needs unavailable
-  needsOverview: Needs unavailable
+  wanderingControllerStatus: 'AirlinePassengerWanderingController / Enabled: False / Status: Idle / Next decision in: -1.0 s'
+  wanderingDecision: Wandering controller disabled
+  securityStatus: 'Screened: False / Critical: False / Unsecure: False / Exit transit: False'
+  accessStatus: Secure and Critical areas denied until body screening
+  mostUrgentNeed: Entertainment / urgency 3 / satisfaction 100
+  needsOverview: Thirst 100 | Hunger 100 | Bladder 100 | Energy 100 | Social 100 | Entertainment 100 | Comfort 100 | Boredom 100 | Departure 100 | Hygiene 100
