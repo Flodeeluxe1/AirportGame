@@ -80,6 +80,7 @@ public class PedestrianPathfinder : MonoBehaviour
         public bool NotifyOnFailure;
         public bool RetryOnFailure;
         public bool LogDiagnostics;
+        public float EnqueuedAtRealtime;
     }
 
     private const int QueuedPathCapacity = 512;
@@ -87,6 +88,24 @@ public class PedestrianPathfinder : MonoBehaviour
         new QueuedPathRequest[QueuedPathCapacity];
     private int queuedPathRequestCount;
     private uint nextQueuedPathOrder;
+
+    [Header("Queue Diagnostics")]
+    [SerializeField] private bool diagnosticsEnabled;
+    [Min(1f)] [SerializeField] private float diagnosticsIntervalSeconds = 5f;
+    private float nextDiagnosticsTime;
+    private int diagnosticEnqueued;
+    private int diagnosticRejected;
+    private int diagnosticStarted;
+    private int diagnosticSucceeded;
+    private int diagnosticFailed;
+    private int diagnosticStale;
+    private int diagnosticRetries;
+    private int diagnosticMaxQueueDepth;
+    private int diagnosticMaxProcessedPerFrame;
+    private float diagnosticTotalWaitSeconds;
+    private float diagnosticMaxWaitSeconds;
+    private float diagnosticTotalSearchMilliseconds;
+    private float diagnosticMaxSearchMilliseconds;
 
     private static readonly Vector2Int[] NeighborOffsets =
     {
@@ -116,6 +135,55 @@ public class PedestrianPathfinder : MonoBehaviour
     private void Update()
     {
         ProcessQueuedPathRequests();
+        ReportQueueDiagnostics();
+    }
+
+    internal static void RecordDiagnosticRetry()
+    {
+        PedestrianPathfinder[] pathfinders = FindObjectsByType<PedestrianPathfinder>(FindObjectsSortMode.None);
+        for (int i = 0; i < pathfinders.Length; i++)
+        {
+            if (pathfinders[i].diagnosticsEnabled)
+                pathfinders[i].diagnosticRetries++;
+        }
+    }
+
+    private void ReportQueueDiagnostics()
+    {
+        if (!diagnosticsEnabled)
+            return;
+
+        if (nextDiagnosticsTime <= 0f)
+            nextDiagnosticsTime = Time.unscaledTime + Mathf.Max(1f, diagnosticsIntervalSeconds);
+        if (Time.unscaledTime < nextDiagnosticsTime)
+            return;
+
+        float averageWait = diagnosticStarted > 0 ? diagnosticTotalWaitSeconds / diagnosticStarted : 0f;
+        float averageSearch = diagnosticStarted > 0 ? diagnosticTotalSearchMilliseconds / diagnosticStarted : 0f;
+        Debug.Log(
+            "[PathQueueDiagnostics] frame=" + Time.frameCount +
+            " | queuedNow=" + queuedPathRequestCount +
+            " | maxDepth=" + diagnosticMaxQueueDepth +
+            " | enqueued=" + diagnosticEnqueued +
+            " | rejectedFull=" + diagnosticRejected +
+            " | started=" + diagnosticStarted +
+            " | success=" + diagnosticSucceeded +
+            " | failed=" + diagnosticFailed +
+            " | staleDiscarded=" + diagnosticStale +
+            " | retries=" + diagnosticRetries +
+            " | maxStartedPerFrame=" + diagnosticMaxProcessedPerFrame +
+            " | avgQueueWait=" + averageWait.ToString("F3") + "s" +
+            " | maxQueueWait=" + diagnosticMaxWaitSeconds.ToString("F3") + "s" +
+            " | avgPathSearch=" + averageSearch.ToString("F2") + "ms" +
+            " | maxPathSearch=" + diagnosticMaxSearchMilliseconds.ToString("F2") + "ms",
+            this);
+
+        diagnosticEnqueued = diagnosticRejected = diagnosticStarted = 0;
+        diagnosticSucceeded = diagnosticFailed = diagnosticStale = diagnosticRetries = 0;
+        diagnosticMaxQueueDepth = diagnosticMaxProcessedPerFrame = 0;
+        diagnosticTotalWaitSeconds = diagnosticMaxWaitSeconds = 0f;
+        diagnosticTotalSearchMilliseconds = diagnosticMaxSearchMilliseconds = 0f;
+        nextDiagnosticsTime = Time.unscaledTime + Mathf.Max(1f, diagnosticsIntervalSeconds);
     }
 
     public bool QueueWorldPath(
@@ -214,10 +282,19 @@ public class PedestrianPathfinder : MonoBehaviour
 
     private bool EnqueuePathRequest(QueuedPathRequest request)
     {
-        if (request.Requester == null ||
-            queuedPathRequestCount >= queuedPathRequests.Length)
+        if (request.Requester == null)
             return false;
 
+        if (queuedPathRequestCount >= queuedPathRequests.Length)
+        {
+            if (diagnosticsEnabled)
+                diagnosticRejected++;
+            return false;
+        }
+
+        request.EnqueuedAtRealtime = Time.unscaledTime;
+        if (diagnosticsEnabled)
+            diagnosticEnqueued++;
         request.Order = nextQueuedPathOrder++;
         int insertIndex = queuedPathRequestCount;
         while (insertIndex > 0)
@@ -234,6 +311,8 @@ public class PedestrianPathfinder : MonoBehaviour
 
         queuedPathRequests[insertIndex] = request;
         queuedPathRequestCount++;
+        if (diagnosticsEnabled)
+            diagnosticMaxQueueDepth = Mathf.Max(diagnosticMaxQueueDepth, queuedPathRequestCount);
         return true;
     }
 
@@ -254,9 +333,21 @@ public class PedestrianPathfinder : MonoBehaviour
             if (requester == null ||
                 !requester.isActiveAndEnabled ||
                 !requester.IsQueuedPathRequestCurrent(request.RequestToken))
+            {
+                if (diagnosticsEnabled)
+                    diagnosticStale++;
                 continue;
+            }
 
             processed++;
+            if (diagnosticsEnabled)
+            {
+                diagnosticStarted++;
+                float wait = Mathf.Max(0f, Time.unscaledTime - request.EnqueuedAtRealtime);
+                diagnosticTotalWaitSeconds += wait;
+                diagnosticMaxWaitSeconds = Mathf.Max(diagnosticMaxWaitSeconds, wait);
+            }
+            long searchStartTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
 
             Vector3 start = requester.transform.position;
             Vector3 selectedDestination = request.Target;
@@ -306,6 +397,19 @@ public class PedestrianPathfinder : MonoBehaviour
                     break;
             }
 
+            float searchMilliseconds =
+                (float)(System.Diagnostics.Stopwatch.GetTimestamp() - searchStartTimestamp) *
+                1000f / System.Diagnostics.Stopwatch.Frequency;
+            if (diagnosticsEnabled)
+            {
+                diagnosticTotalSearchMilliseconds += searchMilliseconds;
+                diagnosticMaxSearchMilliseconds = Mathf.Max(diagnosticMaxSearchMilliseconds, searchMilliseconds);
+                if (foundPath)
+                    diagnosticSucceeded++;
+                else
+                    diagnosticFailed++;
+            }
+
             requester.CompleteQueuedPathRequest(
                 request.RequestToken,
                 request.Type,
@@ -320,6 +424,9 @@ public class PedestrianPathfinder : MonoBehaviour
                 request.RetryOnFailure,
                 (PathRequestPriority)request.Priority);
         }
+
+        if (diagnosticsEnabled)
+            diagnosticMaxProcessedPerFrame = Mathf.Max(diagnosticMaxProcessedPerFrame, processed);
     }
 
     private void OnValidate()
