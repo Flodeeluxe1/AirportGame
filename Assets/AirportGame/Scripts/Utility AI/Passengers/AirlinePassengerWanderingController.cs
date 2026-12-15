@@ -53,6 +53,7 @@ public class AirlinePassengerWanderingController : MonoBehaviour
     private const double SeatRestDurationGameSeconds = 600d;
 
     private AirlinePassengerAgent passenger;
+    private GameTimeManager subscribedGameTimeManager;
     private PedestrianMovementController movement;
     private InteractionController interactions;
     private PedestrianPathfinder pathfinder;
@@ -124,6 +125,7 @@ public class AirlinePassengerWanderingController : MonoBehaviour
     {
         CacheComponents();
         ResolveWorldReferences();
+        EnsureSimulationStepSubscription();
         if (movement != null)
         {
             movement.Arrived += HandleMovementArrived;
@@ -138,6 +140,7 @@ public class AirlinePassengerWanderingController : MonoBehaviour
 
     private void OnDisable()
     {
+        UnsubscribeFromSimulationSteps();
         if (movement != null)
         {
             movement.Arrived -= HandleMovementArrived;
@@ -159,6 +162,40 @@ public class AirlinePassengerWanderingController : MonoBehaviour
     }
 
     private void Update()
+    {
+        // The simulation clock may be created after this component is enabled.
+        EnsureSimulationStepSubscription();
+        if (subscribedGameTimeManager == null)
+            UpdateWanderingState();
+    }
+
+    private void EnsureSimulationStepSubscription()
+    {
+        GameTimeManager currentManager = GameTimeManager.Instance;
+        if (subscribedGameTimeManager == currentManager)
+            return;
+
+        if (subscribedGameTimeManager != null)
+            subscribedGameTimeManager.SimulationStepAdvanced -= HandleSimulationStepAdvanced;
+
+        subscribedGameTimeManager = currentManager;
+        if (subscribedGameTimeManager != null)
+            subscribedGameTimeManager.SimulationStepAdvanced += HandleSimulationStepAdvanced;
+    }
+
+    private void UnsubscribeFromSimulationSteps()
+    {
+        if (subscribedGameTimeManager != null)
+            subscribedGameTimeManager.SimulationStepAdvanced -= HandleSimulationStepAdvanced;
+        subscribedGameTimeManager = null;
+    }
+
+    private void HandleSimulationStepAdvanced(float stepDeltaTime)
+    {
+        UpdateWanderingState();
+    }
+
+    private void UpdateWanderingState()
     {
         if (passenger == null || movement == null)
             return;
