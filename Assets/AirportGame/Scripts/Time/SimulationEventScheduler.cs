@@ -216,6 +216,18 @@ public sealed class SimulationEventScheduler
     }
 
     /// <summary>
+    /// Returns whether an event is due at or before the supplied simulation time.
+    /// Used by GameTimeManager to avoid advancing past callbacks that remain
+    /// queued after the per-frame processing budget is exhausted.
+    /// </summary>
+    public bool HasDueEvents(double currentSimulationTime)
+    {
+        ValidateTime(currentSimulationTime, nameof(currentSimulationTime));
+        return eventQueue.Count > 0 &&
+               eventQueue.Min.DueTime <= currentSimulationTime;
+    }
+
+    /// <summary>
     /// Removes all pending callbacks. Used when the owning game-time manager is destroyed.
     /// </summary>
     public void Clear()
