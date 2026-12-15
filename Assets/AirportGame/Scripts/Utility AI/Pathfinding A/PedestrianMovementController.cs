@@ -1424,8 +1424,14 @@ public class PedestrianMovementController : MonoBehaviour
         }
 
         // StartMovement appends waypoints, so discard the obsolete route
-        // before installing the newly calculated one.
+        // before installing the newly calculated one. Preserve the temporary
+        // screening approach permission across this internal route replacement.
+        bool retainScreeningApproach =
+            AccessProfile.CanEnterSecurityAreaForScreening;
         StopInternal("Installing recalculated route");
+        if (retainScreeningApproach)
+            SetSecurityScreeningApproach(true);
+
         allowedStartFootprint = currentStartFootprint;
         StartMovement(currentDestination, recalculatedPath);
         return true;
