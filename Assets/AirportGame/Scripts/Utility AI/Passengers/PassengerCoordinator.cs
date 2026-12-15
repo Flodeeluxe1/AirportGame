@@ -385,6 +385,8 @@ public class PassengerCoordinator : MonoBehaviour
 
     private static PassengerCoordinator instance;
     private GameTimeManager simulationStepGameTimeManager;
+    private const float SimulationUpdateIntervalSeconds = 0.1f;
+    private float simulationUpdateAccumulator;
 
     public static PassengerCoordinator Instance
     {
@@ -443,7 +445,12 @@ public class PassengerCoordinator : MonoBehaviour
 
     private void HandleSimulationStepAdvanced(float stepDeltaTime)
     {
-        UpdateSimulation(stepDeltaTime);
+        simulationUpdateAccumulator += stepDeltaTime;
+        while (simulationUpdateAccumulator >= SimulationUpdateIntervalSeconds)
+        {
+            simulationUpdateAccumulator -= SimulationUpdateIntervalSeconds;
+            UpdateSimulation(SimulationUpdateIntervalSeconds);
+        }
     }
 
     private void UpdateSimulation(float deltaGameSeconds)
