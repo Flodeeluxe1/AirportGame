@@ -185,7 +185,9 @@ public class PedestrianMovementController : MonoBehaviour
         if (pendingInteractionRetryTime < blockedPathRecalculationInterval)
             return;
 
-        pendingInteractionRetryTime = 0f;
+        // Consume one retry interval, but retain any accumulated simulation-time
+        // backlog. At high speed, only one retry is issued per rendered frame.
+        pendingInteractionRetryTime -= blockedPathRecalculationInterval;
         if (pathfinder != null)
             pathfinder.RecordDiagnosticRetry();
 
