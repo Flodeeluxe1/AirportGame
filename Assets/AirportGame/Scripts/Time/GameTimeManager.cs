@@ -77,6 +77,9 @@ public class GameTimeManager : MonoBehaviour
     /// <summary>Fixed simulation steps processed during the latest rendered frame.</summary>
     public int SimulationStepsProcessedThisFrame => simulationStepsProcessedThisFrame;
 
+    /// <summary>Scheduled callbacks processed during the latest rendered frame.</summary>
+    public int ScheduledEventsProcessedThisFrame => scheduledEventsProcessedThisFrame;
+
     /// <summary>
     /// Central queue for simulation-time events. Events only advance while game time advances.
     /// </summary>
@@ -144,13 +147,27 @@ public class GameTimeManager : MonoBehaviour
         }
 
         long previousAbsoluteSecond = GetAbsoluteGameSecond();
-        double stepSeconds = System.Math.Max(0.001, simulationStepSeconds);
+        double stepSeconds = simulationStepSeconds;
+        if (double.IsNaN(stepSeconds) || double.IsInfinity(stepSeconds) ||
+            stepSeconds < 0.001)
+            stepSeconds = 1.0 / 60.0;
+
         int maximumSteps = System.Math.Max(1, maximumSimulationStepsPerFrame);
         int remainingEventBudget = MaximumScheduledEventsPerFrame;
+
+        // Process callbacks already due at the current simulation time, even
+        // when the accumulator does not yet contain a complete fixed step.
+        ProcessDueEventsWithinBudget(ref remainingEventBudget);
 
         while (pendingSimulationSeconds + 0.000000001 >= stepSeconds &&
                simulationStepsProcessedThisFrame < maximumSteps)
         {
+            // Never advance simulation time past due callbacks that could not
+            // be processed because this frame's event budget was exhausted.
+            if (eventScheduler != null &&
+                eventScheduler.HasDueEvents(GetAbsoluteGameSecondsPrecise()))
+                break;
+
             AdvanceSimulationClock(stepSeconds);
             pendingSimulationSeconds -= stepSeconds;
             if (pendingSimulationSeconds < 0.0)
@@ -158,15 +175,6 @@ public class GameTimeManager : MonoBehaviour
 
             simulationDeltaTimeThisFrame += (float)stepSeconds;
             simulationStepsProcessedThisFrame++;
-
-            if (eventScheduler != null && remainingEventBudget > 0)
-            {
-                int processedEvents = eventScheduler.ProcessDueEvents(
-                    GetAbsoluteGameSecondsPrecise(),
-                    remainingEventBudget);
-                scheduledEventsProcessedThisFrame += processedEvents;
-                remainingEventBudget -= processedEvents;
-            }
 
             try
             {
@@ -176,9 +184,24 @@ public class GameTimeManager : MonoBehaviour
             {
                 Debug.LogException(exception, this);
             }
+
+            ProcessDueEventsWithinBudget(ref remainingEventBudget);
         }
 
         NotifyGameTimeAdvanced(previousAbsoluteSecond);
+    }
+
+    private void ProcessDueEventsWithinBudget(ref int remainingEventBudget)
+    {
+        if (eventScheduler == null || remainingEventBudget <= 0)
+            return;
+
+        int processedEvents = eventScheduler.ProcessDueEvents(
+            GetAbsoluteGameSecondsPrecise(),
+            remainingEventBudget);
+        scheduledEventsProcessedThisFrame += processedEvents;
+        remainingEventBudget -= processedEvents;
+    }
     }
 
     private void AdvanceSimulationClock(double elapsedSimulationSeconds)
