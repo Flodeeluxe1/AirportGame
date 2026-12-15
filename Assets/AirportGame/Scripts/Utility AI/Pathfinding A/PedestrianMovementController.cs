@@ -73,6 +73,7 @@ public class PedestrianMovementController : MonoBehaviour
     [SerializeField] private int waypointCount;
 
     private readonly List<Vector3> movementPath = new List<Vector3>();
+    private static readonly List<Vector3> EmptyCalculatedPath = new List<Vector3>(0);
 
     private struct TravelEstimateCacheEntry
     {
@@ -764,6 +765,93 @@ public class PedestrianMovementController : MonoBehaviour
         return MoveToQueued(
             worldDestination, priority, true,
             allowedStartFootprint, allowedTargetFootprint);
+    }
+
+    /// <summary>
+    /// Starts a straight-line movement segment between nearby, deliberately
+    /// connected interaction points. Each movement step still uses the normal
+    /// walkability, door/security and pedestrian-avoidance checks. If blocked
+    /// for long enough, the normal movement retry recalculates an A* route.
+    /// </summary>
+    public bool MoveDirectTo(
+        Vector3 worldDestination,
+        PlacedBuilding allowedTargetBuilding = null)
+    {
+        bool retainScreeningApproach =
+            AccessProfile.CanEnterSecurityAreaForScreening;
+        StopInternal("Starting direct movement");
+        if (retainScreeningApproach)
+            SetSecurityScreeningApproach(true);
+
+        if (pathfinder == null)
+            ResolvePathfinder();
+
+        if (pathfinder == null)
+        {
+            movementStatus = "Pathfinder missing";
+            return false;
+        }
+
+        allowedStartFootprint =
+            pathfinder.GetFootprintAtWorldPosition(transform.position);
+        allowedTargetFootprint =
+            pathfinder.GetAllowedTargetFootprint(
+                worldDestination,
+                allowedTargetBuilding != null
+                    ? allowedTargetBuilding
+                    : pathfinder.GetFootprintAtWorldPosition(worldDestination));
+
+        Vector3 target = worldDestination;
+        target.y = transform.position.y;
+        lastApproachProvider = null;
+        return StartMovement(target, EmptyCalculatedPath);
+    }
+
+    /// <summary>
+    /// Starts a direct, locally validated movement segment to a provider's
+    /// configured interaction point. A* remains the automatic fallback if
+    /// local movement checks find the straight segment obstructed.
+    /// </summary>
+    public bool MoveDirectToInteraction(InteractionProvider provider)
+    {
+        StopInternal("Starting direct interaction movement");
+        lastApproachProvider = null;
+
+        if (provider == null)
+        {
+            movementStatus = "Interaction provider missing";
+            return false;
+        }
+
+        if (pathfinder == null)
+            ResolvePathfinder();
+
+        if (pathfinder == null)
+        {
+            movementStatus = "Pathfinder missing";
+            return false;
+        }
+
+        PassengerJourneyServicePoint servicePoint =
+            provider.GetComponent<PassengerJourneyServicePoint>();
+        bool isScreeningProvider = servicePoint != null &&
+            (servicePoint.Role == PassengerJourneyStationRole.LuggageSecurity ||
+             servicePoint.Role == PassengerJourneyStationRole.BodySecurity);
+        SetSecurityScreeningApproach(isScreeningProvider);
+
+        Vector3 target = provider.InteractionPosition;
+        target.y = transform.position.y;
+        PlacedBuilding targetBuilding =
+            provider.GetComponentInParent<PlacedBuilding>();
+
+        allowedStartFootprint =
+            pathfinder.GetFootprintAtWorldPosition(transform.position);
+        allowedTargetFootprint =
+            pathfinder.GetAllowedTargetFootprint(target, targetBuilding);
+        lastApproachProvider = provider;
+        lastApproachPosition = target;
+
+        return StartMovement(target, EmptyCalculatedPath);
     }
 
     /// <summary>
