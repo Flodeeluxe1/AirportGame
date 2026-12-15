@@ -155,11 +155,24 @@ public sealed class SimulationEventScheduler
     /// </summary>
     public int ProcessDueEvents(double currentSimulationTime)
     {
+        return ProcessDueEvents(currentSimulationTime, MaximumEventsPerUpdate);
+    }
+
+    /// <summary>
+    /// Executes due events using a caller-supplied remaining budget. This lets
+    /// GameTimeManager preserve one event-processing budget across all fixed
+    /// simulation steps in a rendered frame.
+    /// </summary>
+    public int ProcessDueEvents(
+        double currentSimulationTime,
+        int maximumEventsToProcess)
+    {
         ValidateTime(currentSimulationTime, nameof(currentSimulationTime));
 
+        int eventBudget = Math.Max(0, maximumEventsToProcess);
         int processedCount = 0;
 
-        while (processedCount < MaximumEventsPerUpdate &&
+        while (processedCount < eventBudget &&
                eventQueue.Count > 0)
         {
             ScheduledEvent scheduledEvent = eventQueue.Min;
