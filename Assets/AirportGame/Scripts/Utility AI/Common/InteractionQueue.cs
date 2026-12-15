@@ -237,6 +237,18 @@ public class InteractionQueue : MonoBehaviour
                entries[0].Agent == agent;
     }
 
+    /// <summary>
+    /// True for the first waiting slot, whether or not another agent is
+    /// currently using the provider. This is the short, fixed approach point
+    /// immediately beside the interaction provider.
+    /// </summary>
+    public bool IsFirstWaitingPosition(MonoBehaviour agent)
+    {
+        int index = GetEntryIndex(agent);
+        int firstWaitingIndex = activeEntry != null ? 1 : 0;
+        return index >= 0 && index == firstWaitingIndex;
+    }
+
     public bool IsAtQueuePosition(MonoBehaviour agent)
     {
         if (!IsNext(agent))
