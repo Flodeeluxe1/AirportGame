@@ -48,6 +48,9 @@ public class PedestrianPathfinder : MonoBehaviour
     [Tooltip("Maximum queued route requests started per frame. Mandatory journeys are processed before optional AI routes.")]
     [Min(1)]
     [SerializeField] private int maxQueuedPathRequestsPerFrame = 2;
+    [Tooltip("Hard per-rendered-frame safety cap when simulation is running faster than real time.")]
+    [Min(1)]
+    [SerializeField] private int maximumQueuedPathRequestsPerFrame = 32;
 
     public enum PathRequestPriority
     {
@@ -333,7 +336,14 @@ public class PedestrianPathfinder : MonoBehaviour
     private void ProcessQueuedPathRequests()
     {
         int processed = 0;
-        int maximum = Mathf.Max(1, maxQueuedPathRequestsPerFrame);
+        int simulationSteps = GameTimeManager.Instance != null
+            ? Mathf.Max(1, GameTimeManager.Instance.SimulationStepsProcessedThisFrame)
+            : 1;
+        int requestedBudget = maxQueuedPathRequestsPerFrame * simulationSteps;
+        int maximum = Mathf.Clamp(
+            requestedBudget,
+            1,
+            Mathf.Max(1, maximumQueuedPathRequestsPerFrame));
 
         while (queuedPathRequestCount > 0 && processed < maximum)
         {
