@@ -384,6 +384,7 @@ public class PassengerCoordinator : MonoBehaviour
     }
 
     private static PassengerCoordinator instance;
+    private GameTimeManager subscribedGameTimeManager;
 
     public static PassengerCoordinator Instance
     {
@@ -409,7 +410,44 @@ public class PassengerCoordinator : MonoBehaviour
 
     private void Update()
     {
-        float deltaGameSeconds = GameTimeManager.SimulationDeltaTime;
+        EnsureSimulationStepSubscription();
+        if (subscribedGameTimeManager == null)
+            UpdateSimulation(GameTimeManager.SimulationDeltaTime);
+    }
+
+    private void SubscribeToSimulationSteps()
+    {
+        EnsureSimulationStepSubscription();
+    }
+
+    private void EnsureSimulationStepSubscription()
+    {
+        GameTimeManager currentManager = GameTimeManager.Instance;
+        if (subscribedGameTimeManager == currentManager)
+            return;
+
+        if (subscribedGameTimeManager != null)
+            subscribedGameTimeManager.SimulationStepAdvanced -= HandleSimulationStepAdvanced;
+
+        subscribedGameTimeManager = currentManager;
+        if (subscribedGameTimeManager != null)
+            subscribedGameTimeManager.SimulationStepAdvanced += HandleSimulationStepAdvanced;
+    }
+
+    private void UnsubscribeFromSimulationSteps()
+    {
+        if (subscribedGameTimeManager != null)
+            subscribedGameTimeManager.SimulationStepAdvanced -= HandleSimulationStepAdvanced;
+        subscribedGameTimeManager = null;
+    }
+
+    private void HandleSimulationStepAdvanced(float stepDeltaTime)
+    {
+        UpdateSimulation(stepDeltaTime);
+    }
+
+    private void UpdateSimulation(float deltaGameSeconds)
+    {
 
         if (activeIncomingPassengerSpawnJob == null &&
             incomingPassengerSpawnJobs.Count > 0)
@@ -2604,6 +2642,7 @@ public class PassengerCoordinator : MonoBehaviour
 
     private void OnDisable()
     {
+        UnsubscribeFromSimulationSteps();
         ParkingSpace.AvailabilityChanged -= HandleParkingAvailabilityChanged;
         if (transportManagerSubscribed && publicTransportManager != null)
         {
@@ -2695,6 +2734,7 @@ public class PassengerCoordinator : MonoBehaviour
 
     private void OnEnable()
     {
+        SubscribeToSimulationSteps();
         ParkingSpace.AvailabilityChanged += HandleParkingAvailabilityChanged;
         parkingSpaceCacheDirty = true;
         parkingOccupancyDirty = true;
