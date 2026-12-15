@@ -2,7 +2,7 @@
 using System;
 using UnityEngine;
 
-[DefaultExecutionOrder(-10000)]
+[DefaultExecutionOrder(-32000)]
 public class GameTimeManager : MonoBehaviour
 {
     private static GameTimeManager instance;
