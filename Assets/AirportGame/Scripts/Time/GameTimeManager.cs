@@ -202,7 +202,6 @@ public class GameTimeManager : MonoBehaviour
         scheduledEventsProcessedThisFrame += processedEvents;
         remainingEventBudget -= processedEvents;
     }
-    }
 
     private void AdvanceSimulationClock(double elapsedSimulationSeconds)
     {
