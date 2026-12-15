@@ -68,6 +68,12 @@ public class GameTimeManager : MonoBehaviour
     private int simulationStepsProcessedThisFrame;
     private int scheduledEventsProcessedThisFrame;
 
+    [Header("Live Diagnostics (Play Mode)")]
+    [SerializeField, Tooltip("Unprocessed simulation seconds waiting for future frames. A steadily increasing value means the simulation is falling behind.")]
+    private double inspectorPendingSimulationSeconds;
+    [SerializeField, Tooltip("Fixed simulation steps processed during the latest rendered frame.")]
+    private int inspectorSimulationStepsProcessedThisFrame;
+
     /// <summary>Raised once for each fixed simulation step.</summary>
     public event Action<float> SimulationStepAdvanced;
 
@@ -135,7 +141,10 @@ public class GameTimeManager : MonoBehaviour
         scheduledEventsProcessedThisFrame = 0;
 
         if (currentSpeedMultiplier == 0)
+        {
+            UpdateInspectorDiagnostics();
             return;
+        }
 
         double frameSimulationSeconds =
             (double)Time.unscaledDeltaTime * currentSpeedMultiplier;
@@ -192,6 +201,13 @@ public class GameTimeManager : MonoBehaviour
         // Preserve the legacy behaviour for GameTimeAdvanced listeners that
         // schedule callbacks due at the current simulation time.
         ProcessDueEventsWithinBudget(ref remainingEventBudget);
+        UpdateInspectorDiagnostics();
+    }
+
+    private void UpdateInspectorDiagnostics()
+    {
+        inspectorPendingSimulationSeconds = pendingSimulationSeconds;
+        inspectorSimulationStepsProcessedThisFrame = simulationStepsProcessedThisFrame;
     }
 
     private void ProcessDueEventsWithinBudget(ref int remainingEventBudget)
