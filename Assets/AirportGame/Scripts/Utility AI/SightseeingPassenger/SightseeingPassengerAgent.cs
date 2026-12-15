@@ -22,6 +22,9 @@ public class SightseeingPassengerAgent : MonoBehaviour
 
     private SightseeingPassengerManager manager;
     private GameTimeManager subscribedGameTimeManager;
+    private const float SimulationUpdateIntervalSeconds = 0.1f;
+    private float simulationUpdateAccumulator;
+
     private TrafficTestVehicle vehicle;
     private PedestrianMovementController movement;
     private UtilityNeeds needs;
@@ -280,9 +283,17 @@ public class SightseeingPassengerAgent : MonoBehaviour
         subscribedGameTimeManager = null;
     }
 
+    private const float SimulationUpdateIntervalSeconds = 0.1f;
+    private float simulationUpdateAccumulator;
+
     private void HandleSimulationStepAdvanced(float stepDeltaTime)
     {
-        UpdatePassengerState();
+        simulationUpdateAccumulator += stepDeltaTime;
+        while (simulationUpdateAccumulator >= SimulationUpdateIntervalSeconds)
+        {
+            simulationUpdateAccumulator -= SimulationUpdateIntervalSeconds;
+            UpdatePassengerState();
+        }
     }
 
     private void UpdatePassengerState()
