@@ -175,10 +175,19 @@ public class PedestrianPathfinder : MonoBehaviour
         float simulationMultiplier = Time.unscaledDeltaTime > 0f
             ? GameTimeManager.SimulationDeltaTime / Time.unscaledDeltaTime
             : 0f;
+        GameTimeManager timeManager = GameTimeManager.Instance;
+        int simulationSteps = timeManager != null
+            ? timeManager.SimulationStepsProcessedThisFrame
+            : 0;
+        double pendingSimulationSeconds = timeManager != null
+            ? timeManager.PendingSimulationSeconds
+            : 0.0;
         Debug.Log(
             "[PathQueueDiagnostics] frame=" + Time.frameCount +
             " | unityTimeScale=" + Time.timeScale.ToString("F1") +
             " | simulationMultiplier=" + simulationMultiplier.ToString("F1") +
+            " | simulationSteps=" + simulationSteps +
+            " | pendingSimulationSeconds=" + pendingSimulationSeconds.ToString("F3") +
             " | queuedNow=" + queuedPathRequestCount +
             " | maxDepth=" + diagnosticMaxQueueDepth +
             " | enqueued=" + diagnosticEnqueued +
