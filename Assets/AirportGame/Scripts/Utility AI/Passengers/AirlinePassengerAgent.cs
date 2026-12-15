@@ -40,6 +40,9 @@ public class AirlinePassengerAgent : MonoBehaviour
     [SerializeField] private JourneyState state;
 
     private GameTimeManager subscribedGameTimeManager;
+    private const float SimulationUpdateIntervalSeconds = 0.1f;
+    private float simulationUpdateAccumulator;
+
     private PedestrianMovementController movement;
     private PedestrianAccessProfile accessProfile;
     private UtilityNeeds needs;
@@ -197,9 +200,17 @@ public class AirlinePassengerAgent : MonoBehaviour
         subscribedGameTimeManager = null;
     }
 
+    private const float SimulationUpdateIntervalSeconds = 0.1f;
+    private float simulationUpdateAccumulator;
+
     private void HandleSimulationStepAdvanced(float stepDeltaTime)
     {
-        UpdateJourneyState();
+        simulationUpdateAccumulator += stepDeltaTime;
+        while (simulationUpdateAccumulator >= SimulationUpdateIntervalSeconds)
+        {
+            simulationUpdateAccumulator -= SimulationUpdateIntervalSeconds;
+            UpdateJourneyState();
+        }
     }
 
     private void UpdateJourneyState()
