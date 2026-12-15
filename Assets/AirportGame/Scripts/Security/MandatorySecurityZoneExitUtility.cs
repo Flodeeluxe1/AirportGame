@@ -78,14 +78,14 @@ public static class MandatorySecurityZoneExitUtility
             if (!TryFindExitDestination(
                     grid, pathfinder, movement, profile, out Vector3 destination))
             {
-                yield return new WaitForSeconds(1f);
+                yield return WaitForSimulationSeconds(1.0);
                 continue;
             }
 
             if (!movement.MoveToQueued(
                     destination, PedestrianPathfinder.PathRequestPriority.Mandatory))
             {
-                yield return new WaitForSeconds(1f);
+                yield return WaitForSimulationSeconds(1.0);
                 continue;
             }
 
@@ -101,8 +101,16 @@ public static class MandatorySecurityZoneExitUtility
                 yield break;
             }
 
-            yield return new WaitForSeconds(1f);
+            yield return WaitForSimulationSeconds(1.0);
         }
+    }
+
+    private static IEnumerator WaitForSimulationSeconds(double durationSeconds)
+    {
+        double dueTime = GameTimeManager.SimulationTime +
+                         System.Math.Max(0.0, durationSeconds);
+        while (GameTimeManager.SimulationTime < dueTime)
+            yield return null;
     }
 
     private static int CompareCandidateDistance(Vector2Int a, Vector2Int b)
