@@ -101,6 +101,8 @@ public class InteractionController : MonoBehaviour
         new List<InteractionProvider>(64);
 
     private GameTimeManager subscribedGameTimeManager;
+    private const float SimulationUpdateIntervalSeconds = 0.1f;
+    private float simulationUpdateAccumulator;
     private UtilityNeeds needs;
     private PedestrianMovementController movement;
     private PilotSocialInteractionController socialController;
@@ -575,7 +577,12 @@ public class InteractionController : MonoBehaviour
 
     private void HandleSimulationStepAdvanced(float stepDeltaTime)
     {
-        UpdateInteractionState();
+        simulationUpdateAccumulator += stepDeltaTime;
+        while (simulationUpdateAccumulator >= SimulationUpdateIntervalSeconds)
+        {
+            simulationUpdateAccumulator -= SimulationUpdateIntervalSeconds;
+            UpdateInteractionState();
+        }
     }
 
     private void UpdateInteractionState()
