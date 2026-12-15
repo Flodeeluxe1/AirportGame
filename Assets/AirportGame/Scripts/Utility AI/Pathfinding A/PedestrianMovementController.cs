@@ -1428,11 +1428,13 @@ public class PedestrianMovementController : MonoBehaviour
                 // Do not bank time while blocked; otherwise the pedestrian
                 // could make a large catch-up move when the route clears.
                 pendingMovementTime = 0f;
-                blockedMovementTime += step;
+                blockedMovementTime += GameTimeManager.SimulationDeltaTime;
 
                 if (blockedMovementTime >= blockedPathRecalculationInterval)
                 {
-                    blockedMovementTime = 0f;
+                    // Preserve elapsed simulation time beyond this retry interval.
+                    // Only one retry is issued per rendered frame to bound pathfinding work.
+                    blockedMovementTime -= blockedPathRecalculationInterval;
                     bool recalculated = RecalculatePath();
                     Log(
                         $"[PedestrianMovementController] Path retry for '{name}'. " +
