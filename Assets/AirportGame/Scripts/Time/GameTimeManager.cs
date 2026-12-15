@@ -189,6 +189,9 @@ public class GameTimeManager : MonoBehaviour
         }
 
         NotifyGameTimeAdvanced(previousAbsoluteSecond);
+        // Preserve the legacy behaviour for GameTimeAdvanced listeners that
+        // schedule callbacks due at the current simulation time.
+        ProcessDueEventsWithinBudget(ref remainingEventBudget);
     }
 
     private void ProcessDueEventsWithinBudget(ref int remainingEventBudget)
