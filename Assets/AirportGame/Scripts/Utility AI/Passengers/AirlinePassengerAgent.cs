@@ -39,6 +39,7 @@ public class AirlinePassengerAgent : MonoBehaviour
     [SerializeField] private string flightOperationId;
     [SerializeField] private JourneyState state;
 
+    private GameTimeManager subscribedGameTimeManager;
     private PedestrianMovementController movement;
     private PedestrianAccessProfile accessProfile;
     private UtilityNeeds needs;
@@ -126,6 +127,7 @@ public class AirlinePassengerAgent : MonoBehaviour
     private void OnEnable()
     {
         CacheComponents();
+        SubscribeToSimulationSteps();
         if (movement != null)
         {
             movement.Arrived += HandleMovementArrived;
@@ -147,6 +149,7 @@ public class AirlinePassengerAgent : MonoBehaviour
 
     private void OnDisable()
     {
+        UnsubscribeFromSimulationSteps();
         if (movement != null)
         {
             movement.Arrived -= HandleMovementArrived;
@@ -162,6 +165,44 @@ public class AirlinePassengerAgent : MonoBehaviour
     }
 
     private void Update()
+    {
+        EnsureSimulationStepSubscription();
+        if (subscribedGameTimeManager == null)
+            UpdateJourneyState();
+    }
+
+    private void SubscribeToSimulationSteps()
+    {
+        EnsureSimulationStepSubscription();
+    }
+
+    private void EnsureSimulationStepSubscription()
+    {
+        GameTimeManager currentManager = GameTimeManager.Instance;
+        if (subscribedGameTimeManager == currentManager)
+            return;
+
+        if (subscribedGameTimeManager != null)
+            subscribedGameTimeManager.SimulationStepAdvanced -= HandleSimulationStepAdvanced;
+
+        subscribedGameTimeManager = currentManager;
+        if (subscribedGameTimeManager != null)
+            subscribedGameTimeManager.SimulationStepAdvanced += HandleSimulationStepAdvanced;
+    }
+
+    private void UnsubscribeFromSimulationSteps()
+    {
+        if (subscribedGameTimeManager != null)
+            subscribedGameTimeManager.SimulationStepAdvanced -= HandleSimulationStepAdvanced;
+        subscribedGameTimeManager = null;
+    }
+
+    private void HandleSimulationStepAdvanced(float stepDeltaTime)
+    {
+        UpdateJourneyState();
+    }
+
+    private void UpdateJourneyState()
     {
         if (state == JourneyState.WaitingForBaggageClaimRoute &&
             GameTimeManager.SimulationTime >= nextBaggageClaimRetryTime)
