@@ -21,6 +21,7 @@ public class SightseeingPassengerAgent : MonoBehaviour
     [SerializeField] private bool hasTicket;
 
     private SightseeingPassengerManager manager;
+    private GameTimeManager subscribedGameTimeManager;
     private TrafficTestVehicle vehicle;
     private PedestrianMovementController movement;
     private UtilityNeeds needs;
@@ -240,7 +241,51 @@ public class SightseeingPassengerAgent : MonoBehaviour
         return true;
     }
 
+    private void OnEnable()
+    {
+        EnsureSimulationStepSubscription();
+    }
+
+    private void OnDisable()
+    {
+        UnsubscribeFromSimulationSteps();
+    }
+
     private void Update()
+    {
+        // The manager can be created after this component is enabled.
+        EnsureSimulationStepSubscription();
+        if (subscribedGameTimeManager == null)
+            UpdatePassengerState();
+    }
+
+    private void EnsureSimulationStepSubscription()
+    {
+        GameTimeManager currentManager = GameTimeManager.Instance;
+        if (subscribedGameTimeManager == currentManager)
+            return;
+
+        if (subscribedGameTimeManager != null)
+            subscribedGameTimeManager.SimulationStepAdvanced -= HandleSimulationStepAdvanced;
+
+        subscribedGameTimeManager = currentManager;
+        if (subscribedGameTimeManager != null)
+            subscribedGameTimeManager.SimulationStepAdvanced += HandleSimulationStepAdvanced;
+    }
+
+    private void UnsubscribeFromSimulationSteps()
+    {
+        if (subscribedGameTimeManager != null)
+            subscribedGameTimeManager.SimulationStepAdvanced -= HandleSimulationStepAdvanced;
+        subscribedGameTimeManager = null;
+    }
+
+    private void HandleSimulationStepAdvanced(float stepDeltaTime)
+    {
+        UpdatePassengerState();
+    }
+
+    private void UpdatePassengerState()
     {
         RefreshSecurityPolicy();
 
@@ -270,7 +315,8 @@ public class SightseeingPassengerAgent : MonoBehaviour
             return;
         }
 
-        if (state == PassengerState.WalkingToCar && !movement.IsMoving && !movement.IsPathPending &&
+        if (state == PassengerState.WalkingToCar && movement != null &&
+            !movement.IsMoving && !movement.IsPathPending &&
             GameTimeManager.SimulationTime >= nextCarRetry)
             TryReturnRoute();
     }
