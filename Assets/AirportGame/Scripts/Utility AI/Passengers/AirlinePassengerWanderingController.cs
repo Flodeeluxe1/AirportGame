@@ -54,6 +54,8 @@ public class AirlinePassengerWanderingController : MonoBehaviour
 
     private AirlinePassengerAgent passenger;
     private GameTimeManager subscribedGameTimeManager;
+    private const float SimulationUpdateIntervalSeconds = 0.1f;
+    private float simulationUpdateAccumulator;
     private PedestrianMovementController movement;
     private InteractionController interactions;
     private PedestrianPathfinder pathfinder;
@@ -192,7 +194,12 @@ public class AirlinePassengerWanderingController : MonoBehaviour
 
     private void HandleSimulationStepAdvanced(float stepDeltaTime)
     {
-        UpdateWanderingState();
+        simulationUpdateAccumulator += stepDeltaTime;
+        while (simulationUpdateAccumulator >= SimulationUpdateIntervalSeconds)
+        {
+            simulationUpdateAccumulator -= SimulationUpdateIntervalSeconds;
+            UpdateWanderingState();
+        }
     }
 
     private void UpdateWanderingState()
