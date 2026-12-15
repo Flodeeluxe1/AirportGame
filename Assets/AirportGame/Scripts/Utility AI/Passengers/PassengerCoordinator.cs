@@ -384,7 +384,7 @@ public class PassengerCoordinator : MonoBehaviour
     }
 
     private static PassengerCoordinator instance;
-    private GameTimeManager subscribedGameTimeManager;
+    private GameTimeManager simulationStepGameTimeManager;
 
     public static PassengerCoordinator Instance
     {
@@ -411,7 +411,7 @@ public class PassengerCoordinator : MonoBehaviour
     private void Update()
     {
         EnsureSimulationStepSubscription();
-        if (subscribedGameTimeManager == null)
+        if (simulationStepGameTimeManager == null)
             UpdateSimulation(GameTimeManager.SimulationDeltaTime);
     }
 
@@ -423,22 +423,22 @@ public class PassengerCoordinator : MonoBehaviour
     private void EnsureSimulationStepSubscription()
     {
         GameTimeManager currentManager = GameTimeManager.Instance;
-        if (subscribedGameTimeManager == currentManager)
+        if (simulationStepGameTimeManager == currentManager)
             return;
 
-        if (subscribedGameTimeManager != null)
-            subscribedGameTimeManager.SimulationStepAdvanced -= HandleSimulationStepAdvanced;
+        if (simulationStepGameTimeManager != null)
+            simulationStepGameTimeManager.SimulationStepAdvanced -= HandleSimulationStepAdvanced;
 
-        subscribedGameTimeManager = currentManager;
-        if (subscribedGameTimeManager != null)
-            subscribedGameTimeManager.SimulationStepAdvanced += HandleSimulationStepAdvanced;
+        simulationStepGameTimeManager = currentManager;
+        if (simulationStepGameTimeManager != null)
+            simulationStepGameTimeManager.SimulationStepAdvanced += HandleSimulationStepAdvanced;
     }
 
     private void UnsubscribeFromSimulationSteps()
     {
-        if (subscribedGameTimeManager != null)
-            subscribedGameTimeManager.SimulationStepAdvanced -= HandleSimulationStepAdvanced;
-        subscribedGameTimeManager = null;
+        if (simulationStepGameTimeManager != null)
+            simulationStepGameTimeManager.SimulationStepAdvanced -= HandleSimulationStepAdvanced;
+        simulationStepGameTimeManager = null;
     }
 
     private void HandleSimulationStepAdvanced(float stepDeltaTime)
