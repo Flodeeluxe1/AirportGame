@@ -200,8 +200,6 @@ public class AirlinePassengerAgent : MonoBehaviour
         subscribedGameTimeManager = null;
     }
 
-    private const float SimulationUpdateIntervalSeconds = 0.1f;
-    private float simulationUpdateAccumulator;
 
     private void HandleSimulationStepAdvanced(float stepDeltaTime)
     {
