@@ -100,6 +100,7 @@ public class InteractionController : MonoBehaviour
     private readonly List<InteractionProvider> nearbyProviders =
         new List<InteractionProvider>(64);
 
+    private GameTimeManager subscribedGameTimeManager;
     private UtilityNeeds needs;
     private PedestrianMovementController movement;
     private PilotSocialInteractionController socialController;
@@ -501,6 +502,7 @@ public class InteractionController : MonoBehaviour
 
     private void OnEnable()
     {
+        SubscribeToSimulationSteps();
         if (movement == null)
             movement = GetComponent<PedestrianMovementController>();
 
@@ -513,6 +515,7 @@ public class InteractionController : MonoBehaviour
 
     private void OnDisable()
     {
+        UnsubscribeFromSimulationSteps();
         exitingInteraction = false;
         if (movement != null)
             movement.SetScreeningExitTransit(false);
@@ -538,6 +541,44 @@ public class InteractionController : MonoBehaviour
     }
 
     private void Update()
+    {
+        EnsureSimulationStepSubscription();
+        if (subscribedGameTimeManager == null)
+            UpdateInteractionState();
+    }
+
+    private void SubscribeToSimulationSteps()
+    {
+        EnsureSimulationStepSubscription();
+    }
+
+    private void EnsureSimulationStepSubscription()
+    {
+        GameTimeManager currentManager = GameTimeManager.Instance;
+        if (subscribedGameTimeManager == currentManager)
+            return;
+
+        if (subscribedGameTimeManager != null)
+            subscribedGameTimeManager.SimulationStepAdvanced -= HandleSimulationStepAdvanced;
+
+        subscribedGameTimeManager = currentManager;
+        if (subscribedGameTimeManager != null)
+            subscribedGameTimeManager.SimulationStepAdvanced += HandleSimulationStepAdvanced;
+    }
+
+    private void UnsubscribeFromSimulationSteps()
+    {
+        if (subscribedGameTimeManager != null)
+            subscribedGameTimeManager.SimulationStepAdvanced -= HandleSimulationStepAdvanced;
+        subscribedGameTimeManager = null;
+    }
+
+    private void HandleSimulationStepAdvanced(float stepDeltaTime)
+    {
+        UpdateInteractionState();
+    }
+
+    private void UpdateInteractionState()
     {
         if (externallyControlled || needs == null || movement == null)
             return;
