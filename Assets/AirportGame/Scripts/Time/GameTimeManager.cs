@@ -2,6 +2,7 @@
 using System;
 using UnityEngine;
 
+[DefaultExecutionOrder(-10000)]
 public class GameTimeManager : MonoBehaviour
 {
     private static GameTimeManager instance;
@@ -12,15 +13,14 @@ public class GameTimeManager : MonoBehaviour
     public static GameTimeManager Instance => instance;
 
     /// <summary>
-    /// Elapsed simulation seconds for this rendered frame.
-    /// This API allows gameplay systems to migrate away from Unity's global time scale.
+    /// Simulation seconds actually advanced by the fixed-step clock during
+    /// the current rendered frame. Legacy Update-based systems may consume
+    /// this aggregate; fixed-step systems should subscribe to
+    /// SimulationStepAdvanced and use its supplied delta.
     /// </summary>
-    // Gameplay simulation time is independent of Unity's global time scale.
-    // Migrated systems receive the full selected game-speed delta, even when
-    // Unity's own timeScale is capped for legacy systems and physics.
     public static float SimulationDeltaTime =>
         instance != null
-            ? Time.unscaledDeltaTime * instance.currentSpeedMultiplier
+            ? instance.simulationDeltaTimeThisFrame
             : Time.deltaTime;
 
     /// <summary>
@@ -39,6 +39,7 @@ public class GameTimeManager : MonoBehaviour
     [Header("Debug")]
     [SerializeField] private bool logToConsole = false;
     private const double SecondsPerDay = 86400.0;
+    private const int MaximumScheduledEventsPerFrame = 1000;
 
     [Header("Initial Game Time")]
     [Range(0, 23)]
@@ -56,6 +57,25 @@ public class GameTimeManager : MonoBehaviour
 
     private double gameSeconds;
     private SimulationEventScheduler eventScheduler;
+
+    [Header("Simulation Stepping")]
+    [Min(0.001f)]
+    [SerializeField] private float simulationStepSeconds = 1f / 60f;
+    [Min(1)]
+    [SerializeField] private int maximumSimulationStepsPerFrame = 512;
+    private double pendingSimulationSeconds;
+    private float simulationDeltaTimeThisFrame;
+    private int simulationStepsProcessedThisFrame;
+    private int scheduledEventsProcessedThisFrame;
+
+    /// <summary>Raised once for each fixed simulation step.</summary>
+    public event Action<float> SimulationStepAdvanced;
+
+    /// <summary>Unprocessed simulation seconds waiting for future frames.</summary>
+    public double PendingSimulationSeconds => pendingSimulationSeconds;
+
+    /// <summary>Fixed simulation steps processed during the latest rendered frame.</summary>
+    public int SimulationStepsProcessedThisFrame => simulationStepsProcessedThisFrame;
 
     /// <summary>
     /// Central queue for simulation-time events. Events only advance while game time advances.
@@ -107,33 +127,71 @@ public class GameTimeManager : MonoBehaviour
 
     private void Update()
     {
+        simulationDeltaTimeThisFrame = 0f;
+        simulationStepsProcessedThisFrame = 0;
+        scheduledEventsProcessedThisFrame = 0;
+
         if (currentSpeedMultiplier == 0)
             return;
 
+        double frameSimulationSeconds =
+            (double)Time.unscaledDeltaTime * currentSpeedMultiplier;
+        if (frameSimulationSeconds > 0.0 &&
+            !double.IsNaN(frameSimulationSeconds) &&
+            !double.IsInfinity(frameSimulationSeconds))
+        {
+            pendingSimulationSeconds += frameSimulationSeconds;
+        }
+
         long previousAbsoluteSecond = GetAbsoluteGameSecond();
+        double stepSeconds = System.Math.Max(0.001, simulationStepSeconds);
+        int maximumSteps = System.Math.Max(1, maximumSimulationStepsPerFrame);
+        int remainingEventBudget = MaximumScheduledEventsPerFrame;
 
-        double totalGameSeconds =
-            gameSeconds +
-            Time.unscaledDeltaTime *
-            currentSpeedMultiplier;
+        while (pendingSimulationSeconds + 0.000000001 >= stepSeconds &&
+               simulationStepsProcessedThisFrame < maximumSteps)
+        {
+            AdvanceSimulationClock(stepSeconds);
+            pendingSimulationSeconds -= stepSeconds;
+            if (pendingSimulationSeconds < 0.0)
+                pendingSimulationSeconds = 0.0;
 
+            simulationDeltaTimeThisFrame += (float)stepSeconds;
+            simulationStepsProcessedThisFrame++;
+
+            if (eventScheduler != null && remainingEventBudget > 0)
+            {
+                int processedEvents = eventScheduler.ProcessDueEvents(
+                    GetAbsoluteGameSecondsPrecise(),
+                    remainingEventBudget);
+                scheduledEventsProcessedThisFrame += processedEvents;
+                remainingEventBudget -= processedEvents;
+            }
+
+            try
+            {
+                SimulationStepAdvanced?.Invoke((float)stepSeconds);
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception, this);
+            }
+        }
+
+        NotifyGameTimeAdvanced(previousAbsoluteSecond);
+    }
+
+    private void AdvanceSimulationClock(double elapsedSimulationSeconds)
+    {
+        double totalGameSeconds = gameSeconds + elapsedSimulationSeconds;
         if (totalGameSeconds >= SecondsPerDay)
         {
             long daysPassed =
-                (long)System.Math.Floor(
-                    totalGameSeconds / SecondsPerDay
-                );
-
+                (long)System.Math.Floor(totalGameSeconds / SecondsPerDay);
             currentDay += daysPassed;
         }
 
-        gameSeconds =
-            totalGameSeconds % SecondsPerDay;
-
-        NotifyGameTimeAdvanced(previousAbsoluteSecond);
-
-        if (eventScheduler != null)
-            eventScheduler.ProcessDueEvents(GetAbsoluteGameSecondsPrecise());
+        gameSeconds = totalGameSeconds % SecondsPerDay;
     }
 
     private long GetAbsoluteGameSecond()
@@ -179,8 +237,8 @@ public class GameTimeManager : MonoBehaviour
         currentSpeedMultiplier = multiplier;
 
         // Unity Editor limits Time.timeScale to 100. Keep Unity's legacy
-        // systems and physics at no more than that; migrated gameplay systems
-        // use SimulationDeltaTime and continue at the selected 1000x speed.
+        // systems and physics at no more than that. Gameplay simulation time
+        // advances through the independent fixed-step clock.
         int unityTimeScale = Mathf.Min(multiplier, 100);
         Time.timeScale = unityTimeScale;
 
@@ -274,6 +332,10 @@ public class GameTimeManager : MonoBehaviour
             eventScheduler.Clear();
             eventScheduler = null;
         }
+
+        SimulationStepAdvanced = null;
+        pendingSimulationSeconds = 0.0;
+        simulationDeltaTimeThisFrame = 0f;
 
         if (instance == this)
             instance = null;
